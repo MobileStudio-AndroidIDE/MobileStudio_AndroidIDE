@@ -172,7 +172,9 @@ class AnalysisEngine(
         if (source.length > config.maxFileSizeKb * 1024) return
         val hash = source.hashCode()
 
-        val cached = resultCache[file.absolutePath]
+        // advanced_disable_cache (Settings → Advanced): bypass the result
+        // cache so every analysis runs the real compiler (debug aid).
+        val cached = if (com.aide.mobilestudio.EditorSettings.disableCache(context)) null else resultCache[file.absolutePath]
         if (cached?.isValid(config.cacheTtlMs, hash) == true) {
             session.collector.add(file.absolutePath, cached.diagnostics)
             session.markClean(file)

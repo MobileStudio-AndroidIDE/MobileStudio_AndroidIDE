@@ -1206,6 +1206,8 @@ object ShellEnvironment {
             }
             // Shared with the build so caches / daemons / gradle.properties match.
             put("GRADLE_USER_HOME", BuildToolchain.gradleUserHome(context).absolutePath)
+            // Settings → Build toggles become real Gradle configuration here.
+            runCatching { BuildToolchain.syncGradleProperties(context) }
             // Do not force daemon OFF here; project/user gradle.properties governs.
             put("GRADLE_OPTS", "-Djava.io.tmpdir=${File(context.cacheDir, "gradle_tmp").apply { mkdirs() }.absolutePath}")
             put("TERM", "xterm-256color")

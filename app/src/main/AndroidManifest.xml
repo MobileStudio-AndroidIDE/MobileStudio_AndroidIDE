@@ -84,6 +84,7 @@
             android:windowSoftInputMode="adjustResize" />
 
         <activity android:name=".extension.ExtensionManagerActivity" android:exported="false" android:theme="@style/Theme.MobileStudio" />
+        <activity android:name=".python.PythonPackageManagerActivity" android:exported="false" android:theme="@style/Theme.MobileStudio" />
         <activity android:name=".extension.MyExtensionsActivity" android:exported="false" android:theme="@style/Theme.MobileStudio" />
         <activity android:name=".extension.AdminDashboardActivity" android:exported="false" android:theme="@style/Theme.MobileStudio" />
         <activity
@@ -237,6 +238,16 @@
 
         <activity
             android:name=".FileManagerActivity"
+            android:exported="false"
+            android:screenOrientation="unspecified" />
+
+        <activity
+            android:name=".CsvViewerActivity"
+            android:exported="false"
+            android:screenOrientation="unspecified" />
+
+        <activity
+            android:name=".DbViewerActivity"
             android:exported="false"
             android:screenOrientation="unspecified" />
 

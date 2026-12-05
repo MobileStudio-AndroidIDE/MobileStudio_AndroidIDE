@@ -38,6 +38,8 @@ object DownloadCenter {
         val status: Status,
         val downloadedBytes: Long = 0L,
         val speedBytesPerSec: Long = 0L,
+        /** 이동평균 속도 기반 남은 시간(초). null = 산출 불가(속도 0 등). 1초 스로틀로만 갱신. */
+        val etaSeconds: Long? = null,
         val message: String = "",
         /** Latest fine-grained detail, e.g. the file currently being extracted. */
         val stageDetail: String = "",
@@ -70,6 +72,11 @@ object DownloadCenter {
     private var lastProgressAt = 0L
     private var lastSpeedBytesPerSec = 0L
     private var lastUiPostAt = 0L
+    // 표시 안정화: 속도는 이동평균(EMA)으로 0.5초마다, ETA는 1초마다만 갱신.
+    private var emaSpeedBytesPerSec = 0.0
+    private var lastSpeedPostAt = 0L
+    private var lastEtaPostAt = 0L
+    private var lastPostedEtaSeconds: Long? = null
 
     fun attach() {
         uiAttached = true
@@ -90,8 +97,11 @@ object DownloadCenter {
 
     private fun open(urlStr: String): HttpURLConnection =
         (URL(urlStr).openConnection() as HttpURLConnection).apply {
-            connectTimeout = 15_000
-            readTimeout = 15_000
+            // advanced_timeout (Settings → Advanced): network timeouts in
+            // seconds, applied to every download connection.
+            val seconds = com.aide.mobilestudio.EditorSettings.advancedTimeoutSec()
+            connectTimeout = seconds * 1_000
+            readTimeout = seconds * 1_000
             instanceFollowRedirects = true
         }
 
@@ -245,6 +255,7 @@ object DownloadCenter {
     fun progress(downloaded: Long, total: Long) {
         val now = SystemClock.elapsedRealtime()
         var speed: Long
+        var eta: Long? = null
         synchronized(speedLock) {
             when {
                 lastProgressAt == 0L -> {
@@ -252,13 +263,15 @@ object DownloadCenter {
                     lastProgressBytes = downloaded
                     speed = 0L
                 }
-                now - lastProgressAt >= 200L -> {
+                now - lastProgressAt >= 300L -> {
                     val delta = downloaded - lastProgressBytes
-                    speed = if (delta >= 0) {
-                        max(0L, delta * 1000L / (now - lastProgressAt))
-                    } else {
-                        0L
-                    }
+                    val instant = if (delta >= 0) {
+                        delta * 1000.0 / (now - lastProgressAt)
+                    } else 0.0
+                    // EMA(α=0.3): 순간 속도 노이즈를 평활화 → 표시값 흔들림 제거
+                    emaSpeedBytesPerSec = if (emaSpeedBytesPerSec <= 0.0) instant
+                        else emaSpeedBytesPerSec * 0.7 + instant * 0.3
+                    speed = emaSpeedBytesPerSec.toLong()
                     lastSpeedBytesPerSec = speed
                     lastProgressBytes = downloaded
                     lastProgressAt = now
@@ -267,8 +280,23 @@ object DownloadCenter {
             }
         }
         val finished = total > 0 && downloaded >= total
-        if (!finished && now - lastUiPostAt < 150L) return
-        lastUiPostAt = now
+        if (finished) {
+            eta = 0L
+            synchronized(speedLock) { lastPostedEtaSeconds = 0L }
+        } else {
+            val totalForEta = if (total > 0) total else state.value?.totalBytes ?: 0L
+            if (speed > 0 && totalForEta > 0) {
+                eta = max(0L, (totalForEta - downloaded.coerceAtLeast(0L)) / speed)
+            }
+        }
+        // 속도 표시: 0.5초 스로틀
+        val speedDue = finished || now - lastSpeedPostAt >= 500L
+        // ETA 표시: 1초 스로틀 + 값이 변했을 때만
+        val etaDue = finished ||
+            (eta != null && now - lastEtaPostAt >= 1000L && eta != lastPostedEtaSeconds)
+        if (!speedDue && !etaDue) return
+        if (speedDue) lastSpeedPostAt = now
+        if (etaDue) { lastEtaPostAt = now; lastPostedEtaSeconds = eta }
         main.post {
             val current = state.value ?: return@post
             if (current.status == Status.CANCELLED) return@post
@@ -276,7 +304,8 @@ object DownloadCenter {
                 status = Status.DOWNLOADING,
                 downloadedBytes = downloaded.coerceAtLeast(0L),
                 totalBytes = if (total > 0) total else current.totalBytes,
-                speedBytesPerSec = speed
+                speedBytesPerSec = if (speedDue) speed else current.speedBytesPerSec,
+                etaSeconds = if (etaDue) eta else current.etaSeconds
             )
         }
     }
@@ -427,6 +456,10 @@ object DownloadCenter {
             lastProgressAt = 0L
             lastSpeedBytesPerSec = 0L
             lastUiPostAt = 0L
+            emaSpeedBytesPerSec = 0.0
+            lastSpeedPostAt = 0L
+            lastEtaPostAt = 0L
+            lastPostedEtaSeconds = null
         }
     }
 }

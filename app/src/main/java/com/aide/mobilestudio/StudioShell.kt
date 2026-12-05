@@ -10,13 +10,17 @@ import android.net.Uri
 import android.os.Environment
 import android.provider.DocumentsContract
 import android.util.Log
+import android.view.View
+import android.view.ViewGroup
 import android.widget.ArrayAdapter
 import android.widget.EditText
 import android.widget.LinearLayout
+import android.widget.ListView
 import android.widget.TextView
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.LinearOutSlowInEasing
 import androidx.compose.animation.core.animateDpAsState
@@ -30,7 +34,9 @@ import androidx.compose.animation.scaleOut
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.focusable
@@ -88,6 +94,7 @@ import com.aide.mobilestudio.analysis.DiagnosticSeverity
 import com.aide.mobilestudio.analysis.EditorDiagnostics
 import com.aide.mobilestudio.ai.ui.AiWorkspaceActivity
 import com.aide.mobilestudio.python.PythonPackageManagerActivity
+import com.aide.mobilestudio.terminal.NativePty
 import com.aide.mobilestudio.analytics.AnalyticsManager
 import com.aide.mobilestudio.ui.ide.IdeAction
 import com.aide.mobilestudio.ui.ide.IdeDivider
@@ -194,6 +201,43 @@ fun StudioApp(host: StudioHost) {
         host.studioPickProjectViaFileManager.launch(intent)
     }
 
+    /**
+     * Build-completion notification honouring Settings → Notifications:
+     * notify_balloon = system notification, notify_sound = beep,
+     * notify_duration = toast length (seconds ≥ 4 → long).
+     */
+    fun notifyBuildResult(label: String, success: Boolean) {
+        if (EditorSettings.notifySound(activity)) {
+            runCatching {
+                val tone = android.media.ToneGenerator(
+                    android.media.AudioManager.STREAM_NOTIFICATION, 80,
+                )
+                tone.startTone(
+                    if (success) android.media.ToneGenerator.TONE_PROP_ACK else android.media.ToneGenerator.TONE_PROP_NACK,
+                    200,
+                )
+            }
+        }
+        if (EditorSettings.notifyBalloon(activity)) {
+            runCatching {
+                val nm = activity.getSystemService(Context.NOTIFICATION_SERVICE) as android.app.NotificationManager
+                if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O) {
+                    nm.createNotificationChannel(
+                        android.app.NotificationChannel("builds", "Builds", android.app.NotificationManager.IMPORTANCE_DEFAULT),
+                    )
+                }
+                val n = android.app.Notification.Builder(activity, "builds")
+                    .setSmallIcon(android.R.drawable.stat_sys_download_done)
+                    .setContentTitle("MobileStudio")
+                    .setContentText("$label ${if (success) "succeeded" else "failed"}")
+                    .setAutoCancel(true)
+                nm.notify(2001, n.build())
+            }
+        }
+        val length = if (EditorSettings.notifyDuration(activity) >= 4) Toast.LENGTH_LONG else Toast.LENGTH_SHORT
+        Toast.makeText(context, "$label ${if (success) "OK" else "FAILED"}", length).show()
+    }
+
     fun startBuild(installAndRun: Boolean = false) {
         if (host.studioIsBuildRunning) {
             Toast.makeText(context, AppLanguage.string(activity, R.string.build_already_running), Toast.LENGTH_SHORT).show()
@@ -201,7 +245,13 @@ fun StudioApp(host: StudioHost) {
         }
         centerPane = "buildlog"
         bottomPanelOpen = true
+        // EXE 프로젝트: Gradle 대신 clang(+MinGW)로 .exe 빌드
+        if (host.studioIsNativeExeProject) {
+            activity.runExeBuildFromShell()
+            return
+        }
         logLines.add(StudioLogLine("> Running :app:assembleDebug ...", ide.p.text))
+        activity.setShellBuildRunning(true)
         activity.gradleRunner.run(
             projectDir = host.studioProjectDir ?: activity.filesDir,
             tasks = listOf("assembleDebug"),
@@ -209,12 +259,14 @@ fun StudioApp(host: StudioHost) {
                 logLines.add(StudioLogLine(line, if (level == LineLevel.ERROR) ide.p.error else ide.p.text))
             },
             onDone = { result ->
+                activity.setShellBuildRunning(false)
                 logLines.add(
                     StudioLogLine(
                         "BUILD ${if (result.success) "OK" else "FAILED"} (${result.durationMs}ms)",
                         if (result.success) ide.p.success else ide.p.error,
                     ),
                 )
+                notifyBuildResult("Build", result.success)
                 if (result.success && installAndRun) {
                     logLines.add(StudioLogLine("> Installing and launching on device…", ide.p.info))
                     host.studioInstallAndLaunchLatest()
@@ -231,6 +283,7 @@ fun StudioApp(host: StudioHost) {
         centerPane = "buildlog"
         bottomPanelOpen = true
         logLines.add(StudioLogLine("> $label: ${tasks.joinToString(" ")}", ide.p.text))
+        activity.setShellBuildRunning(true)
         activity.gradleRunner.run(
             projectDir = host.studioProjectDir ?: activity.filesDir,
             tasks = tasks,
@@ -238,8 +291,10 @@ fun StudioApp(host: StudioHost) {
                 logLines.add(StudioLogLine(line, if (level == LineLevel.ERROR) ide.p.error else ide.p.text))
             },
             onDone = { result ->
+                activity.setShellBuildRunning(false)
                 logLines.add(StudioLogLine("$label ${if (result.success) "OK" else "FAILED"} (${result.durationMs}ms)",
                     if (result.success) ide.p.success else ide.p.error))
+                notifyBuildResult(label, result.success)
             },
         )
     }
@@ -431,9 +486,45 @@ fun StudioApp(host: StudioHost) {
                 host.studioInstallAndLaunchLatest()
             }
             "sync_project" -> runGradleTasks(listOf("gradleSync"), "Sync Project")
-            "command_palette" -> { showCommandPalette = true }
+            "command_palette" -> {
+                // ql_enabled (Settings → Quick Lists): quick lists are the
+                // shortcut-driven command popups; off disables the palette.
+                if (EditorSettings.quickListsEnabled(activity)) showCommandPalette = true
+                else Toast.makeText(activity, "Quick lists are disabled in Settings", Toast.LENGTH_SHORT).show()
+            }
             "quick_open" -> showQuickOpenDialog(activity)
             "project_stats" -> showProjectStatsDialog(activity)
+            // sr_format / sr_quality (Settings → Screen Recorder): captures
+            // the current screen into Pictures/MobileStudio/Screenshots.
+            "screenshot" -> ScreenshotTools.capture(activity)
+            // emu_avd / emu_network / emu_quick_boot / emu_snapshot
+            // (Settings → Emulator): launches the SDK emulator with the
+            // configured AVD and snapshot/network policy.
+            "launch_emulator" -> {
+                val sdk = BuildToolchain.sdkDir(activity)
+                val emulatorBin = sdk?.let { File(it, "emulator/emulator") }
+                if (emulatorBin == null || !emulatorBin.isFile) {
+                    Toast.makeText(activity, "emulator not found — install SDK Tools first", Toast.LENGTH_LONG).show()
+                } else {
+                    val avd = EditorSettings.emulatorAvd(activity)
+                    if (avd.isBlank()) {
+                        Toast.makeText(activity, "Set Default AVD in Settings → Emulator first", Toast.LENGTH_LONG).show()
+                    } else {
+                        val args = buildList {
+                            add("emulator"); add("-avd"); add(avd)
+                            if (EditorSettings.emulatorQuickBoot(activity)) add("-no-snapshot-save")
+                            if (!EditorSettings.emulatorSnapshot(activity)) add("-no-snapshot")
+                            if (EditorSettings.emulatorNetwork(activity) == "Bridge") {
+                                add("-network"); add("bridge")
+                            }
+                        }
+                        activity.studioScope.launch(Dispatchers.IO) {
+                            ShellRunner.runSh(activity, args.joinToString(" "), activity.filesDir, emptyMap(), 0L) { }
+                        }
+                        Toast.makeText(activity, "Launching AVD $avd…", Toast.LENGTH_SHORT).show()
+                    }
+                }
+            }
             "documentation" -> HtmlViewerActivity.openAsset(activity, "index.html", "Documentation")
             "keyboard_shortcuts" -> AlertDialog.Builder(context)
                 .setTitle("Keyboard Shortcuts")
@@ -554,34 +645,59 @@ fun StudioApp(host: StudioHost) {
                     drawerOpen = true
                 },
                 onRun = { startBuild() },
+                isBuilding = host.studioIsBuildRunning,
+                onStop = { host.studioStopBuild() },
                 onOpenSettings = { showSettingsOverlay = true },
                 onAction = { performAction(it) },
-                showPreview = host.studioCurrentFile?.isPreviewableLayout() == true,
+                // exp_compose_preview (Settings → Labs): "Compose preview v2"
+                // extends the layout preview to @Composable functions in .kt.
+                showPreview = host.studioCurrentFile?.isPreviewableLayout() == true ||
+                    (
+                        EditorSettings.expComposePreview(activity) &&
+                            host.studioCurrentFile?.extension == "kt" &&
+                            runCatching { host.studioFileContent.contains("@Composable") }.getOrDefault(false)
+                        ),
                 onPreview = {
                     host.studioCurrentFile?.let { LayoutPreviewActivity.start(activity, it) }
                 },
             )
             Row(modifier = Modifier.weight(1f).fillMaxWidth()) {
-                LeftStrip(
-                    context = context,
-                    activePane = when {
-                        drawerOpen -> "project"
-                        showSettingsOverlay -> "settings"
-                        showPythonOverlay -> "python_packages"
-                        bottomPanelOpen && centerPane == "buildlog" -> "build"
-                        bottomPanelOpen && centerPane == "terminal" -> "terminal"
-                        else -> ""
-                    },
-                    onProject = {
-                        drawerMode = if (host.studioProjectDir != null) "files" else "projects"
-                        drawerOpen = true
-                    },
-                    onBuildLog = { centerPane = "buildlog"; bottomPanelOpen = true },
-                    onTerminal = { centerPane = "terminal"; bottomPanelOpen = true },
-                    onIde = { context.startActivity(Intent(context, AiWorkspaceActivity::class.java)) },
-                    onSettings = { showSettingsOverlay = true },
-                    onPythonPackages = { showPythonOverlay = true },
-                )
+                // pa_enabled (Settings → Presentation): presentation mode hides
+                // the left rail so the editor fills the screen for projection.
+                if (!EditorSettings.presentationEnabled(activity)) {
+                    LeftStrip(
+                        context = context,
+                        activePane = when {
+                            drawerOpen -> "project"
+                            showSettingsOverlay -> "settings"
+                            showPythonOverlay -> "python_packages"
+                            bottomPanelOpen && centerPane == "buildlog" -> "build"
+                            bottomPanelOpen && centerPane == "terminal" -> "terminal"
+                            else -> ""
+                        },
+                        onProject = {
+                            drawerMode = if (host.studioProjectDir != null) "files" else "projects"
+                            drawerOpen = true
+                        },
+                        onBuildLog = { centerPane = "buildlog"; bottomPanelOpen = true },
+                        onTerminal = { centerPane = "terminal"; bottomPanelOpen = true },
+                        onIde = { context.startActivity(Intent(context, AiWorkspaceActivity::class.java)) },
+                        onSettings = { showSettingsOverlay = true },
+                        onPythonPackages = { showPythonOverlay = true },
+                    )
+                } else if (EditorSettings.presentationGestures(activity)) {
+                    // pa_show_gestures: a slim reminder of how to reach the
+                    // hidden rail actions while presenting.
+                    Text(
+                        text = " presenting · 2-finger swipe: rail",
+                        color = ide.muted,
+                        fontSize = 9.sp,
+                        modifier = Modifier
+                            .padding(4.dp)
+                            .background(Color(ide.p.surface2), RoundedCornerShape(4.dp))
+                            .padding(horizontal = 6.dp, vertical = 2.dp),
+                    )
+                }
                 Column(modifier = Modifier.weight(1f).fillMaxHeight()) {
                     EditorPane(
                         host = host,
@@ -603,10 +719,13 @@ fun StudioApp(host: StudioHost) {
                         onSaveCurrent = { saveCurrent() },
                         modifier = Modifier.weight(1f),
                     )
+                    // advanced_disable_animations (Settings → Advanced):
+                    // zero-length transitions when off — instant open/close.
+                    val panelAnimMs = if (EditorSettings.disableAnimations(activity)) 0 else 200
                     AnimatedVisibility(
                         visible = bottomPanelOpen,
-                        enter = expandVertically(expandFrom = Alignment.Bottom, animationSpec = tween(durationMillis = 200, easing = LinearOutSlowInEasing)) + fadeIn(animationSpec = tween(durationMillis = 200)),
-                        exit = fadeOut(animationSpec = tween(durationMillis = 160)),
+                        enter = expandVertically(expandFrom = Alignment.Bottom, animationSpec = tween(durationMillis = panelAnimMs, easing = LinearOutSlowInEasing)) + fadeIn(animationSpec = tween(durationMillis = panelAnimMs)),
+                        exit = fadeOut(animationSpec = tween(durationMillis = panelAnimMs)),
                     ) {
                         Column(modifier = Modifier.fillMaxWidth()) {
                             IdeDivider()
@@ -625,24 +744,37 @@ fun StudioApp(host: StudioHost) {
                     }
                 }
             }
-            StudioStatusBar(
-                host = host,
-                projectName = currentProjectName,
-                problems = host.studioEditorProblems.size,
-                onShowProblems = { centerPane = "problems"; bottomPanelOpen = true },
-            )
+            // win_show_statusbar (Settings → Appearance): hides the entire
+            // bottom status strip.
+            if (EditorSettings.winShowStatusbar(activity)) {
+                StudioStatusBar(
+                    host = host,
+                    projectName = currentProjectName,
+                    problems = host.studioEditorProblems.size,
+                    onShowProblems = { centerPane = "problems"; bottomPanelOpen = true },
+                )
+            }
+            HouseAdBanner(activity = activity, onAction = { action ->
+                when (action) {
+                    "terminal" -> { centerPane = "terminal"; bottomPanelOpen = true }
+                    "ai" -> context.startActivity(Intent(context, AiWorkspaceActivity::class.java))
+                    "screenshot" -> performAction("screenshot")
+                }
+            })
         }
 
+        // advanced_disable_animations: drawer snaps instead of sliding.
+        val drawerAnimMs = if (EditorSettings.disableAnimations(activity)) 0 else 220
         AnimatedVisibility(
             visible = drawerOpen,
             enter = slideInHorizontally(
                 initialOffsetX = { -it },
-                animationSpec = tween(durationMillis = 220, easing = LinearOutSlowInEasing),
-            ) + fadeIn(animationSpec = tween(durationMillis = 220, easing = LinearOutSlowInEasing)),
+                animationSpec = tween(durationMillis = drawerAnimMs, easing = LinearOutSlowInEasing),
+            ) + fadeIn(animationSpec = tween(durationMillis = drawerAnimMs, easing = LinearOutSlowInEasing)),
             exit = slideOutHorizontally(
                 targetOffsetX = { -it },
-                animationSpec = tween(durationMillis = 160, easing = LinearOutSlowInEasing),
-            ) + fadeOut(animationSpec = tween(durationMillis = 160, easing = LinearOutSlowInEasing)),
+                animationSpec = tween(durationMillis = drawerAnimMs, easing = LinearOutSlowInEasing),
+            ) + fadeOut(animationSpec = tween(durationMillis = drawerAnimMs, easing = LinearOutSlowInEasing)),
         ) {
             Box(
                 modifier = Modifier
@@ -747,6 +879,27 @@ private fun EditorPane(
     var replaceVisible by remember { mutableStateOf(false) }
     var matchCase by remember { mutableStateOf(false) }
 
+    /**
+     * ft_detect_by_content (Settings → Editor): for files without a usable
+     * extension, sniff the first bytes (shebang, XML prolog, JSON, Kotlin
+     * keywords) and pick the highlighting language from the content instead.
+     */
+    fun highlightPath(): String {
+        if (!EditorSettings.fileDetectByContent(activity)) return pathText
+        if (File(pathText).extension.isNotBlank()) return pathText
+        val sniff = fileContent.take(300)
+        val guessedExt = when {
+            sniff.startsWith("#!/bin/sh") || sniff.startsWith("#!/system/bin/sh") -> "sh"
+            sniff.startsWith("<?xml") -> "xml"
+            sniff.startsWith("{") || sniff.startsWith("[") -> "json"
+            sniff.contains("fun ") || sniff.contains("val ") || sniff.contains("package ") -> "kt"
+            sniff.startsWith("#include") || sniff.contains("int main(") -> "cpp"
+            sniff.startsWith("#!") && sniff.contains("python") -> "py"
+            else -> return pathText
+        }
+        return "$pathText.$guessedExt"
+    }
+
     fun findNext(forward: Boolean) {
         val editor = EditorPaneState.editor ?: return
         val content = editor.text?.toString() ?: return
@@ -784,48 +937,55 @@ private fun EditorPane(
     }
 
     Column(modifier = modifier.fillMaxSize().background(ide.window)) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(36.dp)
-                .background(Color(ide.p.surface))
-                .horizontalScroll(rememberScrollState()),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            tabs.forEachIndexed { index, title ->
-                EditorTab(
-                    title = title,
-                    active = selectedTab == index,
-                    dirty = selectedTab == index && host.studioTabDirty,
-                    onClick = { onTabChange(index) },
-                    onClose = { onCloseTab(index) },
-                )
-            }
-            Box(
+        // win_show_tabs (Settings → Appearance): hides the editor tab strip;
+        // switching files stays possible through Recent Files / file tree.
+        if (EditorSettings.winShowTabs(activity)) {
+            Row(
                 modifier = Modifier
-                    .size(36.dp)
-                    .clickable { onNewTab("Untitled.kt") }
-                    .semantics { contentDescription = "New file" },
-                contentAlignment = Alignment.Center,
+                    .fillMaxWidth()
+                    .height(36.dp)
+                    .background(Color(ide.p.surface))
+                    .horizontalScroll(rememberScrollState()),
+                verticalAlignment = Alignment.CenterVertically,
             ) {
-                IdeIcon(iconRes = R.drawable.ic_ide_add, color = ide.textSoft, modifier = Modifier.size(16.dp))
+                tabs.forEachIndexed { index, title ->
+                    EditorTab(
+                        title = title,
+                        active = selectedTab == index,
+                        dirty = selectedTab == index && host.studioTabDirty,
+                        onClick = { onTabChange(index) },
+                        onClose = { onCloseTab(index) },
+                    )
+                }
+                Box(
+                    modifier = Modifier
+                        .size(36.dp)
+                        .clickable { onNewTab("Untitled.kt") }
+                        .semantics { contentDescription = "New file" },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    IdeIcon(iconRes = R.drawable.ic_ide_add, color = ide.textSoft, modifier = Modifier.size(16.dp))
+                }
             }
+            IdeDivider()
         }
-        IdeDivider()
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(28.dp)
-                .background(Color(ide.p.bg))
-                .horizontalScroll(rememberScrollState())
-                .padding(horizontal = 10.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text(
-                text = pathText.ifBlank { "No file selected" },
-                style = IdeMono.path,
-                color = ide.textSoft,
-                maxLines = 1,
+        // win_show_file_name (Settings → Appearance): hides the file path row
+        // under the tab strip.
+        if (EditorSettings.winShowFileName(activity)) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(28.dp)
+                    .background(Color(ide.p.bg))
+                    .horizontalScroll(rememberScrollState())
+                    .padding(horizontal = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    text = pathText.ifBlank { "No file selected" },
+                    style = IdeMono.path,
+                    color = ide.textSoft,
+                    maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
             Spacer(modifier = Modifier.weight(1f))
@@ -847,6 +1007,7 @@ private fun EditorPane(
             ) {
                 Text("🔄", color = ide.textSoft, fontSize = 14.sp)
             }
+        }
         }
         IdeDivider()
         if (searchVisible || replaceVisible) {
@@ -933,8 +1094,8 @@ private fun EditorPane(
                     setSelection(0)
                     scrollTo(0, 0)
                     tag = "editor"
-                    text?.let { KotlinHighlighter.highlight(it, pathText) }
-                    KotlinHighlighter.attachTo(this, pathText, suppressCheck = { tag == "loading" }) { errors ->
+                    text?.let { KotlinHighlighter.highlight(it, highlightPath()) }
+                    KotlinHighlighter.attachTo(this, highlightPath(), suppressCheck = { tag == "loading" }) { errors ->
                         val ext = EditorPaneState.currentFilePath.substringAfterLast('.', "").lowercase()
                         if (host.studioAnalysisEngine != null && ext in CompilerCheckedExtensions) {
                             return@attachTo
@@ -975,7 +1136,7 @@ private fun EditorPane(
                     view.setSelection(0)
                     view.scrollTo(0, 0)
                     view.tag = "editor"
-                    view.text?.let { KotlinHighlighter.highlight(it, pathText) }
+                    view.text?.let { KotlinHighlighter.highlight(it, highlightPath()) }
                 }
             },
         )
@@ -1150,6 +1311,9 @@ private fun BottomPanel(
     val view = LocalView.current
     var dragging by remember { mutableStateOf(false) }
     var startHeightPx by remember { mutableStateOf(0f) }
+    // pointerInput을 height에 키잉하면 드래그 도중 제스처가 재시작되어
+    // 끊긴다 — 최신 높이는 rememberUpdatedState로 읽고 제스처는 Unit 키.
+    val currentHeight by rememberUpdatedState(height)
 
     Column(
         modifier = Modifier
@@ -1157,26 +1321,37 @@ private fun BottomPanel(
             .height(height)
             .background(Color(ide.p.card)),
     ) {
-        Box(
+        Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(12.dp)
-                .pointerInput(height) {
+                .pointerInput(Unit) {
                     detectDragGestures(
-                        onDragEnd = { dragging = false },
-                    ) { _, dragAmount ->
-                        if (!dragging) {
+                        onDragStart = {
                             dragging = true
-                            startHeightPx = height.value * density.density
+                            startHeightPx = currentHeight.value * density.density
                             view.performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS)
-                        }
+                        },
+                        onDragEnd = { dragging = false },
+                        onDragCancel = { dragging = false },
+                    ) { change, dragAmount ->
+                        change.consume()
                         val minPx = 120f * density.density
-                        val maxPx = 440f * density.density
+                        val maxPx = 600f * density.density
                         val newPx = (startHeightPx - dragAmount.y).coerceIn(minPx, maxPx)
                         onHeightChange(Dp(newPx / density.density))
                     }
-                },
-        )
+                }
+                .padding(vertical = 5.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            // 손잡이 표시 — 드래그 가능 영역임을 알려줌
+            Box(
+                modifier = Modifier
+                    .width(44.dp)
+                    .height(4.dp)
+                    .background(Color(ide.p.divider), RoundedCornerShape(2.dp)),
+            )
+        }
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -1289,7 +1464,35 @@ private fun BuildLogPane(lines: List<StudioLogLine>, activity: MainActivity, hos
     val ide = LocalIdeColors.current
     var errorsOnly by remember { mutableStateOf(false) }
     val scrollState = rememberScrollState()
-    val visible = if (errorsOnly) lines.filter { it.color == ide.p.error } else lines
+    // advanced_log_level (Settings → Advanced): minimum severity rendered.
+    // Severity is inferred from the line colour (error > warning > info > debug).
+    val minLevel = EditorSettings.advancedLogLevel(activity) // Verbose/Debug/Info/Warn/Error
+    val minRank = when (minLevel) {
+        "Debug" -> 1; "Info" -> 2; "Warn" -> 3; "Error" -> 4; else -> 0
+    }
+    fun rankOf(line: StudioLogLine): Int = when {
+        line.color == ide.p.error -> 4
+        line.color == ide.p.warning -> 3
+        line.color == ide.p.success || line.color == ide.p.info -> 2
+        else -> 1
+    }
+    val showTimestamps = EditorSettings.advancedLogTimestamps(activity)
+    // gdf_enabled / gdf_scope (Settings → Gradle): declarative focus narrows
+    // the log to lines that matter for the chosen scope — task lines and
+    // errors/warnings for "Project", plus everything for "All".
+    val gdfOn = EditorSettings.gradleDaemonFilterEnabled(activity)
+    val gdfScope = EditorSettings.gradleDaemonFilter(activity)
+    val base = lines.filter { rankOf(it) >= minRank }
+    val focused = if (gdfOn && gdfScope != "All") {
+        base.filter { line ->
+            rankOf(line) >= 3 || // errors/warnings always visible
+                line.text.startsWith("> Task") ||
+                line.text.startsWith("> ") ||
+                (gdfScope == "File" && line.text.contains("warning")) ||
+                (gdfScope == "Module" && line.text.contains(":"))
+        }
+    } else base
+    val visible = if (errorsOnly) focused.filter { it.color == ide.p.error } else focused
     LaunchedEffect(visible.size) { scrollState.animateScrollTo(scrollState.maxValue) }
     Column(modifier = Modifier.fillMaxSize().background(Color(ide.p.editorBg))) {
         // Toolbar: build state + copy + clear + stop + errors filter
@@ -1329,7 +1532,13 @@ private fun BuildLogPane(lines: List<StudioLogLine>, activity: MainActivity, hos
                 }
             } else {
                 visible.forEach { line ->
-                    Text(text = line.text, color = Color(line.color), style = IdeMono.log)
+                    // advanced_log_timestamps (Settings → Advanced): prefix a
+                    // wall-clock time at which each line arrived.
+                    val text = if (showTimestamps) {
+                        java.text.SimpleDateFormat("HH:mm:ss", java.util.Locale.US)
+                            .format(java.util.Date()) + "  " + line.text
+                    } else line.text
+                    Text(text = text, color = Color(line.color), style = IdeMono.log)
                 }
                 Spacer(modifier = Modifier.height(16.dp))
             }
@@ -1337,53 +1546,139 @@ private fun BuildLogPane(lines: List<StudioLogLine>, activity: MainActivity, hos
     }
 }
 
+/**
+ * Extra keys for the Termux-style keyboard. [escape] is the byte sequence the
+ * PTY receives; keys without one (IME, paste, CTRL, ALT) are handled in-app.
+ */
+private enum class ExtraKey(val label: String, val escape: String? = null) {
+    ESC("ESC", "\u001B"),
+    IME("≡"),
+    TAB("⇕", "\t"),
+    HOME("HOME", "\u001B[H"),
+    UP("↑", "\u001B[A"),
+    END("END", "\u001B[F"),
+    PGUP("PGUP", "\u001B[5~"),
+    PASTE("⇄"),
+    CTRL("CTRL"),
+    ALT("ALT"),
+    LEFT("←", "\u001B[D"),
+    DOWN("↓", "\u001B[B"),
+    RIGHT("→", "\u001B[C"),
+    PGDN("PGDN", "\u001B[6~"),
+}
+
+private val EXTRA_KEY_ROW_1 = listOf(
+    ExtraKey.ESC, ExtraKey.IME, ExtraKey.TAB, ExtraKey.HOME, ExtraKey.UP, ExtraKey.END, ExtraKey.PGUP,
+)
+private val EXTRA_KEY_ROW_2 = listOf(
+    ExtraKey.PASTE, ExtraKey.CTRL, ExtraKey.ALT, ExtraKey.LEFT, ExtraKey.DOWN, ExtraKey.RIGHT, ExtraKey.PGDN,
+)
+
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun TerminalPane(activity: MainActivity) {
     val ide = LocalIdeColors.current
-    var shellProcess by remember { mutableStateOf<java.lang.Process?>(null) }
+    val pty = remember { NativePty() }
+    var ptyStarted by remember { mutableStateOf(false) }
     var terminalText by remember { mutableStateOf("") }
     var draftInput by remember { mutableStateOf("") }
     var shellError by remember { mutableStateOf<String?>(null) }
     var retryKey by remember { mutableStateOf(0L) }
+    // Termux-style latching modifiers: tap CTRL/ALT to arm, the next key
+    // (extra key or soft-keyboard letter) combines with it, then it disarms.
+    var ctrlLatched by remember { mutableStateOf(false) }
+    var altLatched by remember { mutableStateOf(false) }
+    val termScope = rememberCoroutineScope()
 
     val scrollState = rememberScrollState()
     val focusRequester = remember { FocusRequester() }
+    val maxTerminalChars = 600_000
 
-    // Kill any previous shell before (re)starting so Retry never leaves orphans.
-    DisposableEffect(retryKey) {
-        shellProcess?.let { runCatching { it.destroy() } }
-        onDispose {
-            // Destroy the shell when the pane leaves composition / the panel collapses.
-            shellProcess?.let { runCatching { it.destroy() } }
-        }
+    // Settings → Terminal: font size, scrollback depth and colour scheme.
+    // Read at composition time; output drives recompositions, so a settings
+    // change shows up as soon as the terminal prints again.
+    val termFontSizeSp = EditorSettings.terminalFontSize(activity)
+    val (schemeBg, schemeFg) = EditorSettings.terminalColors(activity)
+    val termBg = if (schemeBg.isEmpty()) {
+        Color(ide.p.editorBg)
+    } else {
+        Color(runCatching { android.graphics.Color.parseColor(schemeBg) }.getOrDefault(ide.p.editorBg))
+    }
+    val termFg = if (schemeFg.isEmpty()) {
+        ide.text
+    } else {
+        Color(runCatching { android.graphics.Color.parseColor(schemeFg) }.getOrDefault(0xFFF0F6FC.toInt()))
     }
 
-    LaunchedEffect(retryKey) {
-        try {
-            val pb = java.lang.ProcessBuilder("/system/bin/sh")
-            pb.directory(activity.studioProjectDir ?: activity.filesDir)
-            pb.redirectErrorStream(true)
-            val proc = pb.start()
-            shellProcess = proc
-            shellError = null
-            activity.studioScope.launch(Dispatchers.IO) {
-                val reader = java.io.BufferedReader(java.io.InputStreamReader(proc.inputStream, Charset.forName("UTF-8")))
-                while (proc.isAlive) {
-                    val line = reader.readLine() ?: break
-                    withContext(Dispatchers.Main) { terminalText = terminalText + line + "\n" }
-                }
-                withContext(Dispatchers.Main) {
-                    if (shellError == null) shellError = "Shell process exited"
+    fun appendOutput(raw: String) {
+        // The pane is a plain Text, not a VT100 screen: strip ANSI control
+        // sequences and fold \r line-rewrites into newlines so readline and
+        // progress bars stay readable instead of painting garbage.
+        val stripped = raw
+            .replace(Regex("\u001B\\[[0-9;?]*[ -/]*[@-~]"), "")
+            .replace(Regex("\u001B\\][^\u0007\u001B]*(\u0007|\u001B\\\\)"), "")
+            .replace(Regex("\u001B[()][B0]"), "")
+            .replace("\r\n", "\n")
+            .replace("\r", "\n")
+        if (stripped.isEmpty()) return
+        var next = terminalText + stripped
+        if (next.length > maxTerminalChars) {
+            next = next.substring(next.length - maxTerminalChars / 2)
+        }
+        // term_scrollback (Settings → Terminal): keep only the newest N lines.
+        val scrollback = EditorSettings.terminalScrollback(activity)
+        val lineCount = next.count { it == '\n' }
+        if (lineCount > scrollback) {
+            var cut = 0
+            var seen = 0
+            for (i in next.length - 1 downTo 0) {
+                if (next[i] == '\n') {
+                    seen++
+                    if (seen > scrollback) { cut = i + 1; break }
                 }
             }
-        } catch (e: Exception) {
-            shellError = "Failed to start shell: ${e.message}"
-            Log.e("TerminalPane", "Shell start failed", e)
+            if (cut > 0) next = "…(older output trimmed)\n" + next.substring(cut)
+        }
+        terminalText = next
+    }
+
+    // Start (or restart) the PTY shell. Retry bumps [retryKey]; the previous
+    // session is closed on dispose so no orphan survives a retry.
+    DisposableEffect(retryKey) {
+        val cwd = activity.studioProjectDir ?: activity.filesDir
+        val env = ShellEnvironment.buildToolEnvironment(activity, cwd).toMutableMap()
+        env["TERM"] = "xterm-256color"
+        env["HOME"] = activity.filesDir.absolutePath
+        val ok = pty.start("/system/bin/sh", cwd.absolutePath, env)
+        if (ok) {
+            ptyStarted = true
+            shellError = null
+            termScope.launch(Dispatchers.IO) {
+                while (pty.isAlive()) {
+                    val chunk = pty.read()
+                    if (chunk != null) {
+                        withContext(Dispatchers.Main) { appendOutput(chunk) }
+                    } else {
+                        Thread.sleep(30)
+                    }
+                }
+                val code = pty.getExitCode()
+                withContext(Dispatchers.Main) {
+                    if (shellError == null) {
+                        appendOutput("\n[shell exited (code $code)]\n")
+                    }
+                }
+            }
+        } else {
+            shellError = "PTY unavailable — the terminal_pty library failed to load"
+        }
+        onDispose {
+            runCatching { pty.close() }
         }
     }
 
-    LaunchedEffect(shellProcess) {
-        if (shellProcess != null) {
+    LaunchedEffect(ptyStarted) {
+        if (ptyStarted) {
             try { focusRequester.requestFocus() } catch (_: Exception) {}
         }
     }
@@ -1392,14 +1687,135 @@ private fun TerminalPane(activity: MainActivity) {
         if (scrollState.maxValue > 0) scrollState.scrollTo(scrollState.maxValue)
     }
 
-    // --- Built-in tool commands (not sent to /system/bin/sh) ---
-    // Returns true if the command was handled here.
+    fun writeToShell(text: String) {
+        if (!ptyStarted) return
+        runCatching { pty.write(text) }
+    }
+
+    /** CTRL/ALT modification of an arbitrary key sequence. */
+    fun applyModifiers(seq: String, ctrl: Boolean, alt: Boolean): String {
+        var out = seq
+        if (ctrl) {
+            // Arrow/function sequences: CSI parameter 5 (xterm ctrl-arrow).
+            if (out.startsWith("\u001B[")) {
+                out = when {
+                    out.endsWith("~") -> out.dropLast(1) + ";5~"
+                    out.endsWith("H") || out.endsWith("F") -> out.dropLast(1) + ";5" + out.last()
+                    else -> out.dropLast(1) + "5" + out.last()
+                }
+            } else if (out.length == 1) {
+                out = (out[0].code and 0x1f).toChar().toString()
+            }
+        }
+        if (alt) {
+            out = "\u001B" + out
+        }
+        return out
+    }
+
+    fun sendExtraKey(key: ExtraKey) {
+        when (key) {
+            ExtraKey.CTRL -> { ctrlLatched = !ctrlLatched; return }
+            ExtraKey.ALT -> { altLatched = !altLatched; return }
+            ExtraKey.IME -> {
+                val imm = activity.getSystemService(Context.INPUT_METHOD_SERVICE) as? android.view.inputmethod.InputMethodManager
+                imm?.toggleSoftInput(0, 0)
+                return
+            }
+            ExtraKey.PASTE -> {
+                val cm = activity.getSystemService(Context.CLIPBOARD_SERVICE) as? android.content.ClipboardManager
+                val text = cm?.primaryClip?.getItemAt(0)?.text?.toString().orEmpty()
+                if (text.isNotEmpty()) draftInput += text
+                return
+            }
+            else -> {
+                val seq = applyModifiers(key.escape.orEmpty(), ctrlLatched, altLatched)
+                writeToShell(seq)
+                ctrlLatched = false
+                altLatched = false
+            }
+        }
+    }
+
+    /** CTRL+letter / ALT+letter typed on the soft keyboard go to the shell. */
+    fun sendModifiedChar(c: Char) {
+        writeToShell(applyModifiers(c.toString(), ctrlLatched, altLatched))
+        ctrlLatched = false
+        altLatched = false
+    }
+
+    // --- tools package manager (`tools install …`), handled in-app ---------
+    fun printLine(text: String) {
+        appendOutput("$text\n")
+    }
+
+    fun handleToolsCommand(cmd: String): Boolean {
+        val parts = cmd.trim().split("\\s+".toRegex())
+        if (parts.firstOrNull()?.lowercase() != "tools") return false
+        printLine("$ $cmd")
+        when {
+            parts.size == 1 || parts.getOrNull(1) == "help" -> {
+                printLine("Usage:")
+                printLine("  tools list                     — show available tools")
+                printLine("  tools installed                — GitHub-installed tools")
+                printLine("  tools install <name>           — install a bundled tool (tree, jq, htop, …)")
+                printLine("  tools install <owner>/<repo>   — install latest release from a GitHub repo")
+                printLine("  tools install <owner>/<repo>@<tag>")
+            }
+            parts.getOrNull(1) == "list" -> {
+                for ((name, desc, installed) in RuntimeToolsInstaller.listTools(activity)) {
+                    printLine("  ${if (installed) "[x]" else "[ ]"} $name — $desc")
+                }
+                printLine("  tool install <clangd|clang|lld|cling> — clang toolchain")
+            }
+            parts.getOrNull(1) == "installed" -> {
+                val gh = RuntimeToolsInstaller.installedFromGitHub(activity)
+                if (gh.isEmpty()) printLine("  (none)")
+                else gh.forEach { printLine("  $it") }
+            }
+            parts.getOrNull(1) == "install" -> {
+                val target = parts.getOrNull(2)?.trim().orEmpty()
+                if (target.isEmpty()) {
+                    printLine("tools install: missing argument (name or owner/repo)")
+                    return true
+                }
+                val ghSpec = Regex("^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+(@\\S+)?$").find(target) != null
+                // gh_enabled (Settings → Integration): GitHub-repo installs are
+                // gated so an offline/private setup isn't surprised by network
+                // calls.
+                if (ghSpec && !EditorSettings.gitHubEnabled(activity)) {
+                    printLine("GitHub integration is disabled (Settings → Integration → gh_enabled)")
+                    return true
+                }
+                termScope.launch(Dispatchers.IO) {
+                    val ok = if (ghSpec) {
+                        RuntimeToolsInstaller.installFromGitHub(activity, target) { msg ->
+                            activity.runOnUiThread { printLine("  $msg") }
+                        }
+                    } else {
+                        RuntimeToolsInstaller.installTool(activity, target) { msg ->
+                            activity.runOnUiThread { printLine("  $msg") }
+                        }
+                    }
+                    activity.runOnUiThread {
+                        printLine(if (ok) "[OK] $target installed" else "[FAIL] $target install failed")
+                    }
+                }
+            }
+            else -> printLine("tools: unknown subcommand '${parts[1]}' (try: tools help)")
+        }
+        return true
+    }
+
+    // --- Built-in tool commands (not sent to /system/bin/sh) ----------------
     fun handleBuiltinCommand(cmd: String): Boolean {
+        if (handleToolsCommand(cmd)) return true
+
         if (cmd.startsWith("tool install ")) {
             val toolName = cmd.substringAfter("tool install ").trim()
-            terminalText = terminalText + "$ $cmd\n"
+            printLine("$ $cmd")
             DownloadCenter.installTool(toolName, activity) { success ->
-                terminalText = terminalText + (if (success) "[OK] $toolName installed\n" else "[FAIL] $toolName install failed\n")
+                printLine(if (success) "[OK] $toolName installed" else "[FAIL] $toolName install failed")
             }
             try { focusRequester.requestFocus() } catch (_: Exception) {}
             return true
@@ -1409,11 +1825,11 @@ private fun TerminalPane(activity: MainActivity) {
         val versionMatch = Regex("^(java|clang|clangd|clang-tidy|lld|cling)(?: --version| -version)\\s*$").find(cmd)
         if (versionMatch != null) {
             val toolName = versionMatch.groupValues[1]
-            terminalText = terminalText + "$ $cmd\n"
+            printLine("$ $cmd")
             activity.studioScope.launch(Dispatchers.IO) {
                 val result = NativeToolRunner.runToolVersion(toolName)
                 withContext(Dispatchers.Main) {
-                    terminalText = terminalText + result + (if (result.endsWith("\n")) "" else "\n")
+                    printLine(result.trimEnd())
                 }
             }
             try { focusRequester.requestFocus() } catch (_: Exception) {}
@@ -1425,13 +1841,8 @@ private fun TerminalPane(activity: MainActivity) {
 
     fun sendQuickCommand(cmd: String) {
         if (handleBuiltinCommand(cmd)) return
-        terminalText = terminalText + "$ $cmd\n"
-        val proc = shellProcess ?: return
-        try {
-            val os = proc.outputStream
-            os.write((cmd + "\n").toByteArray(Charset.forName("UTF-8")))
-            os.flush()
-        } catch (_: Exception) { }
+        appendOutput("$ $cmd\n")
+        writeToShell(cmd + "\n")
         try { focusRequester.requestFocus() } catch (_: Exception) {}
     }
 
@@ -1445,13 +1856,8 @@ private fun TerminalPane(activity: MainActivity) {
 
         if (handleBuiltinCommand(cmd)) return
 
-        terminalText = terminalText + "$ $cmd\n"
-        val proc = shellProcess ?: return
-        try {
-            val os = proc.outputStream
-            os.write((cmd + "\n").toByteArray(Charset.forName("UTF-8")))
-            os.flush()
-        } catch (_: Exception) { }
+        appendOutput("$ $cmd\n")
+        writeToShell(cmd + "\n")
         try { focusRequester.requestFocus() } catch (_: Exception) {}
     }
 
@@ -1468,6 +1874,7 @@ private fun TerminalPane(activity: MainActivity) {
             QuickCommandChip(label = "pwd", cmd = "pwd", onClick = { sendQuickCommand("pwd") })
             QuickCommandChip(label = "ls", cmd = "ls -la", onClick = { sendQuickCommand("ls -la") })
             QuickCommandChip(label = "whoami", cmd = "whoami", onClick = { sendQuickCommand("whoami") })
+            QuickCommandChip(label = "tools list", cmd = "tools list", onClick = { sendQuickCommand("tools list") })
             QuickCommandChip(label = "java", cmd = "java --version", onClick = { sendQuickCommand("java --version") })
             QuickCommandChip(label = "gradle", cmd = "gradle --version", onClick = { sendQuickCommand("gradle --version") })
             QuickCommandChip(label = "clang", cmd = "clang --version", onClick = { sendQuickCommand("clang --version") })
@@ -1482,6 +1889,7 @@ private fun TerminalPane(activity: MainActivity) {
                 .weight(1f)
                 .fillMaxWidth()
                 .verticalScroll(scrollState)
+                .background(termBg)
                 .padding(horizontal = 12.dp, vertical = 8.dp),
         ) {
             if (shellError != null) {
@@ -1512,15 +1920,41 @@ private fun TerminalPane(activity: MainActivity) {
                 }
             } else {
                 if (terminalText.isNotEmpty()) {
+                    // term_copy_on_select (Settings → Terminal): long-press on
+                    // the output copies it to the clipboard.
+                    // term_paste_on_middle (Settings → Terminal): double-tap
+                    // pastes the clipboard into the prompt.
+                    val copyOnSelect = EditorSettings.terminalCopyOnSelect(activity)
+                    val pasteOnMiddle = EditorSettings.terminalPasteOnMiddle(activity)
+                    val combined = if (copyOnSelect || pasteOnMiddle) {
+                        Modifier.combinedClickable(
+                            onClick = {},
+                            onLongClick = if (copyOnSelect) {
+                                {
+                                    val cm = activity.getSystemService(Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
+                                    cm.setPrimaryClip(android.content.ClipData.newPlainText("terminal", terminalText))
+                                    Toast.makeText(activity, "Terminal copied", Toast.LENGTH_SHORT).show()
+                                }
+                            } else null,
+                            onDoubleClick = if (pasteOnMiddle) {
+                                {
+                                    val cm = activity.getSystemService(Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
+                                    val text = cm?.primaryClip?.getItemAt(0)?.text?.toString().orEmpty()
+                                    if (text.isNotEmpty()) writeToShell(text)
+                                }
+                            } else null,
+                        )
+                    } else Modifier
                     Text(
                         text = terminalText,
-                        color = ide.text,
-                        fontSize = 12.sp,
+                        color = termFg,
+                        fontSize = termFontSizeSp.sp,
+                        lineHeight = (termFontSizeSp * 1.35f).sp,
                         style = IdeMono.terminal,
-                        modifier = Modifier.fillMaxWidth(),
+                        modifier = Modifier.fillMaxWidth().then(combined),
                     )
                 }
-                if (shellProcess == null) {
+                if (!ptyStarted && shellError == null) {
                     Box(
                         modifier = Modifier.fillMaxSize(),
                         contentAlignment = Alignment.Center,
@@ -1530,26 +1964,97 @@ private fun TerminalPane(activity: MainActivity) {
                 }
             }
             Spacer(modifier = Modifier.height(8.dp))
-            Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.Bottom) {
+        }
+
+        // --- Prompt strip ---
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .background(Color(ide.p.bg))
+                .border(0.5.dp, ide.divider)
+                .padding(horizontal = 8.dp, vertical = 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                text = AppLanguage.string(activity, R.string.shell_prompt),
+                color = ide.accent,
+                fontSize = 13.sp,
+                fontWeight = FontWeight.Bold,
+                fontFamily = FontFamily.Monospace,
+            )
+            BasicTextField(
+                value = draftInput,
+                onValueChange = { new ->
+                    // A latched CTRL/ALT converts the next soft-keyboard
+                    // character into a control/escape sequence instead of
+                    // inserting it — exactly how Termux behaves.
+                    if (ctrlLatched || altLatched) {
+                        val added = when {
+                            new.length == draftInput.length + 1 && new.startsWith(draftInput) ->
+                                new.last()
+                            new.length + 1 == draftInput.length && new.isEmpty() -> null
+                            else -> null
+                        }
+                        if (added != null) {
+                            sendModifiedChar(added)
+                            return@BasicTextField
+                        }
+                        // Any other edit disarms the modifiers first.
+                        ctrlLatched = false
+                        altLatched = false
+                    }
+                    draftInput = new
+                },
+                singleLine = true,
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Ascii, imeAction = ImeAction.Send),
+                keyboardActions = KeyboardActions(onSend = { sendCommand() }),
+                cursorBrush = SolidColor(ide.accent),
+                textStyle = IdeMono.terminal,
+                modifier = Modifier
+                    .weight(1f)
+                    .background(Color.Transparent)
+                    .focusRequester(focusRequester),
+            )
+        }
+    }
+}
+
+/** One row of Termux-style extra keys, each key equal width. */
+@Composable
+private fun ExtraKeysRow(
+    keys: List<ExtraKey>,
+    ctrlLatched: Boolean,
+    altLatched: Boolean,
+    onKey: (ExtraKey) -> Unit,
+) {
+    val ide = LocalIdeColors.current
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(3.dp),
+    ) {
+        for (key in keys) {
+            val latched = (key == ExtraKey.CTRL && ctrlLatched) || (key == ExtraKey.ALT && altLatched)
+            // Palette ints throughout: ide.accent / ide.textSoft are Compose
+            // Colors and mixing them with the palette ints in one expression
+            // fails to infer a common type.
+            val bg = if (latched) ide.p.accent else ide.p.surface2
+            val fg = if (latched) ide.p.bg else ide.p.textSoft
+            Box(
+                modifier = Modifier
+                    .weight(1f)
+                    .height(30.dp)
+                    .clickable { onKey(key) }
+                    .background(Color(bg), RoundedCornerShape(5.dp))
+                    .border(0.5.dp, ide.border, RoundedCornerShape(5.dp)),
+                contentAlignment = Alignment.Center,
+            ) {
                 Text(
-                    text = AppLanguage.string(activity, R.string.shell_prompt),
-                    color = ide.accent,
-                    fontSize = 13.sp,
-                    fontWeight = FontWeight.Bold,
+                    text = key.label,
+                    fontSize = 10.sp,
+                    color = Color(fg),
                     fontFamily = FontFamily.Monospace,
-                )
-                BasicTextField(
-                    value = draftInput,
-                    onValueChange = { draftInput = it },
-                    singleLine = true,
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Text, imeAction = ImeAction.Send),
-                    keyboardActions = KeyboardActions(onSend = { sendCommand() }),
-                    cursorBrush = SolidColor(ide.accent),
-                    textStyle = IdeMono.terminal,
-                    modifier = Modifier
-                        .weight(1f)
-                        .background(Color.Transparent)
-                        .focusRequester(focusRequester),
+                    fontWeight = if (latched) FontWeight.Bold else FontWeight.Normal,
+                    maxLines = 1,
                 )
             }
         }
@@ -1597,7 +2102,11 @@ private fun DownloadManagerWindow(
     val selectedConfirmJdkVersions by remember { mutableStateOf(mutableSetOf<String>()) }
 
     Box(
-        modifier = Modifier.fillMaxSize().background(Color(0x99000000)),
+        // advanced_disable_shadows (Settings → Advanced): lighter overlay
+        // scrim — the flat-IDE look keeps cards shadowless already.
+        modifier = Modifier.fillMaxSize().background(
+            Color(if (EditorSettings.disableShadows(activity)) 0x66000000 else 0x99000000),
+        ),
         contentAlignment = Alignment.Center,
     ) {
         Card(
@@ -1738,7 +2247,10 @@ private fun DownloadManagerWindow(
                             val percent = t.percent
                             val downloadedMB = t.downloadedBytes / (1024 * 1024)
                             val totalMB = if (t.totalBytes > 0) t.totalBytes / (1024 * 1024) else 0L
-                            val speedMB = t.speedBytesPerSec / (1024 * 1024)
+                            // 속도/ETA는 DownloadCenter에서 각각 0.5s/1s 스로틀된
+                            // 이동평균 값으로만 상태에 올라온다 — UI는 표시만 담당.
+                            val speedText = DownloadFormat.speed(t.speedBytesPerSec)
+                            val etaText = t.etaSeconds?.let { DownloadFormat.eta(activity, it) }
                             Column(modifier = Modifier.fillMaxWidth()) {
                                 Box(modifier = Modifier.fillMaxWidth().height(14.dp).background(Color(ide.p.surface2)).clip(RoundedCornerShape(7.dp))) {
                                     Box(modifier = Modifier.fillMaxWidth(percent.toFloat() / 100f).fillMaxHeight().background(ide.accent).clip(RoundedCornerShape(7.dp)))
@@ -1747,7 +2259,16 @@ private fun DownloadManagerWindow(
                                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                                     val progressText = if (totalMB > 0) "${downloadedMB} MB / ${totalMB} MB (${percent}%)" else "${downloadedMB} MB / ? (${percent}%)"
                                     Text(text = progressText, color = ide.text, fontSize = 12.sp)
-                                    if (speedMB > 0) Text(text = AppLanguage.string(activity, R.string.downloader_speed).replace("%s", "${speedMB} MB/s"), color = ide.info, fontSize = 12.sp, fontFamily = FontFamily.Monospace)
+                                    // Single unit only: the formatter carries
+                                    // KB/s or MB/s; the old code appended a
+                                    // second "MB/s" on top of the resource
+                                    // string ("12 MB/s MB/s").
+                                    if (t.speedBytesPerSec > 0) Text(
+                                        text = speedText + (etaText?.let { "  ·  $it ${AppLanguage.string(activity, R.string.downloader_eta_left)}" } ?: ""),
+                                        color = ide.info,
+                                        fontSize = 12.sp,
+                                        fontFamily = FontFamily.Monospace,
+                                    )
                                 }
                                 if (t.message.isNotBlank()) { Text(text = t.message, color = ide.textSoft, fontSize = 11.sp, modifier = Modifier.fillMaxWidth()) }
                                 if (t.stageDetail.isNotBlank()) {
@@ -1884,6 +2405,8 @@ private fun TopMenuBar(
     projectName: String,
     onOpenDrawer: () -> Unit,
     onRun: () -> Unit,
+    isBuilding: Boolean = false,
+    onStop: () -> Unit = {},
     onOpenSettings: () -> Unit,
     onAction: (String) -> Unit,
     showPreview: Boolean = false,
@@ -1910,6 +2433,8 @@ private fun TopMenuBar(
                 StudioMenuItem("", divider = true),
                 StudioMenuItem("", divider = true),
                 StudioMenuItem("Project Statistics", "project_stats"),
+                StudioMenuItem("Take Screenshot", "screenshot"),
+                StudioMenuItem("Launch Emulator", "launch_emulator"),
                 StudioMenuItem("Exit", "exit"),
             )),
             StudioMenu(tr(R.string.menu_edit), listOf(
@@ -2011,6 +2536,10 @@ private fun TopMenuBar(
     val ide = LocalIdeColors.current
 
     Column(modifier = Modifier.fillMaxWidth().background(Color(ide.p.surface))) {
+        // win_show_toolbar (Settings → Appearance): the 48dp row with the
+        // project name / run / preview / settings buttons. The menu-drawer
+        // button always stays reachable via the LeftStrip.
+        if (EditorSettings.winShowToolbar(activity)) {
         Row(
             modifier = Modifier.fillMaxWidth().height(48.dp).padding(horizontal = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -2022,24 +2551,35 @@ private fun TopMenuBar(
                 IdeIcon(iconRes = R.drawable.ic_ide_menu, color = ide.textSoft, modifier = Modifier.size(20.dp))
             }
             Column(modifier = Modifier.weight(1f).clickable(onClick = onOpenDrawer).padding(horizontal = 4.dp)) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(
-                        text = projectName,
-                        color = ide.text,
-                        fontSize = 13.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f, fill = false),
-                    )
-                    Text("  ▾", color = ide.muted, fontSize = 10.sp)
+                // win_show_project_name (Settings → Appearance)
+                if (EditorSettings.winShowProjectName(activity)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            text = projectName,
+                            color = ide.text,
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f, fill = false),
+                        )
+                        Text("  ▾", color = ide.muted, fontSize = 10.sp)
+                    }
                 }
                 Text(text = AppLanguage.string(activity, R.string.menu_mobile_studio), color = ide.textSoft, fontSize = 10.sp, maxLines = 1)
             }
-            Box(
-                modifier = Modifier.size(40.dp).background(ide.success.copy(alpha = 0.14f), RoundedCornerShape(4.dp)).clickable(onClick = onRun).semantics { contentDescription = "Run build" },
-                contentAlignment = Alignment.Center,
-            ) { IdeIcon(iconRes = R.drawable.ic_ide_run, color = ide.success, modifier = Modifier.size(19.dp)) }
+            // 빌드 중에는 정지 버튼(빨강)으로 전환 — 성공/실패/중지 시 원복
+            if (isBuilding) {
+                Box(
+                    modifier = Modifier.size(40.dp).background(ide.error.copy(alpha = 0.14f), RoundedCornerShape(4.dp)).clickable(onClick = onStop).semantics { contentDescription = "Stop build" },
+                    contentAlignment = Alignment.Center,
+                ) { IdeIcon(iconRes = R.drawable.ic_ide_stop, color = ide.error, modifier = Modifier.size(19.dp)) }
+            } else {
+                Box(
+                    modifier = Modifier.size(40.dp).background(ide.success.copy(alpha = 0.14f), RoundedCornerShape(4.dp)).clickable(onClick = onRun).semantics { contentDescription = "Run build" },
+                    contentAlignment = Alignment.Center,
+                ) { IdeIcon(iconRes = R.drawable.ic_ide_run, color = ide.success, modifier = Modifier.size(19.dp)) }
+            }
             if (showPreview) {
                 Box(
                     modifier = Modifier.size(40.dp).background(ide.info.copy(alpha = 0.14f), RoundedCornerShape(4.dp)).clickable(onClick = onPreview).semantics { contentDescription = "Layout preview" },
@@ -2051,7 +2591,10 @@ private fun TopMenuBar(
                 contentAlignment = Alignment.Center,
             ) { GearIcon(Modifier.size(19.dp), tint = ide.textSoft) }
         }
+        }
         IdeDivider()
+        // win_show_menubar (Settings → Appearance): the File/Edit/… menu row.
+        if (EditorSettings.winShowMenubar(activity)) {
         Row(
             modifier = Modifier.fillMaxWidth().height(32.dp).background(Color(ide.p.surface)).horizontalScroll(rememberScrollState()).padding(horizontal = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -2107,6 +2650,7 @@ private fun TopMenuBar(
                     }
                 }
             }
+        }
         }
         IdeDivider()
     }
@@ -2274,6 +2818,65 @@ private fun DrawerButton(label: String, onClick: () -> Unit, primary: Boolean = 
     ) { Text(label, color = if (primary) ide.onAccent else ide.text, fontSize = 12.sp) }
 }
 
+/**
+ * In-house ad banner: rotates daily app tips/promos, dismissible for 24h.
+ * Fully offline — no ad SDK, no network, no tracking.
+ */
+@Composable
+private fun HouseAdBanner(activity: MainActivity, onAction: (String) -> Unit) {
+    val ide = LocalIdeColors.current
+    val context = androidx.compose.ui.platform.LocalContext.current
+    var ad by remember { mutableStateOf(HouseAds.current(activity)) }
+    val current = ad ?: return
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .background(Color(ide.p.surface))
+            .border(0.5.dp, ide.divider)
+            .padding(horizontal = 10.dp, vertical = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(modifier = Modifier.weight(1f).clickable {
+            onAction(current.action)
+        }) {
+            Text(
+                text = current.title,
+                color = ide.text,
+                fontSize = 11.sp,
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 1,
+            )
+            Text(
+                text = current.body,
+                color = ide.textSoft,
+                fontSize = 10.sp,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+        Text(
+            text = current.cta,
+            color = ide.accent,
+            fontSize = 10.sp,
+            fontWeight = FontWeight.Bold,
+            modifier = Modifier
+                .padding(horizontal = 8.dp, vertical = 4.dp)
+                .clickable { onAction(current.action) },
+        )
+        Text(
+            text = "✕",
+            color = ide.muted,
+            fontSize = 11.sp,
+            modifier = Modifier
+                .clickable {
+                    HouseAds.dismiss(context, current)
+                    ad = HouseAds.current(activity)
+                }
+                .padding(4.dp),
+        )
+    }
+}
+
 @Composable
 private fun StudioStatusBar(host: StudioHost, projectName: String, problems: Int, onShowProblems: () -> Unit) {
     val ide = LocalIdeColors.current
@@ -2304,16 +2907,18 @@ private fun StudioStatusBar(host: StudioHost, projectName: String, problems: Int
         modifier = Modifier.fillMaxWidth().height(26.dp).background(Color(ide.p.surface)),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        // Project name (left)
-        Text(
-            text = projectName,
-            color = ide.textSoft,
-            fontSize = 10.sp,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.padding(start = 10.dp).weight(1f, fill = false),
-        )
-        Spacer(modifier = Modifier.width(8.dp))
+        // Project name (left) — win_show_project_name
+        if (EditorSettings.winShowProjectName(activity)) {
+            Text(
+                text = projectName,
+                color = ide.textSoft,
+                fontSize = 10.sp,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.padding(start = 10.dp).weight(1f, fill = false),
+            )
+            Spacer(modifier = Modifier.width(8.dp))
+        }
         // Git branch chip
         if (!branch.isNullOrBlank()) {
             StatusChip(text = branch, ide = ide, color = ide.info)
@@ -2324,8 +2929,8 @@ private fun StudioStatusBar(host: StudioHost, projectName: String, problems: Int
             StatusChip(text = device, ide = ide, color = ide.success)
             Spacer(modifier = Modifier.width(6.dp))
         }
-        // Caret position — tapping opens Go-to-Line
-        if (caretLine > 0) {
+        // Caret position — tapping opens Go-to-Line (win_show_line_col)
+        if (caretLine > 0 && EditorSettings.winShowLineCol(activity)) {
             Text(
                 text = "Ln $caretLine, Col $caretColumn",
                 color = ide.accent,
@@ -2384,16 +2989,24 @@ private fun StatusChip(text: String, ide: com.aide.mobilestudio.ui.ide.IdeColors
 @Composable
 private fun FileTreeRow(item: FileItem, onClick: () -> Unit) {
     val ide = LocalIdeColors.current
+    val context = androidx.compose.ui.platform.LocalContext.current
     val isDir = item.file.isDirectory
+    // mt_show_icons (Settings → Appearance): hides the type badges / folder
+    // glyphs for a denser tree.
+    val showIcons = EditorSettings.treeShowIcons(context)
     Row(
         modifier = Modifier.fillMaxWidth().clickable { onClick() }.padding(start = (10 + item.depth * 14).dp, top = 7.dp, bottom = 7.dp, end = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         if (isDir) {
-            Text(if (item.isExpanded) "▾" else "▸", color = ide.textSoft, fontSize = 11.sp)
-            Spacer(modifier = Modifier.width(4.dp))
-            FolderIcon(modifier = Modifier.size(14.dp))
-        } else {
+            if (showIcons) {
+                Text(if (item.isExpanded) "▾" else "▸", color = ide.textSoft, fontSize = 11.sp)
+                Spacer(modifier = Modifier.width(4.dp))
+                FolderIcon(modifier = Modifier.size(14.dp))
+            } else {
+                Spacer(modifier = Modifier.width(19.dp))
+            }
+        } else if (showIcons) {
             Spacer(modifier = Modifier.width(15.dp))
             Text(
                 text = fileBadge(item.file),
@@ -2402,11 +3015,25 @@ private fun FileTreeRow(item: FileItem, onClick: () -> Unit) {
                 fontWeight = FontWeight.Bold,
                 modifier = Modifier.background(Color(ide.p.surface2), RoundedCornerShape(2.dp)).padding(horizontal = 3.dp, vertical = 1.dp),
             )
+        } else {
+            Spacer(modifier = Modifier.width(19.dp))
         }
         Spacer(modifier = Modifier.width(6.dp))
+        // fc_enabled + fc_source/fc_tests (Settings → File Colors): tint file
+        // names by scope with the user-chosen colors.
+        val path = item.file.absolutePath.replace('\\', '/')
+        fun scopeColor(hex: String, fallback: androidx.compose.ui.graphics.Color): androidx.compose.ui.graphics.Color =
+            runCatching { Color(android.graphics.Color.parseColor(hex)) }.getOrDefault(fallback)
+        val nameColor = when {
+            !EditorSettings.fileColorsEnabled(context) -> if (isDir) ide.text else ide.textSoft
+            path.contains("/src/test/") -> scopeColor(EditorSettings.fcTestsColor(context), ide.warning)
+            path.contains("/src/main/") || path.contains("/app/src/") ->
+                scopeColor(EditorSettings.fcSourceColor(context), ide.success)
+            else -> if (isDir) ide.text else ide.textSoft
+        }
         Text(
             text = item.file.name,
-            color = if (isDir) ide.text else ide.textSoft,
+            color = nameColor,
             fontSize = 13.sp,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
@@ -3018,6 +3645,19 @@ fun showNewFileDialog(activity: MainActivity) {
             val newFile = File(projectDir, name)
             try {
                 newFile.createNewFile()
+                // tpl_include_author / tpl_include_date / cr_header /
+                // cr_update_year (Settings → File Templates / Copyright):
+                // stamp new source files with the configured header.
+                val header = buildNewFileHeader(activity, name)
+                if (header.isNotBlank() && name.substringAfterLast('.', "").lowercase() in
+                    setOf("kt", "java", "kts", "gradle", "py", "cpp", "c", "h")
+                ) {
+                    val commentPrefix = when (name.substringAfterLast('.', "").lowercase()) {
+                        "py", "sh" -> "# "
+                        else -> "// "
+                    }
+                    newFile.writeText(header.lines().joinToString("\n") { commentPrefix + it } + "\n\n")
+                }
                 host.studioLoadFileTree(projectDir)
                 activity.studioOpenFileInEditor(newFile)
                 Toast.makeText(activity, "Created: $name", Toast.LENGTH_SHORT).show()
@@ -3025,6 +3665,23 @@ fun showNewFileDialog(activity: MainActivity) {
         }
         .setNegativeButton("Cancel", null)
         .show()
+}
+
+/** New-file header honouring tpl_include_author / tpl_include_date / cr_header. */
+private fun buildNewFileHeader(activity: MainActivity, fileName: String): String {
+    val lines = mutableListOf<String>()
+    val copyright = EditorSettings.copyrightHeader(activity)
+    if (copyright.isNotBlank()) lines += copyright.lines().filter { it.isNotBlank() }
+    val year = java.util.Calendar.getInstance().get(java.util.Calendar.YEAR)
+    if (EditorSettings.templateIncludeDate(activity)) {
+        lines += "Created: ${java.text.SimpleDateFormat("yyyy-MM-dd HH:mm", java.util.Locale.US).format(java.util.Date())}" +
+            (if (EditorSettings.copyrightUpdateYear(activity)) " (${year})" else "")
+    }
+    if (EditorSettings.templateIncludeAuthor(activity)) {
+        val author = EditorSettings.gitAccountName(activity).ifBlank { System.getProperty("user.name") ?: "MobileStudio" }
+        lines += "Author: $author — $fileName"
+    }
+    return lines.joinToString("\n")
 }
 
 fun showNewFolderDialog(activity: MainActivity) {
@@ -3070,20 +3727,152 @@ fun showRecentProjectsDialog(activity: MainActivity) {
         .show()
 }
 
+/**
+ * Quick Open (Go to File): scans the project on a background thread, then
+ * filters as the user types — basename matches rank first, path matches
+ * after. The old version walked the whole tree on the main thread inside a
+ * plain unthemed AlertDialog, which both ANR'd on large projects and ignored
+ * the app theme.
+ */
 fun showQuickOpenDialog(activity: MainActivity) {
-    val projectDir = activity.studioProjectDir ?: return
-    val files = mutableListOf<String>()
-    projectDir.walkTopDown().forEach { f ->
-        if (f.isFile && !f.path.contains("/.git/") && !f.path.contains("/.gradle/") && !f.path.contains("/build/")) files.add(f.absolutePath)
+    val projectDir = activity.studioProjectDir ?: run {
+        Toast.makeText(activity, "No project open", Toast.LENGTH_SHORT).show()
+        return
     }
-    if (files.isEmpty()) { Toast.makeText(activity, "No files found", Toast.LENGTH_SHORT).show(); return }
-    val prefix = projectDir.absolutePath + File.separator
-    val items = files.map { it.removePrefix(prefix) }.toTypedArray()
-    AlertDialog.Builder(activity)
+    val density = activity.resources.displayMetrics.density
+    fun dp(v: Int) = (v * density).toInt()
+    val ignoredDirs = setOf(".git", ".gradle", "build", ".idea", "node_modules", ".kotlin")
+
+    val container = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL }
+    val search = android.widget.EditText(activity).apply {
+        hint = "File name…"
+        setSingleLine(true)
+        setTextColor(StudioUi.color(StudioUi.Text))
+        setHintTextColor(StudioUi.color(StudioUi.Muted))
+        setBackgroundResource(android.R.color.transparent)
+        setPadding(dp(16), dp(12), dp(16), dp(12))
+    }
+    val list = ListView(activity).apply {
+        divider = null
+        setPadding(0, 0, 0, dp(4))
+    }
+    container.addView(search)
+    container.addView(
+        list,
+        LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(380)),
+    )
+
+    val dialog = AlertDialog.Builder(activity)
         .setTitle("Quick Open")
-        .setItems(items) { _, which -> activity.studioOpenFileInEditor(File(files[which])) }
+        .setView(container)
         .setNegativeButton("Cancel", null)
         .show()
+
+    val all = mutableListOf<File>()
+    val adapter = object : android.widget.BaseAdapter() {
+        private var rows: List<File> = emptyList()
+        fun submit(next: List<File>) { rows = next; notifyDataSetChanged() }
+        override fun getCount() = rows.size
+        override fun getItem(position: Int) = rows[position]
+        override fun getItemId(position: Int) = position.toLong()
+        override fun getView(position: Int, convertView: View?, parent: ViewGroup): View {
+            val row = (convertView as? LinearLayout) ?: LinearLayout(activity).apply {
+                orientation = LinearLayout.VERTICAL
+                setPadding(dp(16), dp(10), dp(16), dp(10))
+                background = StudioUi.ripple(activity, StudioUi.rounded(activity, fill = StudioUi.Surface, radiusDp = 0))
+                addView(TextView(activity))
+                addView(TextView(activity))
+            }
+            val file = rows[position]
+            val prefix = projectDir.absolutePath + File.separator
+            val rel = file.absolutePath.removePrefix(prefix)
+            val name = row.getChildAt(0) as TextView
+            val path = row.getChildAt(1) as TextView
+            name.text = file.name
+            name.setTextColor(StudioUi.color(StudioUi.Text))
+            name.textSize = 14f
+            path.text = rel.substringBeforeLast('/', "").ifEmpty { "·" }
+            path.setTextColor(StudioUi.color(StudioUi.TextSoft))
+            path.textSize = 11f
+            return row
+        }
+    }
+    list.adapter = adapter
+
+    fun rank(files: List<File>, query: String): List<File> {
+        if (query.isBlank()) return files.take(500)
+        val q = query.lowercase()
+        val prefix = projectDir.absolutePath + File.separator
+        data class Hit(val file: File, val score: Int, val rel: String)
+        val hits = mutableListOf<Hit>()
+        for (f in files) {
+            val rel = f.absolutePath.removePrefix(prefix).lowercase()
+            val base = rel.substringAfterLast('/')
+            val score = when {
+                base == q -> 0
+                base.startsWith(q) -> 1
+                base.contains(q) -> 2
+                rel.contains(q) -> 3
+                else -> continue
+            }
+            hits.add(Hit(f, score, rel))
+        }
+        return hits.sortedWith(compareBy<Hit> { it.score }.thenBy { it.rel.length }).take(200).map { it.file }
+    }
+
+    fun refresh() {
+        val query = search.text?.toString()?.trim().orEmpty()
+        adapter.submit(rank(all, query))
+    }
+
+    search.addTextChangedListener(object : android.text.TextWatcher {
+        override fun beforeTextChanged(s: CharSequence?, st: Int, c: Int, a: Int) {}
+        override fun onTextChanged(s: CharSequence?, st: Int, b: Int, a: Int) {}
+        override fun afterTextChanged(s: android.text.Editable?) { refresh() }
+    })
+    search.setOnEditorActionListener { _, actionId, _ ->
+        if (actionId == android.view.inputmethod.EditorInfo.IME_ACTION_DONE ||
+            actionId == android.view.inputmethod.EditorInfo.IME_ACTION_SEARCH
+        ) {
+            val top = (list.adapter as? android.widget.BaseAdapter)
+                ?.let { it.count > 0 }
+            if (top == true) {
+                dialog.dismiss()
+                activity.studioOpenFileInEditor(rank(all, search.text?.toString()?.trim().orEmpty()).first())
+            }
+            true
+        } else false
+    }
+    list.setOnItemClickListener { _, _, position, _ ->
+        val file = adapter.getItem(position) ?: return@setOnItemClickListener
+        dialog.dismiss()
+        activity.studioOpenFileInEditor(file)
+    }
+
+    // Scan off the main thread; the dialog is already interactive with an
+    // empty list, results stream in when the walk finishes.
+    activity.studioScope.launch(kotlinx.coroutines.Dispatchers.IO) {
+        val found = mutableListOf<File>()
+        val stack = ArrayDeque<File>()
+        stack.add(projectDir)
+        while (stack.isNotEmpty() && found.size < 20_000) {
+            val dir = stack.removeFirst()
+            val entries = runCatching { dir.listFiles() }.getOrNull() ?: continue
+            for (entry in entries.sortedBy { it.name.lowercase() }) {
+                if (entry.isDirectory) {
+                    if (entry.name !in ignoredDirs) stack.add(entry)
+                } else if (entry.isFile) {
+                    found.add(entry)
+                }
+            }
+        }
+        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main) {
+            all.clear()
+            all.addAll(found)
+            refresh()
+            if (found.isEmpty()) Toast.makeText(activity, "No files found", Toast.LENGTH_SHORT).show()
+        }
+    }
 }
 
 fun showRecentFilesDialog(activity: MainActivity) {
@@ -3227,8 +4016,13 @@ private fun LogcatPane(activity: MainActivity) {
     val ide = LocalIdeColors.current
     val lines = remember { mutableStateListOf<Pair<String, String>>() } // level -> raw line
     var paused by remember { mutableStateOf(false) }
-    var levelFilter by remember { mutableStateOf("V") }
+    var levelFilter by remember { mutableStateOf(EditorSettings.logcatLevel(activity)) }
     var modeLabel by remember { mutableStateOf("") }
+    // Settings → Logcat: text/app filter and column visibility, applied live.
+    var textFilter by remember { mutableStateOf(EditorSettings.logcatFilterText(activity)) }
+    var appFilter by remember { mutableStateOf(EditorSettings.logcatFilterApp(activity)) }
+    val showTimestamp = EditorSettings.logcatShowTimestamp(activity)
+    val showLevel = EditorSettings.logcatShowLevel(activity)
     val manager = remember {
         com.aide.mobilestudio.LogcatManager(
             activity,
@@ -3258,7 +4052,11 @@ private fun LogcatPane(activity: MainActivity) {
     val levels = listOf("V", "D", "I", "W", "E")
     val levelRank = mapOf("V" to 0, "D" to 1, "I" to 2, "W" to 3, "E" to 4)
     val minRank = levelRank[levelFilter] ?: 0
-    val visible = lines.filter { (level, _) -> (levelRank[level] ?: 0) >= minRank }
+    val visible = lines.filter { (level, raw) ->
+        (levelRank[level] ?: 0) >= minRank &&
+            (textFilter.isBlank() || raw.contains(textFilter, ignoreCase = true)) &&
+            (appFilter.isBlank() || raw.contains(appFilter, ignoreCase = true))
+    }
     val scrollState = rememberScrollState()
     LaunchedEffect(visible.size) { scrollState.scrollTo(scrollState.maxValue) }
 
@@ -3292,19 +4090,72 @@ private fun LogcatPane(activity: MainActivity) {
                 Toast.makeText(activity, "Logcat copied", Toast.LENGTH_SHORT).show()
             }.padding(6.dp))
         }
+        // Live text filter row (logcat_filter_text / logcat_filter_app).
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .background(Color(ide.p.surface))
+                .padding(horizontal = 8.dp, vertical = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            BasicTextField(
+                value = textFilter,
+                onValueChange = { textFilter = it },
+                singleLine = true,
+                textStyle = TextStyle(color = ide.text, fontSize = 10.sp, fontFamily = FontFamily.Monospace),
+                cursorBrush = SolidColor(ide.accent),
+                decorationBox = { inner ->
+                    Box {
+                        if (textFilter.isEmpty()) Text("filter text…", color = ide.muted, fontSize = 10.sp, fontFamily = FontFamily.Monospace)
+                        inner()
+                    }
+                },
+                modifier = Modifier
+                    .weight(1f)
+                    .background(Color(ide.p.surface2), RoundedCornerShape(4.dp))
+                    .padding(horizontal = 6.dp, vertical = 4.dp),
+            )
+            Spacer(modifier = Modifier.width(4.dp))
+            BasicTextField(
+                value = appFilter,
+                onValueChange = { appFilter = it },
+                singleLine = true,
+                textStyle = TextStyle(color = ide.text, fontSize = 10.sp, fontFamily = FontFamily.Monospace),
+                cursorBrush = SolidColor(ide.accent),
+                decorationBox = { inner ->
+                    Box {
+                        if (appFilter.isEmpty()) Text("app/tag…", color = ide.muted, fontSize = 10.sp, fontFamily = FontFamily.Monospace)
+                        inner()
+                    }
+                },
+                modifier = Modifier
+                    .weight(1f)
+                    .background(Color(ide.p.surface2), RoundedCornerShape(4.dp))
+                    .padding(horizontal = 6.dp, vertical = 4.dp),
+            )
+        }
         Box(modifier = Modifier.fillMaxSize().verticalScroll(scrollState).padding(8.dp)) {
             if (visible.isEmpty()) {
                 Text("Waiting for logcat output…", color = ide.muted, style = IdeMono.log)
             } else {
                 Column {
-                    visible.forEach { (level, line) ->
+                    visible.forEach { (level, raw) ->
                         val color = when (level) {
                             "E" -> ide.error
                             "W" -> ide.warning
                             "I" -> ide.info
                             else -> ide.textSoft
                         }
-                        Text(text = line, color = color, style = IdeMono.log, fontSize = 10.sp)
+                        // logcat_show_timestamp / logcat_show_level strip the
+                        // corresponding prefix columns from the rendered line.
+                        var text = raw
+                        if (!showLevel) {
+                            text = text.replace(Regex("(?m)^([VDEIWF])/\\s*"), "")
+                        }
+                        if (!showTimestamp) {
+                            text = text.replace(Regex("^\\d{2}-\\d{2}\\s+\\d{2}:\\d{2}:\\d{2}\\.\\d+\\s+"), "")
+                        }
+                        Text(text = text, color = color, style = IdeMono.log, fontSize = 10.sp)
                     }
                 }
             }

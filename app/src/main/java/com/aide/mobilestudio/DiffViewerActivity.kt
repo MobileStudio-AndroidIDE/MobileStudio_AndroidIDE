@@ -104,7 +104,17 @@ class DiffViewerActivity : Activity() {
         // Stats
         val aLines = textA.lines()
         val bLines = textB.lines()
-        val diffs = computeUnified(aLines, bLines)
+        // diff_ignore_case / diff_ignore_ws (Settings → Diff): normalise the
+        // compared text so whitespace-only or case-only changes show as
+        // context instead of edits.
+        val ignoreCase = EditorSettings.diffIgnoreCase(this)
+        val ignoreWs = EditorSettings.diffIgnoreWs(this)
+        fun norm(s: String): String {
+            var t = if (ignoreWs) s.replace(Regex("\\s+"), " ").trim() else s
+            if (ignoreCase) t = t.lowercase()
+            return t
+        }
+        val diffs = computeUnified(aLines, bLines) { s -> norm(s) }
         val removed = diffs.count { it.kind == Kind.REMOVED }
         val added = diffs.count { it.kind == Kind.ADDED }
 
@@ -206,7 +216,7 @@ class DiffViewerActivity : Activity() {
     private enum class Kind { REMOVED, ADDED, CONTEXT }
     private data class DiffLine(val kind: Kind, val text: String, val oldNo: Int, val newNo: Int)
 
-    private fun computeUnified(a: List<String>, b: List<String>): List<DiffLine> {
+    private fun computeUnified(a: List<String>, b: List<String>, norm: (String) -> String): List<DiffLine> {
         // Simple LCS-based diff for reasonable line counts.
         val n = a.size
         val m = b.size
@@ -217,7 +227,7 @@ class DiffViewerActivity : Activity() {
         val lcs = Array(n + 1) { IntArray(m + 1) }
         for (i in n - 1 downTo 0) {
             for (j in m - 1 downTo 0) {
-                lcs[i][j] = if (a[i] == b[j]) lcs[i + 1][j + 1] + 1
+                lcs[i][j] = if (norm(a[i]) == norm(b[j])) lcs[i + 1][j + 1] + 1
                 else maxOf(lcs[i + 1][j], lcs[i][j + 1])
             }
         }
@@ -225,7 +235,7 @@ class DiffViewerActivity : Activity() {
         var i = 0
         var j = 0
         while (i < n && j < m) {
-            if (a[i] == b[j]) {
+            if (norm(a[i]) == norm(b[j])) {
                 out += DiffLine(Kind.CONTEXT, a[i], i + 1, j + 1)
                 i++; j++
             } else if (lcs[i + 1][j] >= lcs[i][j + 1]) {

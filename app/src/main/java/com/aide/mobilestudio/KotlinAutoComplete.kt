@@ -174,7 +174,10 @@ class KotlinAutoComplete(
 
                 completeJob?.cancel()
                 completeJob = scope.launch {
-                    delay(220)
+                    // ed_completion_delay (Settings → Editor): popup debounce
+                    // in milliseconds. A longer delay calms slow devices; 0
+                    // pops suggestions immediately after each keystroke.
+                    delay(EditorSettings.completionDelayMs(context).toLong().coerceAtLeast(0))
                     val cursor = editText.selectionStart.coerceAtLeast(0)
                     val text   = s.toString()
                     val dotPrefix = getDotPrefix(text, cursor)
@@ -220,17 +223,22 @@ class KotlinAutoComplete(
 
         parseDeclarations(fullText).filter { it.label.startsWith(prefix) }.forEach { results += it }
         projectSuggestions.filter { it.label.startsWith(prefix) }.forEach { results += it }
-        languageBuiltIns(prefix).forEach { results += it }
+        // ed_complete_basic (Settings → Editor): "basic" off trims the list to
+        // real project symbols — keywords, snippets and import-derived entries
+        // are dropped. Member (dot) completion above is unaffected.
+        if (EditorSettings.completeBasic(context)) {
+            languageBuiltIns(prefix).forEach { results += it }
 
-        // 4. import된 클래스 패키지 기반 제안
-        val imports = parseImports(fullText)
-        imports.flatMap { suggestionsForImport(it) }
-            .filter { it.label.startsWith(prefix) }
-            .forEach { results += it }
+            // 4. import된 클래스 패키지 기반 제안
+            val imports = parseImports(fullText)
+            imports.flatMap { suggestionsForImport(it) }
+                .filter { it.label.startsWith(prefix) }
+                .forEach { results += it }
 
-        snippetsForCurrentLanguage().filter { it.label.startsWith(prefix) }.forEach { results += it }
-        keywordsForCurrentLanguage().filter { it.startsWith(prefix) }.forEach { kw ->
-            results += Suggestion(kw, kw, kind = Suggestion.Kind.KEYWORD)
+            snippetsForCurrentLanguage().filter { it.label.startsWith(prefix) }.forEach { results += it }
+            keywordsForCurrentLanguage().filter { it.startsWith(prefix) }.forEach { kw ->
+                results += Suggestion(kw, kw, kind = Suggestion.Kind.KEYWORD)
+            }
         }
 
         // 5. 점(.) 뒤 멤버 제안
@@ -863,7 +871,9 @@ class KotlinAutoComplete(
             }
 
             val detail = TextView(context).apply {
-                text = item.detail
+                // ed_complete_doc (Settings → Editor): hides the detail/type
+                // column so only names render — a denser list on small screens.
+                text = if (EditorSettings.completeDoc(context)) item.detail else ""
                 setTextColor(StudioUi.palette.textSoft)
                 textSize = 10f
                 setPadding(8, 1, 0, 0)

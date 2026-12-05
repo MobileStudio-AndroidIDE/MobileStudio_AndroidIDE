@@ -667,6 +667,7 @@
     <string name="downloader_confirm_message">If you select No, the %s will not be downloaded and the Gradle build cannot continue.</string>
     <string name="downloader_progress">%s MB / %s MB (%d%%)</string>
     <string name="downloader_speed">%s MB/s</string>
+    <string name="downloader_eta_left">left</string>
     <string name="menu_mobile_studio">MobileStudio</string>
     <string name="sidebar_no_project_open">No project open</string>
     <string name="sidebar_no_files">No files in this project. Use Open Project to pick a folder.</string>

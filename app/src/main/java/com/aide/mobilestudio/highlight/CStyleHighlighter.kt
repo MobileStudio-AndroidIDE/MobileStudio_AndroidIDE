@@ -13,7 +13,10 @@ class CStyleHighlighter(
         val commentLinePattern = Regex("//[^\\n]*")
         val stringDoublePattern = Regex("\"(?:[^\"\\\\]|\\\\.)*\"")
         val charPattern = Regex("'(?:[^'\\\\]|\\\\.)'|'\\\\[xXuU][0-9A-Fa-f]+'|'\\\\.'")
-        val preprocessorPattern = Regex("^\\s*#\\s*\\w+.*", RegexOption.MULTILINE)
+        // #define/#include 같은 전처리기 지시어만 키워드 색으로 — 줄 전체가
+        // 회색(annotation)이 되어 주석처럼 보이던 문제 수정. 지시어 뒤 본문은
+        // 문자열/숫자/식별자 색상이 그대로 적용된다.
+        val preprocessorPattern = Regex("^\\s*#\\s*\\w+", RegexOption.MULTILINE)
         val numberPattern = Regex("\\b(?:0[xX][0-9A-Fa-f]+|0[bB][01]+|0[oO][0-7]+|\\d+\\.\\d+([eE][+-]?\\d+)?|\\d+([eE][+-]?\\d+)?)[uUlLfF]*\\b")
         val annotationPattern = Regex("__\\w+__|\\b(?:JNIEXPORT|JNICALL|JNI\\w+)\\b")
 
@@ -49,7 +52,7 @@ class CStyleHighlighter(
 
         preprocessorPattern.findAll(source).forEach {
             if (!inComment(it.range)) {
-                spans += HighlightSpan(it.range.first, it.range.last + 1, StudioUi.palette.synAnnotation)
+                spans += HighlightSpan(it.range.first, it.range.last + 1, StudioUi.palette.synKw)
             }
         }
 

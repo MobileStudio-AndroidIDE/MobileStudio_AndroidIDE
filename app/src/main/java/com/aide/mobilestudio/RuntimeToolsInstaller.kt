@@ -3,6 +3,7 @@ package com.aide.mobilestudio
 import android.content.Context
 import android.system.Os
 import android.util.Log
+import org.json.JSONObject
 import java.io.File
 import java.io.FileOutputStream
 import java.net.HttpURLConnection
@@ -177,9 +178,257 @@ object RuntimeToolsInstaller {
     fun listTools(context: Context): List<Triple<String, String, Boolean>> {
         val bin = binDir(context)
         return ALL_TOOLS.map { (name, info) ->
-            val installed = File(bin, ".$name-installed").exists() || 
+            val installed = File(bin, ".$name-installed").exists() ||
                            info.binaries.all { File(bin, it).exists() }
             Triple(name, info.description, installed)
+        }
+    }
+
+    // ------------------------------------------------------------------
+    // tools install <owner>/<repo> — install from an arbitrary GitHub repo
+    // ------------------------------------------------------------------
+
+    /** Directories excluded when walking an extracted release for binaries. */
+    private val GH_IGNORED_DIRS = setOf(
+        "docs", "doc", "share", "include", "man", "licenses", "test", "tests",
+    )
+
+    /** Archive extensions a release asset may use. */
+    private val GH_ARCHIVES = listOf("tar.gz", "tgz", "tar.xz", "tar.bz2", "zip")
+
+    /**
+     * Install binaries from a GitHub repository's latest (or tagged) release.
+     *
+     * @param repoSpec `owner/repo` or `owner/repo@tag` (tag picks that release)
+     *
+     * Asset selection prefers Android arm64 archives; the extracted `bin/`
+     * directory — or failing that, every extension-less executable-looking
+     * file — is copied into [binDir] so the shell PATH picks it up. Returns
+     * false with a human-readable reason when nothing usable is found.
+     */
+    fun installFromGitHub(context: Context, repoSpec: String, onProgress: (String) -> Unit): Boolean {
+        val spec = repoSpec.trim().trimStart('@')
+        val (repoPath, tag) = spec.split('@', limit = 2).let { parts ->
+            (parts.getOrNull(0)?.trim().orEmpty()) to parts.getOrNull(1)?.trim()
+        }
+        val parts = repoPath.split('/')
+        if (parts.size != 2 || parts.any { it.isBlank() }) {
+            onProgress("Invalid repo: $repoSpec (expected owner/repo[@tag])")
+            return false
+        }
+        val owner = parts[0]
+        val repo = parts[1]
+        val apiBase = if (tag.isNullOrBlank()) {
+            "https://api.github.com/repos/$owner/$repo/releases/latest"
+        } else {
+            "https://api.github.com/repos/$owner/$repo/releases/tags/$tag"
+        }
+
+        onProgress("Resolving release: $owner/$repo${tag?.let { "@$it" } ?: " (latest)"}")
+        val releaseJson = try {
+            fetchJson(apiBase)
+        } catch (e: Exception) {
+            onProgress("GitHub API failed: ${e.message}")
+            return false
+        }
+        val tagName = releaseJson?.optString("tag_name").orEmpty()
+        val assets = releaseJson?.optJSONArray("assets")
+        if (assets == null || assets.length() == 0) {
+            onProgress("No release assets found for $owner/$repo${tagName.ifEmpty { "" }}")
+            return false
+        }
+
+        // Score every asset; best arm64 Android archive wins.
+        data class Asset(val name: String, val url: String, val size: Long, val score: Int)
+        val candidates = mutableListOf<Asset>()
+        for (i in 0 until assets.length()) {
+            val a = assets.optJSONObject(i) ?: continue
+            val name = a.optString("name")
+            val url = a.optString("browser_download_url")
+            if (url.isBlank()) continue
+            val lower = name.lowercase()
+            var score = 0
+            if (lower.contains("arm64") || lower.contains("aarch64")) score += 4
+            if (lower.contains("android")) score += 2
+            if (lower.contains("linux")) score += 1
+            if (lower.endsWith(".tar.gz") || lower.endsWith(".tgz")) score += 3
+            if (lower.endsWith(".zip")) score += 2
+            if (lower.endsWith(".tar.xz") || lower.endsWith(".tar.bz2")) score += 2
+            // Reject obvious foreign-platform artifacts.
+            if (lower.contains("windows") || lower.contains(".exe") ||
+                lower.contains("macos") || lower.contains("darwin") ||
+                lower.contains("x86_64") || lower.contains("amd64")) score -= 5
+            if (score <= 0) continue
+            candidates.add(Asset(name, url, a.optLong("size", 0L), score))
+        }
+        val best = candidates.maxByOrNull { it.score }
+        if (best == null) {
+            onProgress("No arm64/Android archive in release assets:")
+            for (i in 0 until assets.length()) {
+                assets.optJSONObject(i)?.let { onProgress("  - ${it.optString("name")}") }
+            }
+            return false
+        }
+
+        onProgress("Downloading ${best.name} (${if (best.size > 0) "${best.size / 1024 / 1024}MB" else "?"})")
+        val tmpFile = File(context.cacheDir, "gh-${repo}-${best.name.replace(Regex("[^A-Za-z0-9._-]"), "_")}")
+        try {
+            downloadFile(best.url, tmpFile, onProgress)
+
+            onProgress("Extracting ${best.name}...")
+            val extractDir = File(context.cacheDir, "gh-${repo}-extract")
+            extractDir.deleteRecursively()
+            extractDir.mkdirs()
+            val lower = best.name.lowercase()
+            when {
+                lower.endsWith(".zip") -> extractZip(tmpFile, extractDir)
+                lower.endsWith(".tar.xz") || lower.endsWith(".tar.bz2") || lower.endsWith(".tar.gz") || lower.endsWith(".tgz") ->
+                    extractArchiveWithBusybox(context, tmpFile, extractDir, lower)
+                else -> {
+                    onProgress("Unsupported archive format: ${best.name}")
+                    return false
+                }
+            }
+            tmpFile.delete()
+
+            // Locate binaries: a bin/ dir first, else extension-less files.
+            val binaries = collectBinaries(extractDir)
+            if (binaries.isEmpty()) {
+                onProgress("No executables found in ${best.name}")
+                extractDir.deleteRecursively()
+                return false
+            }
+
+            val repoBin = File(File(File(toolsDir(context), "github"), repo), "bin")
+            repoBin.mkdirs()
+            val bin = binDir(context)
+            bin.mkdirs()
+            var installed = 0
+            for (src in binaries) {
+                val dst = File(bin, src.name)
+                src.copyTo(dst, overwrite = true)
+                runCatching { Os.chmod(dst.absolutePath, 0b111_101_101) }
+                dst.setExecutable(true, false)
+                src.copyTo(File(repoBin, src.name), overwrite = true)
+                installed++
+            }
+            File(bin, ".gh-$owner-$repo-installed").writeText(best.url)
+            extractDir.deleteRecursively()
+            onProgress("Installed $installed tool(s) from $owner/$repo${
+                if (tagName.isNotEmpty()) " ($tagName)" else ""
+            }: ${binaries.joinToString(", ") { it.name }}")
+            return true
+        } catch (e: Exception) {
+            Log.w(TAG, "GitHub install failed: ${e.message}")
+            onProgress("Install failed: ${e.message}")
+            tmpFile.delete()
+            return false
+        }
+    }
+
+    /** Names of tools installed via `tools install owner/repo`. */
+    fun installedFromGitHub(context: Context): List<String> {
+        return binDir(context).listFiles()
+            ?.filter { it.name.startsWith(".gh-") && it.name.endsWith("-installed") }
+            ?.map { it.name.removePrefix(".gh-").removeSuffix("-installed") }
+            .orEmpty()
+    }
+
+    /** Small JSON fetch for the GitHub releases API. */
+    private fun fetchJson(urlStr: String): JSONObject? {
+        val conn = URL(urlStr).openConnection() as HttpURLConnection
+        conn.connectTimeout = 20_000
+        conn.readTimeout = 30_000
+        conn.setRequestProperty("Accept", "application/vnd.github+json")
+        conn.setRequestProperty("User-Agent", "MobileStudio-Tools")
+        conn.connect()
+        if (conn.responseCode !in 200..299) {
+            throw Exception("HTTP ${conn.responseCode}")
+        }
+        val body = conn.inputStream.bufferedReader().use { it.readText() }
+        conn.disconnect()
+        return JSONObject(body)
+    }
+
+    /**
+     * Depth-first search for binaries under an extracted archive: a directory
+     * literally named `bin` wins; otherwise every extension-less file larger
+     * than 8KB counts (release executables are rarely named like sources).
+     */
+    private fun collectBinaries(extractDir: File): List<File> {
+        val queue = ArrayDeque<File>()
+        queue.add(extractDir)
+        while (queue.isNotEmpty()) {
+            val dir = queue.removeFirst()
+            val entries = dir.listFiles() ?: continue
+            for (e in entries) {
+                if (e.isDirectory) {
+                    if (e.name == "bin" && e.listFiles()?.any { it.isFile } == true) {
+                        return e.listFiles()!!.filter { it.isFile }
+                    }
+                    if (e.name !in GH_IGNORED_DIRS) queue.add(e)
+                }
+            }
+        }
+        val found = mutableListOf<File>()
+        extractDir.walkTopDown().forEach { f ->
+            if (f.isFile && !f.name.contains('.') && f.length() > 8_192) found.add(f)
+        }
+        return found
+    }
+
+    /**
+     * tar.xz / tar.bz2 / tar.gz extraction through the bundled busybox, which
+     * understands every compression the release assets realistically use
+     * (java.util.zip only speaks zip; tar needs an external tool anyway).
+     */
+    private fun extractArchiveWithBusybox(
+        context: Context,
+        archive: File,
+        targetDir: File,
+        lowerName: String,
+    ) {
+        val flag = when {
+            lowerName.endsWith(".tar.xz") -> "-xJf"
+            lowerName.endsWith(".tar.bz2") -> "-xjf"
+            else -> "-xzf"
+        }
+        val tarBin = File(binDir(context), "tar")
+        val pb: ProcessBuilder = if (tarBin.isFile) {
+            ProcessBuilder("/system/bin/sh", tarBin.absolutePath, flag, archive.absolutePath, "-C", targetDir.absolutePath)
+        } else {
+            // Runtime tools not installed yet: system tar handles gz on most
+            // devices; for xz/bz2 fall back to busybox from the lib dir.
+            ProcessBuilder("/system/bin/sh", "-c",
+                "tar $flag '${archive.absolutePath}' -C '${targetDir.absolutePath}'")
+        }
+        pb.redirectErrorStream(true)
+        val proc = pb.start()
+        val out = proc.inputStream.bufferedReader().readText()
+        val exit = proc.waitFor()
+        if (exit != 0) throw Exception("extract failed (exit $exit): ${out.take(300)}")
+    }
+
+    /** Plain zip extraction (no compression-stdlib dependency). */
+    private fun extractZip(zip: File, targetDir: File) {
+        java.util.zip.ZipInputStream(zip.inputStream().buffered()).use { zis ->
+            var entry = zis.nextEntry
+            val canonicalTarget = targetDir.canonicalFile
+            while (entry != null) {
+                val out = File(targetDir, entry.name)
+                // Zip-slip guard.
+                if (!out.canonicalFile.path.startsWith(canonicalTarget.path)) {
+                    throw Exception("blocked zip entry outside target: ${entry.name}")
+                }
+                if (entry.isDirectory) {
+                    out.mkdirs()
+                } else {
+                    out.parentFile?.mkdirs()
+                    out.outputStream().use { zis.copyTo(it) }
+                }
+                zis.closeEntry()
+                entry = zis.nextEntry
+            }
         }
     }
 

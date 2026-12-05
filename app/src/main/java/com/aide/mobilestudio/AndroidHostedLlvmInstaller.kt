@@ -531,6 +531,9 @@ object AndroidHostedLlvmInstaller {
                     } else {
                         target.parentFile?.mkdirs()
                         target.outputStream().use { out -> tar.copyTo(out) }
+                        // Per-file visibility in the download dialog while the
+                        // ~1GB LLVM toolchain unpacks.
+                        runCatching { DownloadCenter.stageDetail("Extracting: ${entry.name}") }
                     }
                 }
             }
@@ -568,7 +571,15 @@ object AndroidHostedLlvmInstaller {
                     clangpp.isFile && clangpp.length() > 0
         }
         if (usable(root)) return root
-        listOf("usr/clang19", "usr/clang20", "llvm").forEach { child ->
+        listOf(
+            "usr/clang19", "usr/clang20", "llvm",
+            // The GitHub arm64 NDK bundles its clang directly at
+            // toolchains/llvm/bin (arm64-hosted layout, NOT
+            // prebuilt/linux-x86_64). Without this probe, a fully usable
+            // NDK compiler was invisible and every native build downloaded
+            // the separate ~1100MB Android-hosted LLVM on top of it.
+            "toolchains/llvm/bin",
+        ).forEach { child ->
             val dir = File(root, child)
             if (usable(dir)) return dir
         }

@@ -378,6 +378,20 @@ class FileManagerActivity : AppCompatActivity() {
             name.endsWith(".apk") -> showApkActions(file)
             name.endsWith(".zip") && name.contains("split") -> showSplitApkActions(file)
             name.endsWith(".exe") -> showExeActions(file)
+            // Data files open in the dedicated viewers, which honour the
+            // Data settings (separator/quote/page size/NULL display/limits).
+            name.endsWith(".csv") || name.endsWith(".tsv") -> {
+                startActivity(
+                    Intent(this, CsvViewerActivity::class.java)
+                        .putExtra("path", file.absolutePath),
+                )
+            }
+            name.endsWith(".db") || name.endsWith(".sqlite") || name.endsWith(".sqlite3") -> {
+                startActivity(
+                    Intent(this, DbViewerActivity::class.java)
+                        .putExtra("path", file.absolutePath),
+                )
+            }
             name.endsWith(".txt") || name.endsWith(".kt") || name.endsWith(".java") ||
                 name.endsWith(".xml") || name.endsWith(".json") || name.endsWith(".gradle") ||
                 name.endsWith(".md") || name.endsWith(".log") -> openInEditor(file)

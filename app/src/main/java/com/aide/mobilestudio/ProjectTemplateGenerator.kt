@@ -2877,7 +2877,7 @@ ${composeDeps.prependIndent("                ")}
                             <action android:name="android.intent.action.MAIN"/>
                             <category android:name="android.intent.category.LAUNCHER"/>
                         </intent-filter>
-                        $navSetupInManifest
+${appLinksIntentFilter(cfg, mainActivityClass)}                        $navSetupInManifest
                     </activity>
                 </application>
             </manifest>
@@ -6610,6 +6610,33 @@ static GLuint ms_link_program(const char* vsSrc, const char* fsSrc) {
         if (file.exists() && file.readText() == content) return
         file.parentFile?.mkdirs()
         file.writeText(content)
+    }
+
+    /**
+     * al_auto_verify / al_domain / al_path (Settings → App Links): new
+     * projects get an auto-verified deep-link intent filter for the configured
+     * domain and path prefix, so `https://<domain>/<path>` opens the app.
+     */
+    private fun appLinksIntentFilter(cfg: ProjectConfig, mainActivityClass: String): String {
+        if (!com.aide.mobilestudio.EditorSettings.appLinksAutoVerify()) return ""
+        val domain = com.aide.mobilestudio.EditorSettings.appLinksDomain().trim()
+        if (domain.isBlank()) return ""
+        val path = com.aide.mobilestudio.EditorSettings.appLinksPath().trim().ifEmpty { "/" }
+        val pathFilter = if (path == "/" || path.isBlank()) {
+            """android:host="$domain""""
+        } else {
+            """android:host="$domain"
+                            android:pathPrefix="$path""""
+        }
+        return """
+                            <intent-filter android:autoVerify="true">
+                                <action android:name="android.intent.action.VIEW"/>
+                                <category android:name="android.intent.category.DEFAULT"/>
+                                <category android:name="android.intent.category.BROWSABLE"/>
+                                <data
+                                    $pathFilter/>
+                            </intent-filter>
+"""
     }
 
     private fun upsertGradleProperty(lines: MutableList<String>, key: String, value: String) {

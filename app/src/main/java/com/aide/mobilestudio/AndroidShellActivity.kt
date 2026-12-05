@@ -1,5 +1,6 @@
 package com.aide.mobilestudio
 
+import android.app.AlertDialog
 import android.content.Context
 import android.content.Intent
 import android.os.Bundle
@@ -7,6 +8,7 @@ import androidx.activity.compose.setContent
 import androidx.appcompat.app.AppCompatActivity
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -14,9 +16,11 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.text.BasicTextField
@@ -76,15 +80,39 @@ class AndroidShellActivity : AppCompatActivity() {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
     private val lines = mutableStateListOf<TerminalLine>()
     private var cwdState by mutableStateOf<File?>(null)
-    private var inputState by mutableStateOf("")
+    private var inputState by mutableStateOf(androidx.compose.ui.text.input.TextFieldValue(""))
     private var runningState by mutableStateOf(false)
     private var activeJob: Job? = null
 
+    /** Sent commands for ↑/↓ recall, oldest first; index walks from the end. */
+    private val commandHistory = mutableListOf<String>()
+    private var historyIndex = -1
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        // term_confirm_exit (Settings → Terminal): a running command asks
+        // before the screen closes and kills it.
+        onBackPressedDispatcher.addCallback(
+            this,
+            object : androidx.activity.OnBackPressedCallback(true) {
+                override fun handleOnBackPressed() {
+                    if (EditorSettings.terminalConfirmExit(this@AndroidShellActivity) && runningState) {
+                        AlertDialog.Builder(this@AndroidShellActivity)
+                            .setTitle("Exit terminal?")
+                            .setMessage("A command is still running. Stop it and exit?")
+                            .setPositiveButton("Exit") { _, _ -> finish() }
+                            .setNegativeButton("Stay", null)
+                            .show()
+                    } else {
+                        finish()
+                    }
+                }
+            },
+        )
         cwdState = resolveInitialCwd()
         appendLine(TerminalKind.Info, "MobileStudio AndroidShell")
         appendLine(TerminalKind.Info, "cwd=${cwdState?.absolutePath}")
+        appendLine(TerminalKind.Info, "Type 'tools help' for the package manager.")
         setContent {
             AndroidShellScreen(
                 cwd = cwdState?.absolutePath.orEmpty(),
@@ -95,6 +123,8 @@ class AndroidShellActivity : AppCompatActivity() {
                 onRun = { runInput(asAi = false) },
                 onAskAi = { runInput(asAi = true) },
                 onStop = { stopActiveJob() },
+                onHistoryUp = { recallHistory(-1) },
+                onHistoryDown = { recallHistory(+1) },
                 onClear = {
                     lines.clear()
                     appendLine(TerminalKind.Info, "cwd=${cwdState?.absolutePath}")
@@ -104,6 +134,17 @@ class AndroidShellActivity : AppCompatActivity() {
         }
     }
 
+    /** ↑/↓ through sent commands; a fresh edit restarts from the newest. */
+    private fun recallHistory(step: Int) {
+        if (commandHistory.isEmpty()) return
+        historyIndex = (historyIndex + step).coerceIn(0, commandHistory.size - 1)
+        val text = commandHistory[commandHistory.size - 1 - historyIndex]
+        inputState = androidx.compose.ui.text.input.TextFieldValue(
+            text,
+            androidx.compose.ui.text.TextRange(text.length),
+        )
+    }
+
     override fun onDestroy() {
         activeJob?.cancel()
         scope.cancel()
@@ -111,9 +152,11 @@ class AndroidShellActivity : AppCompatActivity() {
     }
 
     private fun runInput(asAi: Boolean) {
-        val raw = inputState.trim()
+        val raw = inputState.text.trim()
         if (raw.isBlank() || runningState) return
-        inputState = ""
+        inputState = androidx.compose.ui.text.input.TextFieldValue("")
+        historyIndex = -1
+        if (commandHistory.lastOrNull() != raw) commandHistory.add(raw)
         if (asAi || raw.startsWith("ai ", ignoreCase = true)) {
             appendLine(TerminalKind.Info, "AI is disabled. Use OpenCode (opencode) CLI instead.")
             return
@@ -126,12 +169,79 @@ class AndroidShellActivity : AppCompatActivity() {
             }
             raw == "pwd" -> appendLine(TerminalKind.Output, cwdState?.absolutePath.orEmpty())
             raw.startsWith("cd ") -> changeDirectory(raw.removePrefix("cd ").trim())
+            // tools 패키지 관리자 (런타임 도구 + GitHub 레포)
+            raw == "tools" || raw.startsWith("tools ") -> runToolsCommand(raw)
+            // clang 도구 설치 (기존 명령 유지)
+            raw.startsWith("tool install ") -> runToolInstall(raw)
             // Java/Kotlin 스크립트 실행 (python 스타일)
             matchesKotlinRun(raw) -> runKotlinScript(raw)
             matchesJavaRun(raw)   -> runJavaScript(raw)
             matchesLuaRun(raw)    -> runLuaScript(raw)
             // 그 외 모든 명령어는 쉘에서 실행
             else -> runShellCommand(raw)
+        }
+    }
+
+    /**
+     * `tools` — the shell package manager, mirroring the IDE terminal:
+     * list / installed / install <name> / install <owner>/<repo>[@tag].
+     */
+    private fun runToolsCommand(raw: String) {
+        val parts = raw.split("\\s+".toRegex())
+        when {
+            parts.size == 1 || parts.getOrNull(1) == "help" -> {
+                appendLine(TerminalKind.Info, "Usage:")
+                appendLine(TerminalKind.Info, "  tools list                    — available tools")
+                appendLine(TerminalKind.Info, "  tools installed               — GitHub-installed tools")
+                appendLine(TerminalKind.Info, "  tools install <name>          — bundled tool (tree, jq, htop, nano, …)")
+                appendLine(TerminalKind.Info, "  tools install <owner>/<repo>  — latest release from a GitHub repo")
+                appendLine(TerminalKind.Info, "  tools install <owner>/<repo>@<tag>")
+            }
+            parts.getOrNull(1) == "list" -> {
+                for ((name, desc, installed) in RuntimeToolsInstaller.listTools(this)) {
+                    appendLine(if (installed) TerminalKind.Success else TerminalKind.Output,
+                        "  ${if (installed) "[x]" else "[ ]"} $name — $desc")
+                }
+            }
+            parts.getOrNull(1) == "installed" -> {
+                val gh = RuntimeToolsInstaller.installedFromGitHub(this)
+                if (gh.isEmpty()) appendLine(TerminalKind.Output, "  (none)")
+                else gh.forEach { appendLine(TerminalKind.Output, "  $it") }
+            }
+            parts.getOrNull(1) == "install" -> {
+                val target = parts.getOrNull(2)?.trim().orEmpty()
+                if (target.isEmpty()) {
+                    appendLine(TerminalKind.Error, "tools install: missing argument (name or owner/repo)")
+                    return
+                }
+                val ghSpec = Regex("^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+(@\\S+)?$").find(target) != null
+                scope.launch(Dispatchers.IO) {
+                    val ok = if (ghSpec) {
+                        RuntimeToolsInstaller.installFromGitHub(this@AndroidShellActivity, target) { msg ->
+                            runOnUiThread { appendLine(TerminalKind.Output, "  $msg") }
+                        }
+                    } else {
+                        RuntimeToolsInstaller.installTool(this@AndroidShellActivity, target) { msg ->
+                            runOnUiThread { appendLine(TerminalKind.Output, "  $msg") }
+                        }
+                    }
+                    runOnUiThread {
+                        appendLine(if (ok) TerminalKind.Success else TerminalKind.Error,
+                            if (ok) "[OK] $target installed" else "[FAIL] $target install failed")
+                    }
+                }
+            }
+            else -> appendLine(TerminalKind.Error, "tools: unknown subcommand '${parts[1]}' (try: tools help)")
+        }
+    }
+
+    /** Legacy `tool install <clang-tool>` → DownloadCenter clang toolchain. */
+    private fun runToolInstall(raw: String) {
+        val toolName = raw.removePrefix("tool install ").trim()
+        appendLine(TerminalKind.Info, "Installing clang tool: $toolName …")
+        DownloadCenter.installTool(toolName, this) { success ->
+            appendLine(if (success) TerminalKind.Success else TerminalKind.Error,
+                if (success) "[OK] $toolName installed" else "[FAIL] $toolName install failed")
         }
     }
 
@@ -571,25 +681,99 @@ private enum class TerminalKind {
     Error
 }
 
+/** Line-mode shell keys — same layout as the IDE terminal, adapted actions. */
+private enum class ShellExtraKey(val label: String) {
+    ESC("ESC"), IME("≡"), TAB("⇕"), HOME("HOME"), UP("↑"), END("END"), PGUP("PGUP"),
+    PASTE("⇄"), CTRL("CTRL"), ALT("ALT"), LEFT("←"), DOWN("↓"), RIGHT("→"), PGDN("PGDN"),
+}
+
+private val SHELL_KEY_ROW_1 = listOf(
+    ShellExtraKey.ESC, ShellExtraKey.IME, ShellExtraKey.TAB, ShellExtraKey.HOME,
+    ShellExtraKey.UP, ShellExtraKey.END, ShellExtraKey.PGUP,
+)
+private val SHELL_KEY_ROW_2 = listOf(
+    ShellExtraKey.PASTE, ShellExtraKey.CTRL, ShellExtraKey.ALT, ShellExtraKey.LEFT,
+    ShellExtraKey.DOWN, ShellExtraKey.RIGHT, ShellExtraKey.PGDN,
+)
+
 @Composable
 private fun AndroidShellScreen(
     cwd: String,
-    input: String,
+    input: androidx.compose.ui.text.input.TextFieldValue,
     running: Boolean,
     lines: List<TerminalLine>,
-    onInputChange: (String) -> Unit,
+    onInputChange: (androidx.compose.ui.text.input.TextFieldValue) -> Unit,
     onRun: () -> Unit,
     onAskAi: () -> Unit,
     onStop: () -> Unit,
+    onHistoryUp: () -> Unit,
+    onHistoryDown: () -> Unit,
     onClear: () -> Unit,
     onFinish: () -> Unit
 ) {
     val ide = LocalIdeColors.current
     val listState = rememberLazyListState()
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val composableScope = androidx.compose.runtime.rememberCoroutineScope()
 
     // Terminals stay pinned to the newest line.
     LaunchedEffect(lines.size) {
         if (lines.isNotEmpty()) listState.scrollToItem(lines.lastIndex)
+    }
+
+    fun insertAtCursor(text: String) {
+        val start = input.selection.start.coerceIn(0, input.text.length)
+        val end = input.selection.end.coerceIn(0, input.text.length)
+        val lo = minOf(start, end)
+        val hi = maxOf(start, end)
+        val nextText = input.text.substring(0, lo) + text + input.text.substring(hi)
+        val cursor = lo + text.length
+        onInputChange(
+            androidx.compose.ui.text.input.TextFieldValue(nextText, androidx.compose.ui.text.TextRange(cursor)),
+        )
+    }
+
+    fun moveCursor(delta: Int) {
+        val cursor = (input.selection.end + delta).coerceIn(0, input.text.length)
+        onInputChange(
+            input.copy(selection = androidx.compose.ui.text.TextRange(cursor)),
+        )
+    }
+
+    fun handleExtraKey(key: ShellExtraKey) {
+        when (key) {
+            ShellExtraKey.ESC -> onInputChange(
+                androidx.compose.ui.text.input.TextFieldValue(""),
+            )
+            ShellExtraKey.IME -> {
+                val imm = context.getSystemService(Context.INPUT_METHOD_SERVICE) as? android.view.inputmethod.InputMethodManager
+                imm?.toggleSoftInput(0, 0)
+            }
+            ShellExtraKey.TAB -> insertAtCursor("\t")
+            ShellExtraKey.HOME -> { composableScope.launch { listState.scrollToItem(0) } }
+            ShellExtraKey.UP -> onHistoryUp()
+            ShellExtraKey.END -> { if (lines.isNotEmpty()) composableScope.launch { listState.scrollToItem(lines.lastIndex) } }
+            ShellExtraKey.PGUP -> {
+                val target = (listState.firstVisibleItemIndex - 10).coerceAtLeast(0)
+                composableScope.launch { listState.scrollToItem(target) }
+            }
+            ShellExtraKey.PASTE -> {
+                val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? android.content.ClipboardManager
+                val text = cm?.primaryClip?.getItemAt(0)?.text?.toString().orEmpty()
+                if (text.isNotEmpty()) insertAtCursor(text)
+            }
+            // Line mode: CTRL+C interrupts a running job, otherwise aborts
+            // the current line exactly like a real shell prompt.
+            ShellExtraKey.CTRL -> { if (running) onStop() else onInputChange(androidx.compose.ui.text.input.TextFieldValue("")) }
+            ShellExtraKey.ALT -> { /* no modifier target in line mode */ }
+            ShellExtraKey.LEFT -> moveCursor(-1)
+            ShellExtraKey.DOWN -> onHistoryDown()
+            ShellExtraKey.RIGHT -> moveCursor(+1)
+            ShellExtraKey.PGDN -> {
+                val target = (listState.firstVisibleItemIndex + 10).coerceAtMost(lines.lastIndex.coerceAtLeast(0))
+                composableScope.launch { listState.scrollToItem(target) }
+            }
+        }
     }
 
     IdeMainLayout(
@@ -682,6 +866,18 @@ private fun AndroidShellScreen(
             }
         }
 
+        // --- Termux-style extra keys (2 rows) ---
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .background(Color(ide.p.surface))
+                .padding(horizontal = 4.dp, vertical = 4.dp),
+        ) {
+            ShellKeysRow(keys = SHELL_KEY_ROW_1, onKey = ::handleExtraKey)
+            Spacer(Modifier.height(3.dp))
+            ShellKeysRow(keys = SHELL_KEY_ROW_2, onKey = ::handleExtraKey)
+        }
+
         // Prompt strip.
         Row(
             modifier = Modifier
@@ -708,7 +904,7 @@ private fun AndroidShellScreen(
                 ),
                 decorationBox = { inner ->
                     Box {
-                        if (input.isEmpty()) {
+                        if (input.text.isEmpty()) {
                             Text(
                                 "command",
                                 style = IdeMono.terminal.copy(color = ide.muted),
@@ -723,8 +919,46 @@ private fun AndroidShellScreen(
     }
 }
 
+/** One row of shell extra keys, each equal width. */
+@Composable
+private fun ShellKeysRow(
+    keys: List<ShellExtraKey>,
+    onKey: (ShellExtraKey) -> Unit,
+) {
+    val ide = LocalIdeColors.current
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(3.dp),
+    ) {
+        for (key in keys) {
+            Box(
+                modifier = Modifier
+                    .weight(1f)
+                    .height(30.dp)
+                    .background(Color(ide.p.surface2), RoundedCornerShape(5.dp))
+                    .clickable { onKey(key) }
+                    .border(0.5.dp, ide.border, RoundedCornerShape(5.dp)),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    text = key.label,
+                    fontSize = 10.sp,
+                    color = Color(ide.p.textSoft),
+                    fontFamily = FontFamily.Monospace,
+                    maxLines = 1,
+                )
+            }
+        }
+    }
+}
+
 @Composable
 private fun TerminalText(line: TerminalLine, ide: com.aide.mobilestudio.ui.ide.IdeColors) {
+    // term_font_size (Settings → Terminal), applied per line so a settings
+    // change repaints on the next output line without restarting.
+    val termFontSize = EditorSettings.terminalFontSize(
+        androidx.compose.ui.platform.LocalContext.current,
+    )
     val color = when (line.kind) {
         TerminalKind.Command -> Color(ide.p.termCommand)
         TerminalKind.Ai -> ide.info
@@ -738,7 +972,7 @@ private fun TerminalText(line: TerminalLine, ide: com.aide.mobilestudio.ui.ide.I
         text = line.text,
         color = color,
         fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace,
-        fontSize = 12.sp,
-        lineHeight = 16.sp
+        fontSize = termFontSize.sp,
+        lineHeight = (termFontSize * 1.35f).sp
     )
 }

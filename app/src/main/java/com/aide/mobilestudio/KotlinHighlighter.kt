@@ -267,9 +267,47 @@ object KotlinHighlighter {
                 errors += SyntaxError(index + 1, line.indexOf("TODO"), "TODO remains in code")
             }
         }
+        // nl_spell / nl_dialect (Settings → Natural Languages): scan comments
+        // for common misspellings when the checker is enabled. The dialect
+        // prefers en-GB or en-US spellings — the other variant is flagged.
+        val spell = com.aide.mobilestudio.EditorSettings.strR("nl_spell", "Typo detection only")
+        if (spell != "Disabled") {
+            val dialect = com.aide.mobilestudio.EditorSettings.strR("nl_dialect", "English")
+            for ((index, line) in lines.withIndex()) {
+                val commentStart = line.indexOf("//")
+                if (commentStart < 0) continue
+                val comment = line.substring(commentStart)
+                for ((wrong, right) in misspellings(dialect)) {
+                    val at = comment.indexOf(wrong, ignoreCase = true)
+                    if (at >= 0) {
+                        errors += SyntaxError(
+                            index + 1,
+                            commentStart + at,
+                            "Spelling: \"$wrong\" → \"$right\"",
+                        )
+                    }
+                }
+            }
+        }
         errors += checkBrackets(source)
         return errors
     }
+
+    /** Common misspellings, keyed wrong→right (dialect-aware pairs included). */
+    private fun misspellings(dialect: String): List<Pair<String, String>> = listOf(
+        "teh" to "the",
+        "recieve" to "receive",
+        "seperate" to "separate",
+        "occured" to "occurred",
+        "definately" to "definitely",
+        "untill" to "until",
+        "wich" to "which",
+        "boolean" to "Boolean",
+        // Dialect preferences: en-US prefers the -or/-ize forms.
+        if (dialect.contains("US")) "colour" to "color" else "color" to "colour",
+        if (dialect.contains("US")) "centre" to "center" else "center" to "centre",
+        if (dialect.contains("US")) "initialise" to "initialize" else "initialize" to "initialise",
+    )
 
     private fun checkBrackets(source: String): List<SyntaxError> {
         val errors = mutableListOf<SyntaxError>()

@@ -134,6 +134,7 @@ object GlibcDownloader {
                                 }
                             }
                             onProgress("Extracting: $rel")
+                            runCatching { DownloadCenter.stageDetail("Extracting: $rel") }
                         }
                     }
                 }
@@ -271,6 +272,10 @@ object GlibcDownloader {
     /** Extracts a .tar.zst archive to destination directory. */
     fun extractTarZst(archive: File, dest: File, onProgress: (String) -> Unit = {}) {
         dest.mkdirs()
+        // Every extracted file streams into the Download Center's detail log
+        // (visible in the download dialog) as well as the caller's callback,
+        // so a long NDK/LLVM unpack shows what is happening file by file.
+        var reportedFiles = 0
         java.io.BufferedInputStream(archive.inputStream()).use { bis ->
             com.aide.mobilestudio.ZstdInputStream(bis).use { zst ->
                 TarArchiveInputStream(zst).use { tar ->
@@ -301,9 +306,16 @@ object GlibcDownloader {
                                     runCatching { target.setExecutable(true, false); target.setReadable(true, false) }
                                 }
                             }
-                            onProgress("Extracting: $rel")
+                            reportedFiles++
+                            val message = "Extracting: $rel"
+                            onProgress(message)
+                            // The full per-file log goes to the download
+                            // dialog; the caller's line callback stays as-is
+                            // (progress dialogs overwrite a single line).
+                            runCatching { DownloadCenter.stageDetail(message) }
                         }
                     }
+                    runCatching { DownloadCenter.stageDetail("Extraction finished ($reportedFiles files)") }
                 }
             }
         }

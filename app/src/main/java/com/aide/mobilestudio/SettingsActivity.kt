@@ -269,6 +269,11 @@ internal class SettingsController(
                 .putExtra("timestamp", System.currentTimeMillis())
         )
 
+        // Build settings (daemon / parallel / cache / heap / workers) land in
+        // gradle.properties the moment the user applies them, so terminal
+        // gradle runs and IDE builds agree without a restart.
+        runCatching { BuildToolchain.syncGradleProperties(this) }
+
         Log.d("SettingsActivity", "Settings applied: theme=$theme fontSize=$fontSize fontFamily=$fontFamily colorScheme=$colorScheme")
     }
 

@@ -3,9 +3,12 @@ package com.aide.mobilestudio.python
 import android.content.Context
 import android.content.Intent
 import android.graphics.Typeface
+import android.net.Uri
 import android.os.Bundle
+import android.util.Log
 import android.view.View
 import android.widget.*
+import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import com.aide.mobilestudio.R
 import org.json.JSONObject
@@ -17,6 +20,22 @@ import java.util.concurrent.Executors
 class PythonPackageManagerActivity : AppCompatActivity() {
 
     companion object {
+        private const val TAG = "MS_PY"
+        private const val SCIENCE_DOWNLOAD_URL =
+            "https://github.com/MobileStudio-AndroidIDE/MobileStudio_AndroidIDE/releases"
+        private const val INDEX_BASE =
+            "https://mobilestudio-androidide.github.io/MobileStudio-AndroidPython/simple/"
+        /** Android 전용 네이티브 wheel이 존재하는 대표 패키지 (빠른 선별용 폴백) */
+        private val KNOWN_NATIVE = setOf(
+            "numpy", "scipy", "pandas", "matplotlib", "pillow", "opencv-python-headless",
+            "scikit-learn", "scikit-image", "onnxruntime", "tflite-runtime", "numba",
+            "llvmlite", "h5py", "cryptography", "cffi", "orjson", "msgpack", "lxml",
+            "psutil", "pydantic-core", "ml-dtypes", "kiwisolver", "contourpy",
+            "sentencepiece", "pycocotools", "safetensors", "tokenizers", "uvloop",
+            "zstandard", "pyyaml", "regex", "aiohttp", "markupsafe", "rpds-py",
+            "propcache", "multidict", "frozenlist", "yarl"
+        )
+
         fun start(context: Context) {
             context.startActivity(Intent(context, PythonPackageManagerActivity::class.java))
         }
@@ -25,19 +44,19 @@ class PythonPackageManagerActivity : AppCompatActivity() {
     private lateinit var searchField: EditText
     private lateinit var resultsContainer: LinearLayout
     private lateinit var progressBar: ProgressBar
+    private lateinit var statusLabel: TextView
     private val executor: ExecutorService = Executors.newSingleThreadExecutor()
-    private val packages = mutableListOf<PythonPackage>()
+    private val nativeCache = mutableMapOf<String, Boolean>()
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
-        val rootView = LinearLayout(this).apply {
+        val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(16, 16, 16, 16)
             setBackgroundColor(0xFF101114.toInt())
         }
 
-        // Title
         val title = TextView(this).apply {
             text = "Python Packages"
             setTextColor(0xFFFFFFFF.toInt())
@@ -45,7 +64,6 @@ class PythonPackageManagerActivity : AppCompatActivity() {
             typeface = Typeface.DEFAULT_BOLD
         }
 
-        // Search field
         searchField = EditText(this).apply {
             hint = "Search packages..."
             setTextColor(0xFFFFFFFF.toInt())
@@ -62,38 +80,52 @@ class PythonPackageManagerActivity : AppCompatActivity() {
             setOnClickListener { searchPackages(searchField.text.toString()) }
         }
 
-        progressBar = ProgressBar(this).apply {
-            visibility = View.GONE
+        progressBar = ProgressBar(this).apply { visibility = View.GONE }
+        statusLabel = TextView(this).apply {
+            setTextColor(0xFF9B9DA3.toInt()); textSize = 12f
         }
+        resultsContainer = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
 
-        resultsContainer = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-        }
+        root.addView(title)
+        root.addView(searchField)
+        root.addView(searchButton)
+        root.addView(progressBar)
+        root.addView(statusLabel)
+        root.addView(resultsContainer)
+        setContentView(root)
 
-        rootView.addView(title)
-        rootView.addView(searchField)
-        rootView.addView(searchButton)
-        rootView.addView(progressBar)
-        rootView.addView(resultsContainer)
-
-        setContentView(rootView)
-
-        // Initial load
+        smokeTest()
         searchPackages("")
+    }
+
+    /** adb 검증용: PyBridge → libpyexec → stdlib/ssl/sqlite 임포트 전구간 점검 */
+    private fun smokeTest() {
+        executor.execute {
+            try {
+                val r = PyBridge.run(
+                    this,
+                    "import sys, json, zlib, ssl, sqlite3; " +
+                        "print('MS_SMOKE', sys.version.split()[0], ssl.OPENSSL_VERSION, sqlite3.sqlite_version)"
+                )
+                Log.i(TAG, "smoke ok=${r.ok()} out=${r.stdout.trim()} err=${r.stderr.take(400)}")
+            } catch (e: Exception) {
+                Log.e(TAG, "smoke failed", e)
+            }
+        }
     }
 
     private fun searchPackages(query: String) {
         resultsContainer.removeAllViews()
         progressBar.visibility = View.VISIBLE
+        statusLabel.text = ""
 
         executor.execute {
             try {
-                val results = fetchPackages(query).toMutableList()
+                val results = fetchPackages(query)
                 runOnUiThread {
                     progressBar.visibility = View.GONE
-                    results.forEach { pkg ->
-                        addPackageItem(pkg)
-                    }
+                    statusLabel.text = if (results.isEmpty()) "No results" else ""
+                    results.forEach { addPackageItem(it) }
                 }
             } catch (e: Exception) {
                 runOnUiThread {
@@ -106,60 +138,64 @@ class PythonPackageManagerActivity : AppCompatActivity() {
 
     private fun fetchPackages(query: String): MutableList<PythonPackage> {
         val packages = mutableListOf<PythonPackage>()
-
-        // Search MobileStudio-AndroidPython index first
-        val indexUrl = "https://mobilestudio-androidide.github.io/MobileStudio-AndroidPython/simple/"
         try {
-            val conn = URL(indexUrl).openConnection() as HttpURLConnection
+            val conn = URL(INDEX_BASE).openConnection() as HttpURLConnection
             conn.connectTimeout = 10000
             conn.readTimeout = 30000
-
             if (conn.responseCode == 200) {
-                val reader = conn.inputStream.bufferedReader()
-                val content = reader.readText()
-
-                // Parse package links from simple index
+                val content = conn.inputStream.bufferedReader().readText()
                 val pkgPattern = """href="([^"]+)"[^>]*>([^<]+)""".toRegex()
                 pkgPattern.findAll(content).forEach { match ->
                     val url = match.groupValues[1]
                     val name = match.groupValues[2]
                     if (url.endsWith("/")) {
                         packages.add(PythonPackage(
-                            name = name,
-                            version = "latest",
-                            url = url,
-                            androidCompatible = url.contains("android_28_arm64_v8a") || url.contains("none")
+                            name = name, version = "latest", url = url,
+                            androidCompatible = isNativeWheel(name)
                         ))
                     }
                 }
             }
-        } catch (e: Exception) {
-            // Continue to PyPI fallback
-        }
+        } catch (_: Exception) { /* PyPI 폴백으로 진행 */ }
 
-        // PyPI fallback for pure Python packages
-        if (query.isNotBlank() && packages.isEmpty()) {
-            val pypiUrl = "https://pypi.org/pypi/${query.trim()}/json"
+        if (query.isNotBlank() && packages.none {
+                it.name.equals(query.trim(), ignoreCase = true)
+            }) {
             try {
-                val conn = URL(pypiUrl).openConnection() as HttpURLConnection
+                val conn = URL("https://pypi.org/pypi/${query.trim()}/json").openConnection()
+                    as HttpURLConnection
                 conn.connectTimeout = 10000
                 if (conn.responseCode == 200) {
-                    val reader = conn.inputStream.bufferedReader()
-                    val data = JSONObject(reader.readText())
-                    val info = data.getJSONObject("info")
-                    packages.add(PythonPackage(
+                    val info = JSONObject(conn.inputStream.bufferedReader().readText())
+                        .getJSONObject("info")
+                    packages.add(0, PythonPackage(
                         name = info.optString("name", query),
                         version = info.optString("version", "latest"),
                         url = "https://pypi.org/pypi/${query}/json",
-                        androidCompatible = false // Unknown, user must choose
+                        androidCompatible = isNativeWheel(query.trim())
                     ))
                 }
-            } catch (e: Exception) {
-                // Ignore
-            }
+            } catch (_: Exception) { /* 무시 */ }
         }
+        return packages.subList(0, minOf(100, packages.size))
+    }
 
-        return packages.subList(0, minOf(100, packages.size)) // Limit results
+    /** simple index에서 Android 전용 wheel(platform tag) 존재 여부 → 네이티브 판별 */
+    private fun isNativeWheel(pkg: String): Boolean {
+        val key = pkg.lowercase()
+        nativeCache[key]?.let { return it }
+        var result = key in KNOWN_NATIVE
+        try {
+            val conn = URL(INDEX_BASE + key + "/").openConnection() as HttpURLConnection
+            conn.connectTimeout = 8000
+            conn.readTimeout = 15000
+            if (conn.responseCode == 200) {
+                val body = conn.inputStream.bufferedReader().use { it.readText() }
+                result = body.contains("android_28_arm64_v8a") || body.contains("abi3-android")
+            }
+        } catch (_: Exception) { /* 폴백 목록 유지 */ }
+        nativeCache[key] = result
+        return result
     }
 
     private fun addPackageItem(pkg: PythonPackage) {
@@ -168,60 +204,91 @@ class PythonPackageManagerActivity : AppCompatActivity() {
             setPadding(0, 8, 0, 8)
             setBackgroundColor(0xFF181A1F.toInt())
         }
-
         val name = TextView(this).apply {
-            text = pkg.name
-            setTextColor(0xFFFFFFFF.toInt())
-            textSize = 14f
-            typeface = Typeface.DEFAULT
+            text = pkg.name; setTextColor(0xFFFFFFFF.toInt()); textSize = 14f
             setPadding(0, 0, 16, 0)
             layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
         }
-
-        val version = TextView(this).apply {
-            text = pkg.version
-            setTextColor(0xFF9B9DA3.toInt())
-            textSize = 12f
-            typeface = Typeface.DEFAULT
-            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT)
-        }
-
-        val installBtn = Button(this).apply {
-            text = if (pkg.androidCompatible) "Install" else "Install (may fail)"
-            setBackgroundColor(if (pkg.androidCompatible) 0xFF57965C.toInt() else 0xFFD8A762.toInt())
-            setTextColor(0xFFFFFFFF.toInt())
-            setOnClickListener { installPackage(pkg) }
-            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT)
-        }
-
-        val compatLabel = TextView(this).apply {
-            text = if (pkg.androidCompatible) "[Android OK]" else "[Check wheel]"
-            setTextColor(if (pkg.androidCompatible) 0xFF57965C.toInt() else 0xFFFFA500.toInt())
+        val compat = TextView(this).apply {
+            text = if (pkg.androidCompatible) "[native]" else "[pure]"
+            setTextColor(if (pkg.androidCompatible) 0xFFFFA500.toInt() else 0xFF57965C.toInt())
             textSize = 11f
         }
-
-        item.addView(name)
-        item.addView(version)
-        item.addView(compatLabel)
-        item.addView(installBtn)
-
+        val installBtn = Button(this).apply {
+            text = "Install"
+            setBackgroundColor(0xFF3574F0.toInt()); setTextColor(0xFFFFFFFF.toInt())
+            setOnClickListener { installPackage(pkg) }
+        }
+        item.addView(name); item.addView(compat); item.addView(installBtn)
         resultsContainer.addView(item)
     }
 
     private fun installPackage(pkg: PythonPackage) {
-        val toast = Toast.makeText(this, "Installing ${pkg.name}...", Toast.LENGTH_LONG)
-        toast.show()
-
-        try {
-            val result = PyBridge.pip(this, "install", pkg.name)
-            if (result.ok()) {
-                toast.setText("Installed ${pkg.name}")
-            } else {
-                toast.setText("Failed: ${result.stderr.take(100)}")
+        statusLabel.text = "Installing ${pkg.name}..."
+        executor.execute {
+            val native = isNativeWheel(pkg.name)
+            if (native && !PyBridge.scienceRuntimeAvailable(this)) {
+                runOnUiThread { showScienceGuide(pkg) }
+                return@execute
             }
-        } catch (e: Exception) {
-            toast.setText("Error: ${e.message}")
+            try {
+                val r = PyBridge.pip(this, "install", pkg.name)
+                runOnUiThread {
+                    if (r.ok()) {
+                        statusLabel.text = "Installed ${pkg.name}"
+                        Toast.makeText(this, "Installed ${pkg.name}", Toast.LENGTH_SHORT).show()
+                    } else {
+                        showInstallFailed(pkg, r.stderr.ifBlank { r.stdout })
+                    }
+                }
+            } catch (e: Exception) {
+                runOnUiThread { showInstallFailed(pkg, e.message ?: "unknown error") }
+            }
         }
+    }
+
+    private fun showScienceGuide(pkg: PythonPackage) {
+        statusLabel.text = ""
+        AlertDialog.Builder(this)
+            .setTitle("${pkg.name} needs native libraries")
+            .setMessage(
+                "This package ships Android native code, which must be loaded from the " +
+                    "APK itself (Android W^X policy).\n\n" +
+                    "Install the optional \"MobileStudio:Python\" APK to use " +
+                    "${pkg.name} and other science packages (numpy, scipy, pandas, matplotlib, " +
+                    "opencv, scikit-learn, ...) instantly. Pure-Python packages keep working " +
+                    "via pip in this app."
+            )
+            .setPositiveButton("Download") { _, _ ->
+                try {
+                    startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(SCIENCE_DOWNLOAD_URL)))
+                } catch (e: Exception) {
+                    Toast.makeText(this, "No browser: $SCIENCE_DOWNLOAD_URL", Toast.LENGTH_LONG).show()
+                }
+            }
+            .setNegativeButton("Cancel", null)
+            .show()
+    }
+
+    private fun showInstallFailed(pkg: PythonPackage, stderr: String) {
+        statusLabel.text = ""
+        val detail = stderr.take(600).ifBlank { "no output" }
+        AlertDialog.Builder(this)
+            .setTitle("Install failed: ${pkg.name}")
+            .setMessage(
+                "$detail\n\n" +
+                    if (isNativeWheel(pkg.name) && !PyBridge.scienceRuntimeAvailable(this))
+                        "Tip: this looks like a native package — the \"MobileStudio:Python\" " +
+                            "APK bundles prebuilt Android wheels."
+                    else ""
+            )
+            .setPositiveButton("OK", null)
+            .setNeutralButton("Get Python APK") { _, _ ->
+                try {
+                    startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(SCIENCE_DOWNLOAD_URL)))
+                } catch (_: Exception) { }
+            }
+            .show()
     }
 }
 

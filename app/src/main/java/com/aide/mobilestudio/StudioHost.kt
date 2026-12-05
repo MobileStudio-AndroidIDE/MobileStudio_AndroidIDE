@@ -120,6 +120,9 @@ interface StudioHost {
     /** Whether a Gradle build is currently running (for shell stop / run buttons). */
     val studioIsBuildRunning: Boolean
 
+    /** 현재 열린 프로젝트가 C/C++ EXE 프로젝트인지 (빌드 버튼이 clang 경로로 분기) */
+    val studioIsNativeExeProject: Boolean
+
     /** Whether the currently open tab has unsaved modifications. */
     val studioTabDirty: Boolean
 

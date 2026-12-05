@@ -138,7 +138,12 @@ target_link_libraries(mobilestudio log dl)
 
 add_library(gradle_exec SHARED gradle_exec.c)
 target_compile_options(gradle_exec PRIVATE -std=c11 -D_GNU_SOURCE -O2 -Wall)
-target_link_libraries(gradle_exec log c++_shared)
+# c++_static (not c++_shared): gradle_exec.c is pure C and exchanges no C++
+# objects with other libraries, so it embeds the tiny C++ support it needs.
+# Linking c++_shared made the loader require libc++_shared.so at dlopen time;
+# when that library was missing from the APK every KotlinCompiler per-process
+# run crashed with UnsatisfiedLinkError -> NoClassDefFoundError(NativeExec).
+target_link_libraries(gradle_exec log c++_static)
 
 add_library(mobilestudio_jli SHARED mobilestudio_jli.c)
 target_compile_options(mobilestudio_jli PRIVATE -std=c11 -D_GNU_SOURCE -O2 -Wall)

@@ -241,6 +241,18 @@ class BuildScheduler(
 
         val startedAt = System.currentTimeMillis()
         Thread {
+            // advanced_thread_priority (Settings → Advanced): Normal keeps the
+            // default; Background lowers priority so the UI stays responsive
+            // during long compiles; Foreground raises it for faster builds.
+            when (com.aide.mobilestudio.EditorSettings.threadPriorityName()) {
+                "Background" -> runCatching {
+                    android.os.Process.setThreadPriority(android.os.Process.THREAD_PRIORITY_BACKGROUND)
+                }
+                "Foreground" -> runCatching {
+                    android.os.Process.setThreadPriority(android.os.Process.THREAD_PRIORITY_LESS_FAVORABLE)
+                }
+                else -> {}
+            }
             var directOk = true
             try {
                 if (directNeeded) {

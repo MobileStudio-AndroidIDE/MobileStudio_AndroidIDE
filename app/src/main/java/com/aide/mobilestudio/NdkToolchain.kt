@@ -81,12 +81,24 @@ object NdkToolchain {
                 File(dir, "toolchains/llvm/bin/lld").exists())
 
     /**
-     * Any arm64-hosted NDK already on disk, regardless of which revision the
-     * caller would have asked for. Used to avoid downloading a second copy just
-     * because a newer version was requested.
+     * 호스트 아키텍처/레이아웃을 따지지 않고 "NDK가 존재하는지"만 본다.
+     *  - arm64 포팅 레이아웃: toolchains/llvm/bin
+     *  - stock 레이아웃(디렉터리명만 linux-x86_64, 바이너리는 arm64로 재빌드):
+     *    toolchains/llvm/prebuilt/(host)/bin
+     *  - 설치 표식: source.properties
+     */
+    fun hasNdkDir(dir: File): Boolean =
+        isArm64NdkDir(dir) ||
+            File(dir, "source.properties").isFile ||
+            File(dir, "toolchains/llvm").isDirectory
+
+    /**
+     * Any NDK already on disk, regardless of which revision the caller would
+     * have asked for. Used to avoid downloading a second copy just because a
+     * newer version was requested.
      */
     fun findInstalledArm64Ndk(context: Context): File? =
-        BuildToolchain.ndkDirs(context).firstOrNull { isArm64NdkDir(it) }
+        BuildToolchain.ndkDirs(context).firstOrNull { hasNdkDir(it) }
 
     /**
      * Explains what the NDK scan actually found, for the build log.
@@ -106,9 +118,7 @@ object NdkToolchain {
             lines += if (isArm64NdkDir(dir)) {
                 "> [Provision]   ${versionOf(dir) ?: dir.name}: usable"
             } else {
-                // The stock NDK ships prebuilt/linux-x86_64, an x86_64 ELF that
-                // cannot execute on this device.
-                "> [Provision]   ${versionOf(dir) ?: dir.name}: x86_64 host tools (cannot run on this device)"
+                "> [Provision]   ${versionOf(dir) ?: dir.name}: present (host tools layout)"
             }
         }
         return lines
@@ -130,19 +140,39 @@ object NdkToolchain {
         return Regex("android-ndk-(.+)-arm64").find(ndkDir.name)?.groupValues?.get(1)
     }
 
-    /** <ndk>/toolchains/llvm/bin — arm64 LLVM layout (NOT prebuilt/linux-x86_64). */
-    fun llvmBinDir(ndkDir: File): File = File(ndkDir, "toolchains/llvm/bin")
+    /** <ndk>/toolchains/llvm/bin — arm64 LLVM layout; stock layout은 prebuilt/(host)/bin로 폴백. */
+    fun llvmBinDir(ndkDir: File): File {
+        val direct = File(ndkDir, "toolchains/llvm/bin")
+        if (direct.isDirectory) return direct
+        val prebuilt = File(ndkDir, "toolchains/llvm/prebuilt")
+        prebuilt.listFiles()?.forEach { host ->
+            if (File(host, "bin/clang").isFile || File(host, "bin/clang-24").isFile) {
+                return File(host, "bin")
+            }
+        }
+        return direct
+    }
 
     /** <ndk>/toolchains/llvm — LLVM_HOME. */
     fun llvmHomeDir(ndkDir: File): File = File(ndkDir, "toolchains/llvm")
 
-    /** <ndk>/toolchains/llvm/sysroot — aarch64 sysroot root. */
-    fun sysrootDir(ndkDir: File): File = File(ndkDir, "toolchains/llvm/sysroot")
+    /** <ndk>/toolchains/llvm/sysroot — stock 레이아웃은 prebuilt/(host)/sysroot로 폴백. */
+    fun sysrootDir(ndkDir: File): File {
+        val direct = File(ndkDir, "toolchains/llvm/sysroot")
+        if (direct.isDirectory) return direct
+        val prebuilt = File(ndkDir, "toolchains/llvm/prebuilt")
+        prebuilt.listFiles()?.forEach { host ->
+            File(host, "sysroot").takeIf { it.isDirectory }?.let { return it }
+        }
+        return direct
+    }
 
     fun clangPath(ndkDir: File): File {
         val bin = llvmBinDir(ndkDir)
         return listOf("clang-24", "clang").firstNotNullOfOrNull { f ->
             File(bin, f).takeIf { it.isFile }
+        } ?: bin.listFiles()?.firstOrNull {
+            it.name.startsWith("clang") && it.isFile
         } ?: File(bin, "clang-24")
     }
 
@@ -168,7 +198,7 @@ object NdkToolchain {
         return candidates
             .map { runCatching { it.canonicalFile }.getOrDefault(it) }
             .distinctBy { it.absolutePath }
-            .filter { isArm64NdkDir(it) }
+            .filter { hasNdkDir(it) }
             .sortedByDescending { it.name }
     }
 

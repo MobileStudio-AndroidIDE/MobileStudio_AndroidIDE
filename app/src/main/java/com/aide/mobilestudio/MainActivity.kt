@@ -146,7 +146,8 @@ class MainActivity : AppCompatActivity(), ContextMenuUtils.FileContextMenuHandle
     private var cachedSymbolFilesProject: File? = null
     private val tabScrollPositions = mutableMapOf<String, Int>()   // file -> scroll Y
     private val tabCursorPositions = mutableMapOf<String, Int>()  // file -> cursor
-    private var isBuildRunning = false
+    // Compose 관찰 가능: 빌드 중 → 툴바 버튼이 정지(빨강)로 전환됨
+    private var isBuildRunning by mutableStateOf(false)
 
     /** UI 상태 변수 (MainActivity에서 포팅) */
     var pathText: String by mutableStateOf("")
@@ -174,6 +175,7 @@ class MainActivity : AppCompatActivity(), ContextMenuUtils.FileContextMenuHandle
     internal val scope = CoroutineScope(Dispatchers.Main + SupervisorJob())
     private var autoSaveJob: Job? = null
     private var liveDiagnosticsJob: Job? = null
+    private var realtimeCompileJob: Job? = null
     private var pythonDiagnosticsJob: Job? = null
     private val conversionPromptedFiles = mutableSetOf<String>()
     private lateinit var searchEverywhere: SearchEverywhereDialog
@@ -246,6 +248,8 @@ class MainActivity : AppCompatActivity(), ContextMenuUtils.FileContextMenuHandle
 
     // Problems are merged from live diagnostics and Gradle output.
     private var liveErrors: List<BuildProblem> = emptyList()
+    /** insp_scope = "Project files": per-file diagnostics from other files. */
+    private val projectLiveErrors = mutableMapOf<String, List<BuildProblem>>()
     private var buildErrors: List<BuildProblem> = emptyList()
     private var problemsRefreshScheduled = false
     private var swapManager: SwapManager? = null
@@ -351,6 +355,9 @@ class MainActivity : AppCompatActivity(), ContextMenuUtils.FileContextMenuHandle
             file.parentFile?.mkdirs()
             if (!file.exists()) file.writeText("")
         } catch (_: Exception) { }
+        // sys_new_file_encoding (Settings → System): encoding the first save
+        // of a brand-new file uses.
+        currentFileEncoding = EditorSettings.newFileEncoding(this)
         tabs.add(name)
         selectedTab = tabs.lastIndex
         pathText = name
@@ -436,6 +443,19 @@ class MainActivity : AppCompatActivity(), ContextMenuUtils.FileContextMenuHandle
 
     override val studioIsBuildRunning: Boolean
         get() = isBuildRunning
+
+    override val studioIsNativeExeProject: Boolean
+        get() = currentProjectKind == ProjectKind.EXE
+
+    /** 셸 빌드 버튼 → clang EXE 빌드 (Gradle 미사용) */
+    internal fun runExeBuildFromShell() {
+        runWindowsExeBuild(currentProjectDir ?: filesDir)
+    }
+
+    /** 셸(Compose) 빌드 시작/종료 → 툴바 버튼 상태 동기화 */
+    internal fun setShellBuildRunning(running: Boolean) {
+        setBuildRunningState(running)
+    }
 
     override val studioTabDirty: Boolean
         get() = unsavedChanges
@@ -621,6 +641,14 @@ class MainActivity : AppCompatActivity(), ContextMenuUtils.FileContextMenuHandle
         }
 
         UiTheme.resolve(this)
+        // sys_transparent_native (Settings → System): transparent vs solid
+        // system navigation bar. Applied at window level so every screen
+        // inherits it.
+        window.navigationBarColor = if (EditorSettings.transparentNative(this)) {
+            android.graphics.Color.TRANSPARENT
+        } else {
+            StudioUi.palette.surface
+        }
         wireExtensionBridge()
         setContent {
             ThemeManager.ProvideTheme {
@@ -660,15 +688,36 @@ class MainActivity : AppCompatActivity(), ContextMenuUtils.FileContextMenuHandle
             onProblemsUpdated = { problems ->
                 buildErrors = problems
                 refreshProblems()
+                // Compose ProblemsPane(호스트 경유)에도 반영 — 실시간 컴파일
+                // 결과가 새 UI에서 보이도록.
+                runOnUiThread {
+                    editorProblems.clear()
+                    problems.forEach { p ->
+                        editorProblems.add(
+                            EditorProblem(
+                                line = p.line,
+                                message = p.message,
+                                severity = p.severity.name,
+                            )
+                        )
+                    }
+                }
 
                 val errCount = problems.count { it.severity == BuildProblem.Severity.ERROR }
                 val warnCount = problems.count { it.severity == BuildProblem.Severity.WARNING }
                 runOnUiThread {
-                    badgeErrors?.text = if (errCount > 0) " \u2716 $errCount " else ""
-                    badgeErrors?.visibility = if (errCount > 0) View.VISIBLE else View.GONE
-                    badgeWarnings?.text = if (warnCount > 0) " \u26A0 $warnCount " else ""
-                    badgeWarnings?.visibility = if (warnCount > 0) View.VISIBLE else View.GONE
-                    tvStatusRight?.text = ""
+                    // A build can emit (and finish) while onCreate is still
+                    // binding views: lateinit guards are mandatory here, the
+                    // null-safe ?. does not stop UninitializedPropertyAccess.
+                    if (::badgeErrors.isInitialized) {
+                        badgeErrors.text = if (errCount > 0) " \u2716 $errCount " else ""
+                        badgeErrors.visibility = if (errCount > 0) View.VISIBLE else View.GONE
+                    }
+                    if (::badgeWarnings.isInitialized) {
+                        badgeWarnings.text = if (warnCount > 0) " \u26A0 $warnCount " else ""
+                        badgeWarnings.visibility = if (warnCount > 0) View.VISIBLE else View.GONE
+                    }
+                    if (::tvStatusRight.isInitialized) tvStatusRight.text = ""
                 }
             },
             onBuildState = { state ->
@@ -684,6 +733,22 @@ class MainActivity : AppCompatActivity(), ContextMenuUtils.FileContextMenuHandle
                 }
             }
         )
+
+        // AI 도구가 쓴 파일도 실시간 컴파일 대상에 포함 (FileWatcher 누락 보완).
+        // onCreate 1회 등록 — 프로젝트마다 리스너가 쌓이지 않게.
+        com.aide.mobilestudio.ai.AiFileEvents.addListener { file ->
+            runOnUiThread {
+                val proj = currentProjectDir ?: return@runOnUiThread
+                if (!file.absolutePath.startsWith(proj.absolutePath)) return@runOnUiThread
+                if (currentProjectKind == ProjectKind.GODOT) return@runOnUiThread
+                if (isBuildRunning) return@runOnUiThread
+                if (currentProjectKind == ProjectKind.PYTHON) {
+                    schedulePythonDiagnostics(setOf(file))
+                } else {
+                    buildScheduler.schedule(setOf(file))
+                }
+            }
+        }
 
         // setupFileTree() - removed: fileTree RecyclerView no longer exists in Compose UI.
         // setupEditor() - removed: Compose UI replaces editor View.
@@ -2413,7 +2478,7 @@ Long press: Toggle Shell panel"""
         BuildCancellation.cancel()
         gradleRunner.cancel()
         buildScheduler.cancelAndClear()
-        setBuildRunning(false)
+        setBuildRunningState(false)
         buildScheduler.resumeAfterManualBuild(runPending = false)
         setStatus("Build stopped")
         buildOutput.appendLine("> Build stopped by user", LineLevel.WARNING)
@@ -3080,6 +3145,7 @@ Long press: Toggle Shell panel"""
                 updateStatusBar()
                 updateBracketMatch()
                 rescheduleLiveDiagnostics()
+                rescheduleRealtimeCompile()
                 rescheduleAutoSave()
             }
         })
@@ -3263,6 +3329,12 @@ Long press: Toggle Shell panel"""
     }
 
     private fun requestAiCompletion() {
+        // exp_background_ai (Settings → Labs): the inline AI completion is an
+        // experimental service; off means the editor never asks the model.
+        if (!EditorSettings.expBackgroundAi(this)) {
+            codeEditor.setGhostText(null)
+            return
+        }
         val text = codeEditor.text ?: return
         val cursor = codeEditor.selectionStart.coerceIn(0, text.length)
         val prefix = text.substring(0, cursor)
@@ -4458,7 +4530,10 @@ Long press: Toggle Shell panel"""
         scope.launch(Dispatchers.IO) {
             val content = try {
                 val bytes = file.readBytes()
-                detectFileEncoding(bytes)?.let { currentFileEncoding = it }
+                // enc_default (Settings → System): fallback encoding when no
+                // BOM/UTF-16 signature is detected in the file bytes.
+                currentFileEncoding = detectFileEncoding(bytes)
+                    ?: EditorSettings.defaultEncoding(this@MainActivity)
                 val charset = Charset.forName(currentFileEncoding)
                 if (bytes.size >= 2) {
                     when {
@@ -5008,15 +5083,27 @@ Long press: Toggle Shell panel"""
             }
             scope.launch(Dispatchers.IO) {
                 val charset = Charset.forName(currentFileEncoding)
+                // sys_line_separator (Settings → System): "\n" (default) or
+                // "\r\n" for Windows-convention projects.
+                val sep = EditorSettings.lineSeparator(this@MainActivity)
+                val normalized = when (sep) {
+                    "\r\n" -> contentToSave.replace("\r\n", "\n").replace("\n", "\r\n")
+                    else -> contentToSave.replace("\r\n", "\n")
+                }
                 val bytes = if (currentFileEncoding.startsWith("UTF-16")) {
                     val bom = when (currentFileEncoding) {
                         "UTF-16LE" -> byteArrayOf(0xFF.toByte(), 0xFE.toByte())
                         "UTF-16BE" -> byteArrayOf(0xFE.toByte(), 0xFF.toByte())
                         else -> byteArrayOf()
                     }
-                    bom + contentToSave.toByteArray(charset)
+                    bom + normalized.toByteArray(charset)
                 } else {
-                    contentToSave.toByteArray(charset)
+                    // enc_bom (Settings → System): optionally write a UTF-8 BOM.
+                    val utf8Bom = byteArrayOf(0xEF.toByte(), 0xBB.toByte(), 0xBF.toByte())
+                    val body = normalized.toByteArray(charset)
+                    if (currentFileEncoding.equals("UTF-8", true) && EditorSettings.bom(this@MainActivity)) {
+                        utf8Bom + body
+                    } else body
                 }
                 val tmpFile = File(file.parent, "${file.name}.tmp")
                 try {
@@ -5175,8 +5262,11 @@ Long press: Toggle Shell panel"""
 
     private fun rescheduleAutoSave() {
         autoSaveJob?.cancel()
+        // de_auto_save (Settings → Editor): the user-configured idle delay in
+        // seconds (0 = save immediately after each change).
+        val delayMs = EditorSettings.autoSaveDelaySec(this) * 1000L
         autoSaveJob = scope.launch {
-            delay(700)
+            delay(delayMs)
             val file = currentFile
             if (unsavedChanges && file != null) {
                 saveCurrentFile()
@@ -5189,6 +5279,25 @@ Long press: Toggle Shell panel"""
         liveDiagnosticsJob = scope.launch {
             delay(500)
             updateLiveDiagnosticsNow()
+        }
+    }
+
+    /**
+     * 에디터 타이핑 → 실시간 컴파일(BuildScheduler) 트리거. 저장 없이도
+     * 입력이 멈추면 2.5초 후 모듈 컴파일이 돌아 문제가 Problems 패널에 반영된다.
+     */
+    private fun rescheduleRealtimeCompile() {
+        if (currentProjectKind != ProjectKind.ANDROID) return
+        val file = currentFile ?: return
+        if (currentProjectDir == null) return
+        realtimeCompileJob?.cancel()
+        realtimeCompileJob = scope.launch {
+            delay(2_500)
+            if (isBuildRunning) return@launch
+            val stillSame = currentFile?.absolutePath == file.absolutePath || currentFile == null
+            if (stillSame && ::buildScheduler.isInitialized) {
+                buildScheduler.schedule(setOf(file))
+            }
         }
     }
 
@@ -6207,10 +6316,10 @@ Long press: Toggle Shell panel"""
         if (jreGradleInstaller.isInstalled) {
             onReady(); return
         }
-        setBuildRunning(true); showBottomPanel(); switchToPanel("build")
+        setBuildRunningState(true); showBottomPanel(); switchToPanel("build")
         buildOutput.appendLine("> Installing JDK 17 + Gradle... (first run, about 200MB)", LineLevel.INFO)
         jreGradleInstaller.install { ok ->
-            setBuildRunning(false)
+            setBuildRunningState(false)
             if (ok) {
                 buildOutput.appendLine("> Build environment ready!", LineLevel.SUCCESS)
                 onReady()
@@ -6302,7 +6411,7 @@ Long press: Toggle Shell panel"""
         saveAllFiles()
         ensureBuildReady {
             gradleSyncRunning = true
-            setBuildRunning(true)
+            setBuildRunningState(true)
             showBottomPanel()
             switchToPanel("build")
             buildOutput.clear()
@@ -6361,7 +6470,7 @@ Long press: Toggle Shell panel"""
                 onComplete = { success, summary ->
                     runOnUiThread {
                         gradleSyncRunning = false
-                        setBuildRunning(false)
+                        setBuildRunningState(false)
                         buildScheduler.resumeAfterManualBuild(runPending = false)
                         gradleSyncNeeded = !success
 
@@ -6632,6 +6741,7 @@ Long press: Toggle Shell panel"""
             setStatus("No C/C++ source found")
             return
         }
+        setBuildRunningState(true)
         scope.launch(Dispatchers.IO) {
             try {
                 val winExe = WindowsExeEnvironment(this@MainActivity)
@@ -6648,6 +6758,7 @@ Long press: Toggle Shell panel"""
                         withContext(Dispatchers.Main) {
                             buildOutput.appendLine("> MinGW download failed: ${mres.message}", LineLevel.ERROR)
                             setStatus("MinGW download failed")
+                            setBuildRunningState(false)
                         }
                         return@launch
                     }
@@ -6670,11 +6781,13 @@ Long press: Toggle Shell panel"""
                         buildOutput.appendLine("> Build failed.", LineLevel.ERROR)
                         setStatus("Build .exe failed")
                     }
+                    setBuildRunningState(false)
                 }
             } catch (e: Exception) {
                 withContext(Dispatchers.Main) {
                     buildOutput.appendLine("> Error: ${e.message}", LineLevel.ERROR)
                     setStatus("Build .exe error")
+                    setBuildRunningState(false)
                 }
             }
         }
@@ -6755,7 +6868,7 @@ Long press: Toggle Shell panel"""
             saveAllFiles()
             ensureBuildReady {
                 activeBuildTasks = requestedTasks.toList()
-                setBuildRunning(true)
+                setBuildRunningState(true)
                 backgroundTaskManager.onTaskStarted(requestedTasks.toList(), dir)
                 updateBackgroundTaskIndicator()
                 val manualOutput = StringBuilder()
@@ -6794,7 +6907,7 @@ Long press: Toggle Shell panel"""
                     },
                     onDone = { result ->
                         pendingBuildSuccess = result.success
-                        setBuildRunning(false)
+                        setBuildRunningState(false)
                         backgroundTaskManager.onTaskCompleted(result.success, manualOutput.toString())
                         updateBackgroundTaskIndicator()
                         buildTreeView.endBuild(result.success, result.durationMs)
@@ -6819,7 +6932,7 @@ Long press: Toggle Shell panel"""
                 )
             }
         } catch (e: Exception) {
-            setBuildRunning(false)
+            setBuildRunningState(false)
             buildScheduler.resumeAfterManualBuild(runPending = false)
             val detail = e.message ?: e::class.java.simpleName
             buildOutput.appendLine("> Build could not start: $detail", LineLevel.ERROR)
@@ -7032,7 +7145,7 @@ Long press: Toggle Shell panel"""
         val command = "python3 ${shellQuote(entry.absolutePath)}"
         logcatText.append("> Python run: ${entry.name}\n$ $command\n")
         setStatus("Python running")
-        setBuildRunning(true)
+        setBuildRunningState(true)
         scope.launch {
             val env = buildIntegratedShellEnv()
             val result = withContext(Dispatchers.IO) {
@@ -7044,7 +7157,7 @@ Long press: Toggle Shell panel"""
                 } ?: ShellRunner.Result(127, listOf("Python command could not start."), "python-native-exec", error = "python command unavailable")
             }
             logcatText.append("exit=${result.exitCode} runner=${result.strategy}\n")
-            setBuildRunning(false)
+            setBuildRunningState(false)
             setStatus(if (result.exitCode == 0) "Python finished" else "Python failed")
         }
     }
@@ -7071,7 +7184,7 @@ Long press: Toggle Shell panel"""
         }
         logcatText.append("> Shell run: ${source.name}\n$ $command\n")
         setStatus("Shell run starting")
-        setBuildRunning(true)
+        setBuildRunningState(true)
         scope.launch {
             val env = buildIntegratedShellEnv()
             val result = withContext(Dispatchers.IO) {
@@ -7089,7 +7202,7 @@ Long press: Toggle Shell panel"""
                 }
             }
             logcatText.append("exit=${result.exitCode} runner=${result.strategy}\n")
-            setBuildRunning(false)
+            setBuildRunningState(false)
             setStatus(if (result.exitCode == 0) "Shell run finished" else "Shell run failed")
         }
         return true
@@ -7894,6 +8007,60 @@ Long press: Toggle Shell panel"""
     }
 
     private fun installApk(apk: File) {
+        // dep_target (Settings → Deployment): "Device" prefers a USB serial,
+        // "Emulator" prefers emulator-*. When adb + a matching device exist,
+        // install silently via pm instead of the system installer prompt.
+        val target = EditorSettings.deploymentTarget(this)
+        if (target == "Device" || target == "Emulator") {
+            val serial = runCatching {
+                val out = StringBuilder()
+                ShellRunner.runSh(this, "adb devices", filesDir, emptyMap(), 10_000) { line ->
+                    out.appendLine(line)
+                }
+                out.lineSequence()
+                    .filter { it.endsWith("\tdevice") }
+                    .map { it.substringBefore("\t") }
+                    .firstOrNull { serial ->
+                        val isEmu = serial.startsWith("emulator-")
+                        if (target == "Emulator") isEmu else !isEmu
+                    }
+            }.getOrNull()
+            if (serial != null) {
+                val timeoutMs = EditorSettings.debugTimeout(this) * 1_000
+                scope.launch(Dispatchers.IO) {
+                    val log = StringBuilder()
+                    ShellRunner.runSh(
+                        this@MainActivity,
+                        "adb -s $serial install -r \"${apk.absolutePath}\"",
+                        filesDir, emptyMap(), timeoutMs.toLong(),
+                    ) { line -> log.appendLine(line) }
+                    // dbg_hotswap (Settings → Debugger): on = auto-launch right
+                    // after install so changes are visible immediately
+                    // (best-effort hot apply); off = install only.
+                    if (EditorSettings.debugHotswap(this@MainActivity)) {
+                        ShellRunner.runSh(
+                            this@MainActivity,
+                            "adb -s $serial shell monkey -p $packageName -c android.intent.category.LAUNCHER 1",
+                            filesDir, emptyMap(), timeoutMs.toLong(),
+                        ) { }
+                    }
+                    runOnUiThread {
+                        showToast("Installed on $serial")
+                        // dbg_attach_auto (Settings → Debugger): surface the
+                        // fresh PID for JDWP attach right after deployment.
+                        if (EditorSettings.debugAttachAuto(this@MainActivity)) {
+                            val pkg = packageName
+                            ShellRunner.runSh(this@MainActivity, "adb -s $serial shell pidof $pkg", filesDir, emptyMap(), timeoutMs.toLong()) { line ->
+                                if (line.isNotBlank()) {
+                                    runOnUiThread { setStatus("JDWP attachable PID: ${line.trim()} ($pkg)") }
+                                }
+                            }
+                        }
+                    }
+                }
+                return
+            }
+        }
         try {
             val uri = FileProvider.getUriForFile(
                 this,
@@ -7975,6 +8142,38 @@ Long press: Toggle Shell panel"""
      */
     internal fun openProject(dir: File, @Suppress("UNUSED_PARAMETER") askConfirmation: Boolean) {
         val targetDir = dir
+        // trust_default_off / trust_remember (Settings → Trusted Locations):
+        // opening an untrusted project asks for confirmation first. "Remember"
+        // stores the decision so the same project opens silently afterwards.
+        if (EditorSettings.trustDefaultOff(this) && !isTrustedProject(targetDir)) {
+            val prefs = EditorSettings.prefs(this)
+            val dialog = androidx.appcompat.app.AlertDialog.Builder(this)
+                .setTitle("Trust this project?")
+                .setMessage(
+                    "'${targetDir.name}' comes from outside the trusted locations.\n" +
+                        "Its build scripts can execute arbitrary code."
+                )
+                .setPositiveButton("Trust and open") { _, _ ->
+                    if (EditorSettings.trustRemember(this)) {
+                        prefs.edit().putBoolean("trust:" + targetDir.absolutePath, true).apply()
+                    }
+                    openProjectInternal(targetDir)
+                }
+                .setNegativeButton("Cancel", null)
+                .show()
+            dialog.getButton(androidx.appcompat.app.AlertDialog.BUTTON_POSITIVE)
+                ?.isAllCaps = false
+            return
+        }
+        openProjectInternal(targetDir)
+    }
+
+    private fun isTrustedProject(dir: File): Boolean =
+        EditorSettings.prefs(this).getBoolean("trust:" + dir.absolutePath, false) ||
+            dir.absolutePath.startsWith(filesDir.absolutePath)
+
+    private fun openProjectInternal(dir: File) {
+        val targetDir = dir
         saveCurrentFile()
         closeCurrentProjectState()
         currentProjectDir = targetDir
@@ -8010,6 +8209,12 @@ Long press: Toggle Shell panel"""
         fileWatcher = FileWatcher(targetDir) { changedFiles ->
             if (changedFiles.any { isGradleSyncFile(it) }) {
                 runOnUiThread { markGradleSyncNeeded(changedFiles.firstOrNull { isGradleSyncFile(it) }) }
+                // kg_auto_sync (Settings → Kotlin): a changed build script
+                // triggers Gradle sync automatically instead of waiting for
+                // the "Sync Now" tap.
+                if (EditorSettings.kotlinGradleSync(this@MainActivity)) {
+                    runOnUiThread { runGradleSyncNow() }
+                }
             }
             if (currentProjectKind != ProjectKind.GODOT) {
                 if (currentProjectKind == ProjectKind.PYTHON) {
@@ -8027,8 +8232,9 @@ Long press: Toggle Shell panel"""
         // Start a fresh real-time analysis engine for this project; the old
         // one's scope/threads/FileObservers are cancelled by stopAll().
         analysisEngine?.stopAll()
+        // le_delay (Settings → Live Edit): watcher-driven re-analysis debounce.
         val analysisConfig = com.aide.mobilestudio.analysis.AnalysisConfig(
-            debounceMs = 300L,
+            debounceMs = EditorSettings.liveEditDelay(this).toLong().coerceIn(100, 5_000),
             enableQuickSyntaxCheck = true,
             enableKotlinCompiler = true,
             enableKotlinDaemon = true,
@@ -8038,20 +8244,19 @@ Long press: Toggle Shell panel"""
             cacheTtlMs = 30_000L
         )
         analysisEngine = com.aide.mobilestudio.analysis.AnalysisEngine(this, analysisConfig).apply {
-            startWatching(targetDir)
+            // le_enabled (Settings → Live Edit): watcher-driven re-analysis of
+            // files changed on disk. Typing in the editor still requests
+            // analysis explicitly (studioRequestLiveDiagnostics), so turning
+            // this off only stops the background watcher.
+            if (EditorSettings.liveEditEnabled(this@MainActivity)) {
+                startWatching(targetDir)
+            }
             // Register listener for diagnostics updates
             editorDiagnostics.addListener(object : com.aide.mobilestudio.analysis.EditorDiagnostics {
                 override fun onDiagnosticsUpdated(file: java.io.File, diagnostics: List<com.aide.mobilestudio.analysis.Diagnostic>, source: String, analysisTimeMs: Long) {
                     runOnUiThread {
-                        if (file == currentFile) {
-                            // The diagnostics were computed against [source];
-                            // if the editor has moved on (user typed/deleted
-                            // while the compiler ran), the line/column spans
-                            // would land on the wrong text — drop the result
-                            // instead of painting stale squiggles.
-                            val editorText = if (::codeEditor.isInitialized) codeEditor.text?.toString() else null
-                            if (source != editorText) return@runOnUiThread
-                            liveErrors = diagnostics.map { diag ->
+                        if (file == currentFile || EditorSettings.inspectionsScope(this@MainActivity) != "Current file") {
+                            val mapped = diagnostics.map { diag ->
                                 BuildProblem(
                                     file = file,
                                     line = diag.line,
@@ -8065,9 +8270,29 @@ Long press: Toggle Shell panel"""
                                     raw = diag.rawText ?: diag.message
                                 )
                             }
+                            // insp_scope (Settings → Inspections): "Current
+                            // file" shows only the open file's diagnostics;
+                            // "Project files" accumulates every analyzed file.
+                            if (file == currentFile) {
+                                liveErrors = mapped
+                                projectLiveErrors.remove(file.absolutePath)
+                            } else {
+                                projectLiveErrors[file.absolutePath] = mapped
+                            }
+                            // The Problems list always updates: dropping the
+                            // whole result here hid every live diagnostic from
+                            // the tab (the stale-text check used to gate this
+                            // block and never matched the Compose editor).
                             refreshProblems()
-                            // Update inline error display
-                            updateInlineDiagnostics(diagnostics, source)
+                            // The diagnostics were computed against [source];
+                            // if the editor has moved on (user typed/deleted
+                            // while the compiler ran), the line/column spans
+                            // would land on the wrong text. Gate only the
+                            // inline squiggles on that — never the list.
+                            val editorText = currentEditorText()
+                            if (editorText == null || source == editorText) {
+                                updateInlineDiagnostics(diagnostics, source)
+                            }
                         }
                     }
                 }
@@ -8953,8 +9178,33 @@ val hasAndroidManifest = File(root, "app/src/main/AndroidManifest.xml").isFile |
         updateLiveDiagnosticsNow()
     }
 
+    /**
+     * Text the user is actually editing. The Compose shell mounts its own
+     * [LineNumberEditText] ([EditorPaneState.editor]); the XML `codeEditor`
+     * view still exists but is not the surface the user types into, so its
+     * text is stale. Falls back to [EditorPaneState.content] and finally the
+     * legacy view so callers never compare against the wrong buffer.
+     */
+    private fun currentEditorText(): String? {
+        EditorPaneState.editor?.let { return it.text?.toString() }
+        if (::codeEditor.isInitialized) {
+            codeEditor.text?.toString()?.takeIf { it.isNotEmpty() }?.let { return it }
+        }
+        return EditorPaneState.content.takeIf { it.isNotEmpty() }
+    }
+
     private fun updateLiveDiagnosticsNow() {
         val file = currentFile ?: return
+        // insp_on_the_fly (Settings → Inspections): off = compile only on
+        // save/build, not on every keystroke.
+        if (!EditorSettings.inspectionsOnTheFly(this)) return
+        // insp_enabled (Settings → Inspections): master switch for the whole
+        // on-device analysis engine.
+        if (!EditorSettings.inspectionsEnabled(this)) {
+            liveErrors = emptyList()
+            refreshProblems()
+            return
+        }
         val extension = file.extension.lowercase()
         if (extension !in setOf("kt", "kts", "java", "c", "cpp", "cc", "cxx", "h", "hpp")) {
             liveErrors = emptyList()
@@ -8965,7 +9215,7 @@ val hasAndroidManifest = File(root, "app/src/main/AndroidManifest.xml").isFile |
         // Use AnalysisEngine for real Kotlin/Java compiler diagnostics
         val engine = analysisEngine
         if (engine != null) {
-            engine.requestAnalysis(file, codeEditor.text?.toString())
+            engine.requestAnalysis(file, currentEditorText())
             return
         }
 
@@ -8990,6 +9240,19 @@ val hasAndroidManifest = File(root, "app/src/main/AndroidManifest.xml").isFile |
      */
     private fun updateInlineDiagnostics(diagnostics: List<com.aide.mobilestudio.analysis.Diagnostic>, source: String) {
         currentDiagnostics = diagnostics
+        // The editor the user actually sees is the Compose-mounted
+        // LineNumberEditText; paint line-level error/warning marks there.
+        // The legacy span painting below only ever reached the hidden XML
+        // editor, so squiggles were invisible in the Compose shell.
+        EditorPaneState.editor?.let { visible ->
+            val errors = diagnostics
+                .filter { it.severity == com.aide.mobilestudio.analysis.DiagnosticSeverity.ERROR }
+                .map { it.line }.toSet()
+            val warnings = diagnostics
+                .filter { it.severity == com.aide.mobilestudio.analysis.DiagnosticSeverity.WARNING }
+                .map { it.line }.toSet()
+            runCatching { visible.setDiagnostics(errors, warnings) }
+        }
         if (!::codeEditor.isInitialized) return
         val editor = codeEditor
         val text = editor.text?.toString() ?: return
@@ -9387,7 +9650,7 @@ val hasAndroidManifest = File(root, "app/src/main/AndroidManifest.xml").isFile |
         val problemsTabFile = findViewById<TextView>(R.id.problems_tab_file)
         val problemsTabProject = findViewById<TextView>(R.id.problems_tab_project)
         
-        var combined = (liveErrors + buildErrors).distinctBy {
+        var combined = (liveErrors + projectLiveErrors.values.flatten() + buildErrors).distinctBy {
             "${it.file?.absolutePath}:${it.line}:${it.column}:${it.severity}:${it.message}"
         }
         
@@ -9715,7 +9978,7 @@ val hasAndroidManifest = File(root, "app/src/main/AndroidManifest.xml").isFile |
     // UI helpers
     // MobileStudio comment
 
-    private fun setBuildRunning(running: Boolean) {
+    private fun setBuildRunningState(running: Boolean) {
         val wasRunning = isBuildRunning
         isBuildRunning = running
         // Extension lifecycle: fire only on a real transition, so the many
@@ -10476,6 +10739,19 @@ if (name == "logcat") {
     }
 
     private fun showNdkInstallDialog(retry: () -> Unit) {
+        // An arm64 NDK already on disk (either install layout) is activated
+        // and the build retried instead of prompting — and instead of
+        // downloading a second ~1GB copy the user already paid for once.
+        val installed = NdkToolchain.findInstalledArm64Ndk(this)
+        if (installed != null) {
+            ToolchainManager(this).setActivePath(ToolchainManager.Kind.NDK, installed)
+            buildOutput.appendLine(
+                "> NDK already installed: ${installed.name} — activated, retrying build.",
+                LineLevel.SUCCESS,
+            )
+            retry()
+            return
+        }
         val githubVersions: List<String> = NdkToolchain.GITHUB_NDK_VERSIONS.map { "arm64 $it (GitHub)" }
         val googleVersions: List<String> = ToolchainManager.AVAILABLE_NDK
         val versions: Array<String> = Array(githubVersions.size + googleVersions.size) { i ->
@@ -10636,6 +10912,19 @@ AlertDialog.Builder(this)
 
         Thread {
             try {
+                // Reuse an already-installed arm64 NDK instead of downloading
+                // the Google SDK zip (the GitHub layout lives outside
+                // toolchain/sdk/<ver>/ndk, which the check below can't see).
+                val existing = NdkToolchain.findInstalledArm64Ndk(this@MainActivity)
+                if (existing != null) {
+                    toolchain.setActivePath(ToolchainManager.Kind.NDK, existing)
+                    runOnUiThread {
+                        progress.dismiss()
+                        buildOutput.appendLine("> NDK already installed: ${existing.name} — activated, retrying build.", LineLevel.SUCCESS)
+                        retry()
+                    }
+                    return@Thread
+                }
                 val sdkDir = toolchain.activeDir(ToolchainManager.Kind.SDK)
                     ?.takeIf { it.name == sdkVersion }
                     ?: File(toolchain.kindDir(ToolchainManager.Kind.SDK), sdkVersion)
@@ -10655,6 +10944,15 @@ AlertDialog.Builder(this)
                     val zip = File(cacheDir, "ndk-$ndkVersion.zip")
                     val temp = File(cacheDir, "ndk-extract-$ndkVersion").apply { deleteRecursively(); mkdirs() }
                     try {
+                        // DownloadCenter 창에 연동: 다운로드 시작 → 진행 → 완료 시
+                        // "Download finished" 화면으로 전환된다.
+                        DownloadCenter.begin(
+                            label = "NDK $ndkVersion",
+                            url = url,
+                            downloadPath = sdkDir.absolutePath,
+                            fileName = zip.name,
+                            totalBytes = 0L,
+                        )
                         downloadFileWithProgress(url, zip, isKo) { msg ->
                             runOnUiThread { progress.setMessage(msg) }
                         }
@@ -10677,12 +10975,14 @@ AlertDialog.Builder(this)
                     }
                 }
                 toolchain.setActiveVersion(ToolchainManager.Kind.NDK, ndkVersion)
+                DownloadCenter.done("NDK $ndkVersion installed")
                 runOnUiThread {
                     progress.dismiss()
                     buildOutput.appendLine("> NDK $ndkVersion installed and activated. Restarting build...", LineLevel.SUCCESS)
                     retry()
                 }
             } catch (e: Exception) {
+                DownloadCenter.fail("NDK install failed: ${e.message}")
                 val sw = java.io.StringWriter()
                 java.io.PrintWriter(sw).use { e.printStackTrace(it) }
                 runOnUiThread {
@@ -10723,6 +11023,8 @@ AlertDialog.Builder(this)
                     if (read < 0) break
                     output.write(buf, 0, read)
                     done += read
+                    // DownloadCenter: 이동평균 속도(0.5s) / ETA(1s) 스로틀은 내부 처리
+                    if (total > 0) DownloadCenter.progress(done, total)
                     val now = System.currentTimeMillis()
                     if (now - lastEmit > 1000) {
                         lastEmit = now

@@ -462,7 +462,38 @@ class RealtimeCompiler(private val context: Context) {
         val outName = if (exts == KOTLIN_EXTS) "kotlinc-out" else "javac-out"
         val outDir = File(context.cacheDir, "realtime/$outName")
         val warm = outDir.isDirectory && outDir.walkTopDown().any { it.isFile && it.extension == "class" }
-        return if (warm) hits else walkSources(projectDir, exts)
+        if (!warm) return walkSources(projectDir, exts)
+        // 의존성 확장: 변경 파일만 컴파일하면 영향 받은 파일의 오류가
+        // 드러나지 않는다 (예: 헤더 시그니처 변경 → include 하는 모든 .cpp,
+        // 코틀린 클래스 시그니처 변경 → 참조하는 다른 클래스).
+        return expandDependents(projectDir, hits, exts)
+    }
+
+    /**
+     * 변경 파일의 영향 범위를 텍스트 스캔으로 확장한다.
+     *  - C/C++ 헤더(h/hpp/hh/hxx) 변경 → include 그래프 단순화를 위해
+     *    네이티브 소스 전체 재검사 (헤더 하나가 프로젝트 전반에 퍼짐)
+     *  - Kotlin/Java 변경 → 변경 파일이 선언한 심볼(class/fun/val… )을
+     *    다른 파일이 참조하면 그 파일도 함께 컴파일
+     */
+    private fun expandDependents(projectDir: File, hits: List<File>, exts: Set<String>): List<File> {
+        val headerLike = setOf("h", "hpp", "hh", "hxx")
+        if (hits.any { it.extension.lowercase() in headerLike }) {
+            return walkSources(projectDir, exts)
+        }
+        val declared = hits.flatMap { file ->
+            val text = runCatching { file.readText() }.getOrDefault("")
+            DECLARATION_PATTERN.findAll(text).map { it.groupValues[1] }.toList()
+        }.filter { it.length >= 3 }.toSet()
+        if (declared.isEmpty()) return hits
+
+        val hitPaths = hits.map { it.absolutePath }.toSet()
+        val symbolRegex = Regex("\\b(${declared.joinToString("|") { Regex.escape(it) }})\\b")
+        val dependents = walkSources(projectDir, exts).filter { candidate ->
+            candidate.absolutePath !in hitPaths &&
+                symbolRegex.containsMatchIn(runCatching { candidate.readText() }.getOrDefault(""))
+        }
+        return (hits + dependents).sortedBy { it.absolutePath }.take(MAX_SOURCES)
     }
 
     private fun walkSources(projectDir: File, exts: Set<String>): List<File> =
@@ -601,6 +632,12 @@ class RealtimeCompiler(private val context: Context) {
         private const val COMPILE_DAEMON_IDLE_MS = 120_000L
         private const val COMPILE_DAEMON_READY_MS = 15_000L
         private const val NATIVE_TIMEOUT_MS = 300_000L
+
+        /** 변경 파일의 최상위 선언 심볼 추출 (의존성 확장용) */
+        private val DECLARATION_PATTERN = Regex(
+            "(?m)^\\s*(?:public|private|internal|protected|static|final|abstract|open|sealed|data|suspend|override|class|object|interface|fun|val|var|enum)\\s+" +
+                "(?:[\\w<>,\\[\\]?.?\\s]+?\\s)?([A-Za-z_][A-Za-z0-9_]*)\\s*[(={:]"
+        )
 
         private val KOTLIN_EXTS = setOf("kt")
         private val JAVA_EXTS = setOf("java")

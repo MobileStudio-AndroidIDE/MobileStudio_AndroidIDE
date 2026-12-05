@@ -543,6 +543,31 @@ class GradleRunner(private val context: Context, private val installer: JreGradl
         addAll(injectedArgs(System.getProperty("os.arch")))
         addAll(tasks)
         addAll(BuildToolsConfig.buildGradleCliArgs(context))
+        // gac_* (Settings → Gradle): the quick page gates the same switches —
+        // both must allow parallel/cache for the flag to be sent.
+        if (!EditorSettings.gradleAutoParallel(context)) {
+            removeAll(listOf("--parallel"))
+            add("--no-parallel")
+        }
+        if (!EditorSettings.gradleAutoCache(context)) {
+            removeAll(listOf("--build-cache"))
+            add("--no-build-cache")
+        }
+        // gac_console (Settings → Gradle): plain console strips the live-carriage
+        // progress rendering that garbles a line-based log view.
+        val gacConsole = EditorSettings.gradleAutoConsole(context)
+        if (gacConsole == "Plain") {
+            removeAll { it.startsWith("--console=") }
+            add("--console=plain")
+        }
+        // repo_offline (Settings → Build): run Gradle entirely from cache —
+        // no dependency resolution over the network.
+        if (EditorSettings.repoOffline(context)) add("--offline")
+        // cov_enabled / cov_engine (Settings → Coverage): expose the choice to
+        // project build scripts as a standard Gradle property.
+        if (EditorSettings.coverageEnabled(context)) {
+            add("-Pmobilestudio.coverage.engine=${EditorSettings.coverageEngine(context)}")
+        }
         add("--project-dir"); add(projectDir.absolutePath)
     }
 

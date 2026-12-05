@@ -87,6 +87,7 @@ class PatchTool : OcTool {
                     runCatching {
                         file.parentFile?.mkdirs()
                         file.writeText(content)
+                        com.aide.mobilestudio.ai.AiFileEvents.notifyFileChanged(file)
                         summary.add("Added ${op.path}")
                     }.getOrElse { return ToolResult("Error adding file ${op.path}: ${it.message}", isError = true) }
                 }
@@ -129,6 +130,7 @@ class PatchTool : OcTool {
                         target.parentFile?.mkdirs()
                         target.writeText(updated)
                         if (target != file) file.delete()
+                        com.aide.mobilestudio.ai.AiFileEvents.notifyFileChanged(target)
                         summary.add(if (op.moveTo != null) "Updated and moved ${op.path} -> ${op.moveTo}" else "Updated ${op.path}")
                     }.getOrElse { return ToolResult("Error updating file ${op.path}: ${it.message}", isError = true) }
                 }

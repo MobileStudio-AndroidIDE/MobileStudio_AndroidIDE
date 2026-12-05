@@ -39,12 +39,10 @@ android {
         create("editor") {
             dimension = "products"
             applicationId = "com.aide.mobilestudio"
-            resValue("string", "app_name", "MobileStudio")
         }
         create("python") {
             dimension = "products"
             applicationId = "com.aide.mobilestudio.python"
-            resValue("string", "app_name", "MobileStudio:Python")
         }
     }
 
@@ -117,7 +115,9 @@ android {
                 "**/libopenxr_loader.so"
             )
             keepDebugSymbols += setOf(
-                "**/libaapt2_exec.so"
+                "**/libaapt2_exec.so",
+                // python3.13 실행 스텁(공유 라이브러리 아님) — strip 시도 방지
+                "**/libpyexec.so"
             )
         }
 

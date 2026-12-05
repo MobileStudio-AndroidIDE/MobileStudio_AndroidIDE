@@ -22,8 +22,26 @@ object AiMarkdown {
         val out = SpannableStringBuilder()
         val codeBg = AiUiKit.withAlpha(StudioUi.palette.text, 0.08f)
         val codeFg = StudioUi.palette.info
+        // mm_theme (Settings → Languages & Frameworks → Mermaid): diagram
+        // fences get a theme-tinted background so they read as visuals, not
+        // code. "Follow IDE" keeps the neutral code background.
+        val mermaidTheme = com.aide.mobilestudio.EditorSettings.str(context, "mm_theme", "Follow IDE")
+        val mermaidBg = when (mermaidTheme) {
+            "Light" -> AiUiKit.withAlpha(0xFFFFFFFF.toInt(), 0.90f)
+            "Dark" -> AiUiKit.withAlpha(0xFF101418.toInt(), 0.95f)
+            "Neutral" -> AiUiKit.withAlpha(StudioUi.palette.text, 0.05f)
+            "Forest" -> AiUiKit.withAlpha(0xFF2F4F3E.toInt(), 0.55f)
+            else -> codeBg
+        }
+        val mermaidFg = when (mermaidTheme) {
+            "Light" -> 0xFF202124.toInt()
+            "Dark" -> 0xFFD8DEE9.toInt()
+            "Forest" -> 0xFFBFE3C0.toInt()
+            else -> codeFg
+        }
         val lines = text.split("\n")
         var inFence = false
+        var fenceIsMermaid = false
 
         for ((index, rawLine) in lines.withIndex()) {
             val line = rawLine
@@ -31,6 +49,7 @@ object AiMarkdown {
                 inFence = !inFence
                 // Render the fence marker as a subtle language label instead of raw backticks.
                 val lang = line.trim().removePrefix("```").trim()
+                fenceIsMermaid = inFence && lang.equals("mermaid", ignoreCase = true)
                 if (inFence && lang.isNotEmpty()) {
                     val start = out.length
                     out.append(lang).append("  ")
@@ -45,8 +64,13 @@ object AiMarkdown {
             if (inFence) {
                 out.append(line).append("\n")
                 out.setSpan(TypefaceSpan("monospace"), lineStart, out.length - 1, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
-                out.setSpan(ForegroundColorSpan(codeFg), lineStart, out.length - 1, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
-                out.setSpan(BackgroundColorSpan(codeBg), lineStart, out.length - 1, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+                if (fenceIsMermaid) {
+                    out.setSpan(ForegroundColorSpan(mermaidFg), lineStart, out.length - 1, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+                    out.setSpan(BackgroundColorSpan(mermaidBg), lineStart, out.length - 1, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+                } else {
+                    out.setSpan(ForegroundColorSpan(codeFg), lineStart, out.length - 1, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+                    out.setSpan(BackgroundColorSpan(codeBg), lineStart, out.length - 1, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+                }
             } else {
                 appendInline(out, line, baseColor)
                 if (index != lines.lastIndex) out.append("\n")

@@ -35,7 +35,9 @@ import java.util.zip.ZipInputStream;
 public final class PyBridge {
 
     public static final String BUNDLE_ASSET = "mobilestudio-python.zip";
-    public static final String BUNDLE_VERSION = "2026.12.01.1"; // bump to re-extract
+    public static final String BUNDLE_VERSION = "2026.12.05.2"; // bump to re-extract
+    public static final String SCIENCE_ASSET = "mobilestudio-science.zip";
+    public static final String SCIENCE_VERSION = "2026.12.05.2";
 
     private static volatile boolean sReady;
 
@@ -61,12 +63,36 @@ public final class PyBridge {
     public static synchronized void ensureReady(Context ctx) throws IOException {
         if (sReady) return;
         File root = pythonRoot(ctx);
-        File marker = new File(root, ".bundle-" + BUNDLE_VERSION);
-        if (!marker.exists()) {
+        File baseMarker = new File(root, ".bundle-" + BUNDLE_VERSION);
+        File sciMarker = new File(root, ".science-" + SCIENCE_VERSION);
+        if (!baseMarker.exists() || !sciMarker.exists()) {
+            // stale/버전 불일치: 깨끗이 지우고 재추출
+            if (root.exists()) deleteRecursive(root);
             extract(ctx, BUNDLE_ASSET, root);
-            marker.createNewFile();
+            baseMarker.createNewFile();
+            // 과학 번들(별도 flavor)이 있으면 site-packages 오버레이
+            try {
+                extract(ctx, SCIENCE_ASSET, root);
+                sciMarker.createNewFile();
+            } catch (IOException noScienceAsset) {
+                sciMarker.createNewFile(); // editor flavor: 과학 번들 없음
+            }
         }
         sReady = true;
+    }
+
+    /** 과학 네이티브 런타임(numpy 등)이 이 APK에 포함되어 있는지. */
+    public static boolean scienceRuntimeAvailable(Context ctx) {
+        return new File(ctx.getApplicationInfo().nativeLibraryDir, "libopenblas.so").exists();
+    }
+
+    private static void deleteRecursive(File f) {
+        if (f.isDirectory()) {
+            File[] children = f.listFiles();
+            if (children != null) for (File c : children) deleteRecursive(c);
+        }
+        //noinspection ResultOfMethodCallIgnored
+        f.delete();
     }
 
     /** Run Python code, return captured output. */
@@ -107,7 +133,7 @@ public final class PyBridge {
         StreamReader out = new StreamReader(p.getInputStream());
         StreamReader err = new StreamReader(p.getErrorStream());
         out.start(); err.start();
-        boolean finished = p.waitFor(10, TimeUnit.MINUTES);
+        boolean finished = p.waitFor(30, TimeUnit.MINUTES);
         if (!finished) {
             p.destroyForcibly();
             throw new IOException("python timed out");
@@ -152,6 +178,8 @@ public final class PyBridge {
         env.put("TMPDIR", ctx.getCacheDir().getAbsolutePath());
         env.put("MPLCONFIGDIR", new File(ctx.getCacheDir(), "mpl").getAbsolutePath());
         env.put("PIP_CONFIG_FILE", new File(root, "pip.conf").getAbsolutePath());
+        // wheel 캐시: 재설치 시 다운로드 생략 (<cacheDir>/pip-cache)
+        env.put("PIP_CACHE_DIR", new File(ctx.getCacheDir(), "pip-cache").getAbsolutePath());
         return env;
     }
 

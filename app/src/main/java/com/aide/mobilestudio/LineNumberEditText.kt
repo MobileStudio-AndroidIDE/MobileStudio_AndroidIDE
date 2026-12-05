@@ -46,6 +46,54 @@ class LineNumberEditText @JvmOverloads constructor(
             "System Default" -> Typeface.DEFAULT
             else -> Typeface.create("monospace", Typeface.NORMAL)
         })
+        // font_line_spacing (Settings → Editor): multiplier applied on top of
+        // the default spacing. 1.0 = system default.
+        val lineSpacing = prefs.getString("font_line_spacing", null)?.toFloatOrNull() ?: 1.0f
+        if (lineSpacing != 1.0f) {
+            setLineSpacing(0f, lineSpacing)
+        }
+        // ed_soft_wrap (Settings → Editor): off = horizontal scrolling (the
+        // classic code-editor behaviour), on = wrap long lines.
+        setHorizontallyScrolling(
+            !prefs.getBoolean("ed_soft_wrap", false)
+        )
+        // ed_smooth_scroll (Settings → Editor): off clamps edge overscroll
+        // glow/bounce for a strictly-snappy editor feel.
+        overScrollMode = if (prefs.getBoolean("ed_smooth_scroll", true))
+            android.view.View.OVER_SCROLL_ALWAYS else android.view.View.OVER_SCROLL_NEVER
+
+        // ed_auto_indent (Settings → Editor): after a newline is typed, copy
+        // the previous line's leading whitespace; one indent level deeper
+        // when that line ends with an open brace. Watcher-based so both the
+        // soft IME and hardware keyboards behave the same.
+        var indentStart = 0
+        var indentInserted = 0
+        var indenting = false
+        addTextChangedListener(object : TextWatcher {
+            override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {
+                indentStart = start
+                indentInserted = after - count
+            }
+            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {}
+            override fun afterTextChanged(s: Editable?) {
+                if (indenting || s == null) return
+                if (!EditorSettings.autoIndent(context)) return
+                if (indentInserted != 1) return
+                if (indentStart >= s.length || s[indentStart] != '\n') return
+                val lineStart = s.lastIndexOf('\n', indentStart - 1).let { if (it < 0) 0 else it + 1 }
+                val lineText = s.substring(lineStart, indentStart)
+                val indent = lineText.takeWhile { it == ' ' || it == '\t' }
+                val deeper = lineText.trimEnd().endsWith("{")
+                val insert = indent + if (deeper) "    " else ""
+                if (insert.isEmpty()) return
+                indenting = true
+                try {
+                    s.insert(indentStart + 1, insert)
+                } finally {
+                    indenting = false
+                }
+            }
+        })
 
         // Apply theme-based text color
         val textColor = when (theme) {
@@ -94,8 +142,25 @@ class LineNumberEditText @JvmOverloads constructor(
 
     private fun refreshColors() {
         val p = palette
-        gutterPaint.color = p.gutterBg
-        numPaint.color = p.gutterText
+        // cs_gutter / cs_line_numbers / cs_selection (Settings → Code Style →
+        // Colors): explicit overrides win over the palette; empty = palette.
+        val gutterOverride = EditorSettings.str(context, "cs_gutter", "")
+        val lineNumOverride = EditorSettings.str(context, "cs_line_numbers", "")
+        val selectionOverride = EditorSettings.str(context, "cs_selection", "")
+        // color_scheme (Settings → Editor): Warm/Cool/Sepia tint the editor
+        // background while keeping the text palette.
+        val schemeTint = when (EditorSettings.str(context, "color_scheme", "Default")) {
+            "Warm" -> 0x14FF8800
+            "Cool" -> 0x14007BFF
+            "Sepia" -> 0x18F4E4C1
+            else -> 0
+        }
+        gutterPaint.color = if (gutterOverride.isNotBlank()) {
+            runCatching { Color.parseColor(gutterOverride) }.getOrDefault(p.gutterBg)
+        } else p.gutterBg
+        numPaint.color = if (lineNumOverride.isNotBlank()) {
+            runCatching { Color.parseColor(lineNumOverride) }.getOrDefault(p.gutterText)
+        } else p.gutterText
         currentLinePaint.color = p.currentLine
         gutterBorderPaint.color = p.divider
         val a = p.accent
@@ -107,11 +172,27 @@ class LineNumberEditText @JvmOverloads constructor(
         val lc = p.textSoft
         lensPaint.color = Color.argb(0x50, Color.red(lc), Color.green(lc), Color.blue(lc))
         ghostTextPaint.color = Color.argb(0x90, Color.red(lc), Color.green(lc), Color.blue(lc))
-        setBackgroundColor(p.editorBg)
-        setTextColor(p.editorText)
-        setHintTextColor(p.muted)
-        setHighlightColor(p.editorSelection)
+        setBackgroundColor(if (schemeTint != 0) blendTint(p.editorBg, schemeTint) else p.editorBg)
+        // cs_selection (Settings → Code Style → Colors): text-selection color.
+        if (selectionOverride.isNotBlank()) {
+            runCatching { setHighlightColor(Color.parseColor(selectionOverride)) }
+                .onFailure { setHighlightColor(p.editorSelection) }
+        } else {
+            setHighlightColor(p.editorSelection)
+        }
         post { applyCaretColor(p.caret) }
+    }
+
+    /** Alpha-blends a tint over an opaque base color. */
+    private fun blendTint(base: Int, tint: Int): Int {
+        val a = (tint ushr 24) / 255f
+        fun mix(b: Int, t: Int) = (b * (1 - a) + t * a).toInt().coerceIn(0, 255)
+        return Color.argb(
+            255,
+            mix(Color.red(base), Color.red(tint)),
+            mix(Color.green(base), Color.green(tint)),
+            mix(Color.blue(base), Color.blue(tint)),
+        )
     }
 
     private var gutterWidth = 0
@@ -236,6 +317,9 @@ class LineNumberEditText @JvmOverloads constructor(
      * Returns the number of cursors created.
      */
     fun selectAllOccurrences(word: String): Int {
+        // exp_editor_2 (Settings → Labs): the next-generation editor flag
+        // turns on multi-cursor editing; off keeps classic single-cursor.
+        if (!EditorSettings.expEditor2(context)) return 0
         extraCursors.clear()
         if (word.isEmpty()) return 0
         val src = text?.toString().orEmpty()
@@ -803,9 +887,18 @@ class LineNumberEditText @JvmOverloads constructor(
         postInvalidate()
     }
 
-    private fun updateGutter() {
+    private fun updateGutter(showLineNumbers: Boolean) {
+        // Gutter fully off (ed_show_line_numbers = false): zero the reserved
+        // padding so the text uses the full width.
+        if (!showLineNumbers) {
+            if (gutterWidth != 0) {
+                gutterWidth = 0
+                setPadding(0, paddingTop, paddingRight, paddingBottom)
+            }
+            return
+        }
         val newCount = lineCount.coerceAtLeast(1)
-        if (newCount == lastLineCount) return
+        if (newCount == lastLineCount && gutterWidth > 0) return
         lastLineCount = newCount
         numPaint.textSize = textSize * 0.85f
         val digits = newCount.toString().length.coerceAtLeast(3)
@@ -821,17 +914,107 @@ class LineNumberEditText @JvmOverloads constructor(
         }
     }
 
+    /** Whitespace characters for indentation math. */
+    private fun leadingIndentOf(text: String): Int {
+        var i = 0
+        while (i < text.length && (text[i] == ' ' || text[i] == '\t')) i++
+        return i
+    }
+
+    /**
+     * ed_format_paste (Settings → Editor): re-indents the block just pasted so
+     * its base indentation matches the surrounding code. Relative indentation
+     * inside the block is preserved; only the common prefix is shifted.
+     */
+    private fun reindentPastedBlock(pasteStart: Int) {
+        val content = text ?: return
+        val end = selectionStart.coerceAtLeast(pasteStart)
+        if (end <= pasteStart) return
+        // Base indent = indentation of the line the paste started on.
+        val lineStart = content.lastIndexOf('\n', (pasteStart - 1).coerceAtLeast(0))
+            .let { if (it < 0) 0 else it + 1 }
+        val baseIndent = leadingIndentOf(content.substring(lineStart, pasteStart))
+        val block = content.substring(pasteStart, end)
+        val lines = block.split('\n')
+        // The first pasted line usually carries the caret indent already, so
+        // only normalize the following lines relative to the shallowest one.
+        val rest = lines.drop(1).filter { it.isNotBlank() }
+        if (rest.isEmpty()) return
+        val minIndent = rest.minOf { leadingIndentOf(it) }
+        if (minIndent == baseIndent) return
+        val delta = baseIndent - minIndent
+        val sb = StringBuilder(lines.first())
+        for (raw in rest) {
+            sb.append('\n')
+            if (raw.isBlank()) { sb.append(raw); continue }
+            if (delta >= 0) {
+                repeat(delta) { sb.append(' ') }
+                sb.append(raw)
+            } else {
+                sb.append(raw.drop((-delta).coerceAtMost(leadingIndentOf(raw))))
+            }
+        }
+        val rebuilt = sb.toString()
+        if (rebuilt != block) {
+            try {
+                val keep = selectionStart
+                text?.replace(pasteStart, end, rebuilt)
+                setSelection(keep)
+            } catch (_: Exception) {}
+        }
+    }
+
+    override fun onTextContextMenuItem(id: Int): Boolean {
+        val pasteStart = selectionStart
+        val handled = super.onTextContextMenuItem(id)
+        if (id == android.R.id.paste && EditorSettings.formatPaste(context)) {
+            runCatching { reindentPastedBlock(pasteStart) }
+        }
+        return handled
+    }
+
+    /**
+     * ed_scroll_lines (Settings → Editor): PageUp/PageDown scroll by exactly
+     * that many lines instead of a full page, matching JetBrains behaviour.
+     */
+    override fun onKeyDown(keyCode: Int, event: android.view.KeyEvent?): Boolean {
+        val lyt = layout
+        val lineH = lyt?.getLineTop(1)?.let { if (lyt.lineCount > 1) it else 0 } ?: 0
+        if (lyt != null && lineH > 0) {
+            val lines = EditorSettings.scrollLines(context).coerceAtLeast(1)
+            val maxScroll = (lyt.lineCount * lineH - height).coerceAtLeast(0)
+            if (keyCode == android.view.KeyEvent.KEYCODE_PAGE_DOWN) {
+                scrollTo(scrollX, (scrollY + lines * lineH).coerceAtMost(maxScroll))
+                return true
+            }
+            if (keyCode == android.view.KeyEvent.KEYCODE_PAGE_UP) {
+                scrollTo(scrollX, (scrollY - lines * lineH).coerceAtLeast(0))
+                return true
+            }
+        }
+        return super.onKeyDown(keyCode, event)
+    }
+
     override fun onDraw(canvas: Canvas) {
         refreshColors()
-        updateGutter()
+        // Editor toggles from Settings are read every frame (SharedPreferences
+        // reads are memory-cached): flipping them in the UI takes effect on
+        // the next redraw without an activity restart.
+        val settings = EditorSettings
+        val showLineNumbers = settings.showLineNumbers(context)
+        val highlightCurrent = settings.highlightCurrentLine(context)
+        val showWhitespace = settings.showWhitespace(context)
+        updateGutter(showLineNumbers)
         val lyt = layout ?: run { super.onDraw(canvas); return }
 
         // Current line highlight
         val cursorLine = lyt.getLineForOffset(selectionStart.coerceIn(0, text?.length ?: 0))
         val lineTop    = lyt.getLineTop(cursorLine).toFloat() + paddingTop
         val lineBot    = lyt.getLineBottom(cursorLine).toFloat() + paddingTop
-        canvas.drawRect(scrollX.toFloat(), lineTop,
-            (scrollX + width).toFloat(), lineBot, currentLinePaint)
+        if (highlightCurrent) {
+            canvas.drawRect(scrollX.toFloat(), lineTop,
+                (scrollX + width).toFloat(), lineBot, currentLinePaint)
+        }
 
         if (highlightedLine != -1 && highlightedLine <= lyt.lineCount) {
             val navTop = lyt.getLineTop(highlightedLine - 1).toFloat() + paddingTop
@@ -848,39 +1031,43 @@ class LineNumberEditText @JvmOverloads constructor(
             (scrollX + gutterWidth).toFloat(), (scrollY + height).toFloat(), gutterBorderPaint)
 
         drawBracketHighlight(canvas, lyt)
-        drawIndentGuides(canvas, lyt, cursorLine)
+        if (showWhitespace) drawIndentGuides(canvas, lyt, cursorLine)
 
-        // Line numbers
+        // Line numbers (ed_show_line_numbers — also hides the gutter strip)
         val firstLine = lyt.getLineForVertical(scrollY)
         val lastLine  = lyt.getLineForVertical(scrollY + height)
-        numPaint.textSize = textSize * 0.85f
-        val markerRadius = (4 * resources.displayMetrics.density).toFloat()
-        for (i in firstLine..lastLine) {
-            val baseline = lyt.getLineBaseline(i).toFloat() + paddingTop
-            val lineNum  = (i + 1).toString()
-            // Right-align inside the gutter with a small margin; clamp to >= 6dp so
-            // wide numbers are never clipped at the left screen edge
-            val x = ((scrollX + gutterWidth) - numPaint.measureText(lineNum) - (8 * resources.displayMetrics.density))
-                .coerceAtLeast(scrollX + (6 * resources.displayMetrics.density))
-            
-            // Draw real-time compiler diagnostic markers in the gutter
-            val lineNumber = i + 1
-            if (lineNumber in errorLines) {
-                numPaint.color = StudioUi.palette.error
-                canvas.drawCircle(x - markerRadius - 2f, baseline - 6f, markerRadius, numPaint)
-            } else if (lineNumber in warningLines) {
-                numPaint.color = StudioUi.palette.warning
-                canvas.drawCircle(x - markerRadius - 2f, baseline - 6f, markerRadius, numPaint)
+        if (showLineNumbers) {
+            numPaint.textSize = textSize * 0.85f
+            val markerRadius = (4 * resources.displayMetrics.density).toFloat()
+            for (i in firstLine..lastLine) {
+                val baseline = lyt.getLineBaseline(i).toFloat() + paddingTop
+                val lineNum  = (i + 1).toString()
+                // Right-align inside the gutter with a small margin; clamp to >= 6dp so
+                // wide numbers are never clipped at the left screen edge
+                val x = ((scrollX + gutterWidth) - numPaint.measureText(lineNum) - (8 * resources.displayMetrics.density))
+                    .coerceAtLeast(scrollX + (6 * resources.displayMetrics.density))
+
+                // Draw real-time compiler diagnostic markers in the gutter
+                val lineNumber = i + 1
+                if (lineNumber in errorLines) {
+                    numPaint.color = StudioUi.palette.error
+                    canvas.drawCircle(x - markerRadius - 2f, baseline - 6f, markerRadius, numPaint)
+                } else if (lineNumber in warningLines) {
+                    numPaint.color = StudioUi.palette.warning
+                    canvas.drawCircle(x - markerRadius - 2f, baseline - 6f, markerRadius, numPaint)
+                }
+
+                numPaint.color = if (i == cursorLine) StudioUi.palette.textSoft else StudioUi.palette.gutterText
+                canvas.drawText(lineNum, x, baseline, numPaint)
             }
-            
-            numPaint.color = if (i == cursorLine) StudioUi.palette.textSoft else StudioUi.palette.gutterText
-            canvas.drawText(lineNum, x, baseline, numPaint)
         }
 
         // Draw fold arrows in the gutter (visible for every expandable block start)
-        drawFoldMarkers(canvas, lyt, firstLine, lastLine)
+        if (showLineNumbers) drawFoldMarkers(canvas, lyt, firstLine, lastLine)
 
-        drawCodeLenses(canvas, lyt, firstLine, lastLine)
+        // int_show_gutter (Settings → Intentions): intention/lens icons live
+        // in the gutter — off removes them from the strip.
+        if (EditorSettings.intentionsGutter(context)) drawCodeLenses(canvas, lyt, firstLine, lastLine)
         drawInlayHints(canvas, lyt, firstLine, lastLine)
 
         super.onDraw(canvas)

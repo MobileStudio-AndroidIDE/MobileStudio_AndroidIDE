@@ -121,15 +121,24 @@ object BuildGradleParser {
 
     private fun findBuildFile(projectDir: File, module: String): File? {
         val dir = if (module.isEmpty()) projectDir else File(projectDir, module)
-        return listOf("build.gradle.kts", "build.gradle")
-            .mapNotNull { File(dir, it).takeIf { f -> f.exists() } }
-            .firstOrNull()
+        // kg_apply_kts (Settings → Kotlin): when off, .kts scripts are skipped
+        // and sync only reads the Groovy DSL — for projects keeping both.
+        val candidates = if (EditorSettings.kotlinGradleApplyKts()) {
+            listOf("build.gradle.kts", "build.gradle")
+        } else {
+            listOf("build.gradle")
+        }
+        return candidates.mapNotNull { File(dir, it).takeIf { f -> f.exists() } }.firstOrNull()
     }
 
-    private fun findSettingsFile(projectDir: File): File? =
-        listOf("settings.gradle.kts", "settings.gradle")
-            .mapNotNull { File(projectDir, it).takeIf { f -> f.exists() } }
-            .firstOrNull()
+    private fun findSettingsFile(projectDir: File): File? {
+        val candidates = if (EditorSettings.kotlinGradleApplyKts()) {
+            listOf("settings.gradle.kts", "settings.gradle")
+        } else {
+            listOf("settings.gradle")
+        }
+        return candidates.mapNotNull { File(projectDir, it).takeIf { f -> f.exists() } }.firstOrNull()
+    }
 
     // ?? Build File Parsing ????????????????????????????????????????????????
 

@@ -12,6 +12,12 @@ class AndroidHttpTransport : HttpTransport {
         conn.requestMethod = request.method
         conn.connectTimeout = request.timeoutMs
         conn.readTimeout = request.timeoutMs
+        // advanced_http2 (Settings → Advanced): HttpURLConnection speaks
+        // HTTP/1.1 over the standard stacks on some devices — when the
+        // setting is off, force connection close so each request is isolated.
+        if (!com.aide.mobilestudio.EditorSettings.http2Enabled()) {
+            conn.setRequestProperty("Connection", "close")
+        }
         for ((k, v) in request.headers) conn.setRequestProperty(k, v)
         if (request.body != null) {
             conn.doOutput = true

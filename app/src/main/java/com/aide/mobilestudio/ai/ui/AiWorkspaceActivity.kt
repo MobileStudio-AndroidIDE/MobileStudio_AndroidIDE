@@ -44,6 +44,7 @@ import com.aide.mobilestudio.ShellRunner
 import com.aide.mobilestudio.StudioUi
 import com.aide.mobilestudio.highlight.LanguageHighlighter
 import com.aide.mobilestudio.DownloadCenter
+import com.aide.mobilestudio.EditorSettings
 import com.aide.mobilestudio.ai.AiSettings
 import com.aide.mobilestudio.ai.opencode.tool.DownloadResult
 import com.aide.mobilestudio.ai.agent.CheckpointOutcome
@@ -183,44 +184,23 @@ class AiWorkspaceActivity : AppCompatActivity() {
     }
 
     private enum class Tab(val label: String, val labelKo: String) {
-        FILES("Files", "프로젝트"),
         CHAT("Chat", "채팅"),
         PLAN("Plan", "계획"),
         AGENTS("Agents", "에이전트"),
         RESULTS("Results", "결과"),
         LOGS("Logs", "로그"),
         CHANGES("Changes", "변경"),
+        DIAGNOSTICS("Diagnostics", "진단"),
+        FILES("Files", "프로젝트"),
         SEARCH("Search", "검색"),
         GIT("Git", "Git"),
-        DIAGNOSTICS("Diagnostics", "진단"),
         TOOLS("Tools", "도구"),
         BUILD("Build", "빌드"),
         RESOURCES("Resources", "자원"),
+        TERMINAL("Terminal", "터미널"),
         SESSIONS("Sessions", "세션"),
         MODELS("Models", "모델"),
         SETTINGS("Settings", "설정"),
-        TERMINAL("Terminal", "터미널"),
-    }
-
-    /**
-     * The five destinations of the left navigation rail (프로젝트 / 검색 / Git /
-     * AI 어시스턴트 / 설정). Several [Tab]s share one rail destination; the AI and
-     * settings destinations show a segmented sub-bar to switch between them.
-     */
-    private enum class Screen(val label: String, val labelKo: String, val icon: String) {
-        PROJECT("Files", "프로젝트", "🗂"),
-        SEARCH("Search", "검색", "🔍"),
-        GIT("Git", "Git", "⑂"),
-        AI("AI", "AI", "✦"),
-        SETTINGS("Settings", "설정", "⚙"),
-    }
-
-    private fun screenOf(tab: Tab): Screen = when (tab) {
-        Tab.FILES -> Screen.PROJECT
-        Tab.SEARCH -> Screen.SEARCH
-        Tab.GIT -> Screen.GIT
-        Tab.SETTINGS, Tab.SESSIONS, Tab.MODELS -> Screen.SETTINGS
-        else -> Screen.AI
     }
 
     /**
@@ -248,19 +228,17 @@ class AiWorkspaceActivity : AppCompatActivity() {
     )
 
     // top bar
-    private lateinit var titleText: TextView
+    private lateinit var subtitleText: TextView
     private lateinit var modelText: TextView
     private lateinit var statusText: TextView
-    private lateinit var projectText: TextView
     private lateinit var statusPill: TextView
     private lateinit var tokenCounter: TextView
-    private lateinit var railRow: LinearLayout
     private lateinit var content: FrameLayout
     private lateinit var statusBar: TextView
 
     // assistant header chips (kept so pickers can refresh their labels)
     private lateinit var agentChip: TextView
-    private lateinit var modelChip: TextView
+    private lateinit var llamaChip: TextView
 
     // project file browser (프로젝트 rail destination)
     private var browseDir: File? = null
@@ -483,14 +461,8 @@ class AiWorkspaceActivity : AppCompatActivity() {
             layoutParams = ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
         }
         root.addView(buildTopBar())
-        val body = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-        body.addView(buildNavRail(), LinearLayout.LayoutParams(dp(62), ViewGroup.LayoutParams.MATCH_PARENT))
         content = FrameLayout(this).apply { setBackgroundColor(p.bg) }
-        body.addView(
-            content,
-            LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT),
-        )
-        root.addView(body, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
+        root.addView(content, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
         statusBar = TextView(this).apply {
             setTextColor(p.muted)
             textSize = 10f
@@ -517,214 +489,66 @@ class AiWorkspaceActivity : AppCompatActivity() {
         statusBar.text = "$state  ·  ${engine.estimateTokens()} tok  ·  ${engine.currentModelLabel()}  ·  UTF-8"
     }
 
+    /**
+     * Coding-agent top bar: back to the editor, agent title with project
+     * context, model chip, new chat and the panels menu. The context strip
+     * below carries the agent mode, compaction, generation speed and run
+     * state — everything the old segmented screens scattered across tabs.
+     */
     private fun buildTopBar(): View {
         val p = StudioUi.palette
         val column = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             background = AiUiKit.rounded(p.surface, 0)
-            setPadding(dp(14), dp(12), dp(14), dp(8))
+            setPadding(dp(10), dp(8), dp(10), dp(6))
         }
         val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
-        row.addView(AiUiKit.circle(this, "AI", p.accent, p.onAccent, 30))
-        titleText = TextView(this).apply {
-            text = t("AI Workspace", "AI 작업공간")
-            setTextColor(p.text)
-            textSize = StudioUi.TypeHeading
-            setTypeface(null, Typeface.BOLD)
+        // Persistent escape hatch: finish the workspace and drop back on the
+        // editor exactly as it was. The transcript lives in the session store,
+        // so reopening the workspace resumes it (see
+        // resumeLatestSessionOrStartNew) and scrolls to the bottom.
+        row.addView(
+            AiUiKit.actionChip(this, "‹") { _ -> finish() }.apply {
+                contentDescription = t("Back to editor", "편집기로 돌아가기")
+            },
+        )
+        val titleBlock = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
             setPadding(dp(10), 0, dp(8), 0)
             layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
         }
-        projectText = AiUiKit.pill(this, "", p.surface2, p.textSoft)
-        row.addView(titleText)
-        row.addView(projectText)
-        // Quick navigation + build actions, as in the IDE design (검색 / 실행 / 정리).
-        row.addView(
-            AiUiKit.actionChip(this, "🔍") { _ -> showTab(Tab.SEARCH) },
-            LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.WRAP_CONTENT,
-                LinearLayout.LayoutParams.WRAP_CONTENT,
-            ).apply { marginStart = dp(6) },
-        )
-        val runButton = AiUiKit.pill(this, "▶", AiUiKit.withAlpha(p.success, 0.85f), p.onAccent)
-        runButton.setOnClickListener { runGradleBuild() }
-        row.addView(
-            runButton,
-            LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.WRAP_CONTENT,
-                LinearLayout.LayoutParams.WRAP_CONTENT,
-            ).apply { marginStart = dp(6) },
-        )
-        row.addView(
-            AiUiKit.actionChip(this, "🧹") { _ -> runGradleClean() },
-            LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.WRAP_CONTENT,
-                LinearLayout.LayoutParams.WRAP_CONTENT,
-            ).apply { marginStart = dp(6) },
-        )
-        // Persistent escape hatch on every tab: finish the workspace and drop
-        // back on the editor exactly as it was. The transcript lives in the
-        // session store, so reopening the workspace resumes it (see
-        // resumeLatestSessionOrStartNew) and scrolls to the bottom.
-        row.addView(
-            AiUiKit.actionChip(this, t("‹ Editor", "‹ 편집기")) { _ -> finish() },
-            LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.WRAP_CONTENT,
-                LinearLayout.LayoutParams.WRAP_CONTENT,
-            ).apply { marginStart = dp(8) },
-        )
-        column.addView(row)
-
-        val row2 = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            setPadding(0, dp(8), 0, 0)
+        titleBlock.addView(TextView(this).apply {
+            text = t("MobileStudio Agent", "MobileStudio 에이전트")
+            setTextColor(p.text)
+            textSize = StudioUi.TypeHeading
+            setTypeface(null, Typeface.BOLD)
+        })
+        subtitleText = TextView(this).apply {
+            setTextColor(p.textSoft)
+            textSize = 11f
         }
+        titleBlock.addView(subtitleText)
+        row.addView(titleBlock)
+
         modelText = TextView(this).apply {
             setTextColor(p.accent)
             textSize = StudioUi.TypeSmall
-            setOnClickListener { showModelPicker() }
-            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
-        }
-        tokenCounter = TextView(this).apply {
-            this.text = "— t/s"
-            setTextColor(p.muted)
-            textSize = 10f
             typeface = Typeface.MONOSPACE
-            setPadding(dp(6), 0, dp(8), 0)
-        }
-        statusPill = AiUiKit.pill(this, t("Ready", "대기"), p.surface2, p.textSoft)
-        row2.addView(modelText)
-        row2.addView(tokenCounter)
-        row2.addView(statusPill)
-        column.addView(row2)
-
-        statusText = TextView(this).apply { visibility = View.GONE }
-        column.addView(statusText)
-        updateProjectChip()
-        return column
-    }
-
-    private fun updateProjectChip() {
-        val name = projectDir?.name ?: t("No project", "프로젝트 없음")
-        val file = currentFile?.name
-        projectText.text = if (file != null) "$name · $file" else name
-    }
-
-    private fun updateStatusPill(text: String, color: Int) {
-        statusPill.text = text
-        statusPill.setTextColor(color)
-        statusPill.background = AiUiKit.rounded(AiUiKit.withAlpha(color, 0.15f), dp(999))
-    }
-
-    private fun buildNavRail(): View {
-        val p = StudioUi.palette
-        railRow = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            background = AiUiKit.rounded(p.surface, 0)
-            setPadding(dp(4), dp(10), dp(4), dp(10))
-        }
-        for (screen in Screen.entries) {
-            val item = LinearLayout(this).apply {
-                orientation = LinearLayout.VERTICAL
-                gravity = Gravity.CENTER
-                setPadding(dp(2), dp(9), dp(2), dp(9))
-                tag = screen
-                setOnClickListener {
-                    when (screen) {
-                        Screen.PROJECT -> showTab(Tab.FILES)
-                        Screen.SEARCH -> showTab(Tab.SEARCH)
-                        Screen.GIT -> showTab(Tab.GIT)
-                        Screen.AI -> showTab(Tab.CHAT)
-                        Screen.SETTINGS -> showTab(Tab.SETTINGS)
-                    }
-                }
-            }
-            item.addView(TextView(this).apply {
-                text = screen.icon
-                textSize = 16f
-                gravity = Gravity.CENTER
-            })
-            item.addView(TextView(this).apply {
-                text = t(screen.label, screen.labelKo)
-                textSize = 9f
-                gravity = Gravity.CENTER
-                setTextColor(p.textSoft)
-            })
-            railRow.addView(
-                item,
-                LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT),
+            background = AiUiKit.rippleContent(
+                this@AiWorkspaceActivity,
+                AiUiKit.withAlpha(p.accent, 0.14f),
+                dp(999),
             )
+            setPadding(dp(10), dp(5), dp(10), dp(5))
+            setOnClickListener { showModelPicker() }
         }
-        return railRow
-    }
-
-    private fun highlightRail() {
-        val p = StudioUi.palette
-        if (!::railRow.isInitialized) return
-        val active = screenOf(activeTab)
-        for (i in 0 until railRow.childCount) {
-            val item = railRow.getChildAt(i) as LinearLayout
-            val selected = item.tag == active
-            item.background = if (selected) AiUiKit.rounded(AiUiKit.withAlpha(p.accent, 0.18f), dp(10)) else null
-            (item.getChildAt(0) as TextView).setTextColor(if (selected) p.accent else p.textSoft)
-            (item.getChildAt(1) as TextView).setTextColor(if (selected) p.text else p.textSoft)
-        }
-    }
-
-    private fun segmentedRow(items: List<Triple<String, Boolean, () -> Unit>>): View {
-        val row = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            setPadding(dp(10), dp(2), dp(10), dp(4))
-        }
-        for ((label, selected, onClick) in items) {
-            val tv = TextView(this).apply {
-                text = label
-                textSize = 12f
-                setTypeface(null, Typeface.BOLD)
-                setPadding(dp(14), dp(7), dp(14), dp(7))
-                background = AiUiKit.rippleContent(
-                    this@AiWorkspaceActivity,
-                    if (selected) StudioUi.palette.accent else StudioUi.palette.surface2,
-                    dp(999),
-                )
-                setTextColor(if (selected) StudioUi.palette.onAccent else StudioUi.palette.textSoft)
-                setOnClickListener { onClick() }
-            }
-            row.addView(
-                tv,
-                LinearLayout.LayoutParams(
-                    LinearLayout.LayoutParams.WRAP_CONTENT,
-                    LinearLayout.LayoutParams.WRAP_CONTENT,
-                ).apply { marginEnd = dp(6) },
-            )
-        }
-        return row
-    }
-
-    private enum class AiGroup { CHAT, PLAN, PROJECT, TOOLS }
-
-    private fun aiGroupOf(tab: Tab): AiGroup = when (tab) {
-        Tab.PLAN, Tab.AGENTS, Tab.RESULTS, Tab.LOGS -> AiGroup.PLAN
-        Tab.CHANGES, Tab.DIAGNOSTICS -> AiGroup.PROJECT
-        Tab.TOOLS, Tab.BUILD, Tab.RESOURCES, Tab.TERMINAL -> AiGroup.TOOLS
-        else -> AiGroup.CHAT
-    }
-
-    private fun buildAiHeader(): View {
-        val p = StudioUi.palette
-        val row = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            setPadding(dp(12), dp(10), dp(12), dp(4))
-        }
-        row.addView(TextView(this).apply {
-            text = t("AI Assistant", "AI 어시스턴트")
-            setTextColor(p.text)
-            textSize = 15f
-            setTypeface(null, Typeface.BOLD)
-            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
-        })
-        // Start a fresh conversation without hunting through the Sessions tab.
+        row.addView(
+            modelText,
+            LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.WRAP_CONTENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT,
+            ).apply { marginEnd = dp(6) },
+        )
         row.addView(
             AiUiKit.actionChip(this, "＋") { _ -> newChat() }.apply {
                 contentDescription = t("New chat", "새 대화")
@@ -734,18 +558,45 @@ class AiWorkspaceActivity : AppCompatActivity() {
                 LinearLayout.LayoutParams.WRAP_CONTENT,
             ).apply { marginEnd = dp(6) },
         )
-        // Agent mode (build / plan / ...) — OpenCode-style agent switching.
+        row.addView(
+            AiUiKit.actionChip(this, "⋯") { _ -> showPanelsMenu() }.apply {
+                contentDescription = t("Panels", "패널")
+            },
+        )
+        column.addView(row)
+
+        val strip = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(0, dp(6), 0, 0)
+        }
         agentChip = AiUiKit.pill(this, engine.currentAgentName(), AiUiKit.withAlpha(p.accent, 0.15f), p.accent)
         agentChip.setOnClickListener { showAgentPicker() }
-        row.addView(
+        strip.addView(
             agentChip,
             LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.WRAP_CONTENT,
                 LinearLayout.LayoutParams.WRAP_CONTENT,
             ).apply { marginEnd = dp(6) },
         )
-        // On-demand conversation compaction.
-        row.addView(
+        // llama.cpp runtime chip: green when the local inference runtime is
+        // ready, muted when it still needs downloading. Tap = manager dialog.
+        llamaChip = AiUiKit.pill(
+            this,
+            "🦙 llama.cpp",
+            AiUiKit.withAlpha(p.success, 0.15f),
+            p.success,
+        )
+        paintLlamaChip()
+        llamaChip.setOnClickListener { showLlamaRuntimeDialog() }
+        strip.addView(
+            llamaChip,
+            LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.WRAP_CONTENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT,
+            ).apply { marginEnd = dp(6) },
+        )
+        strip.addView(
             AiUiKit.actionChip(this, t("Compact", "압축")) { _ ->
                 scope.launch {
                     val ok = runCatching { engine.compactNow() }.getOrDefault(false)
@@ -761,10 +612,168 @@ class AiWorkspaceActivity : AppCompatActivity() {
                 LinearLayout.LayoutParams.WRAP_CONTENT,
             ).apply { marginEnd = dp(6) },
         )
-        modelChip = AiUiKit.pill(this, compactModelLabel(), p.surface2, p.accent)
-        modelChip.setOnClickListener { showModelPicker() }
-        row.addView(modelChip)
-        return row
+        tokenCounter = TextView(this).apply {
+            this.text = "— t/s"
+            setTextColor(p.muted)
+            textSize = 10f
+            typeface = Typeface.MONOSPACE
+            setPadding(dp(6), 0, dp(8), 0)
+        }
+        statusPill = AiUiKit.pill(this, t("Ready", "대기"), p.surface2, p.textSoft)
+        strip.addView(View(this), LinearLayout.LayoutParams(0, 0, 1f))
+        strip.addView(tokenCounter)
+        strip.addView(statusPill)
+        column.addView(strip)
+
+        statusText = TextView(this).apply { visibility = View.GONE }
+        column.addView(statusText)
+        updateProjectChip()
+        return column
+    }
+
+    private fun updateProjectChip() {
+        val name = projectDir?.name ?: t("No project", "프로젝트 없음")
+        val file = currentFile?.name
+        subtitleText.text = if (file != null) "$name · $file" else name
+    }
+
+    /**
+     * ⋯ menu: every panel of the workspace, one tap away from the chat. Each
+     * panel opens fullscreen with a "‹ Chat" header so nothing is more than
+     * two taps from the conversation.
+     */
+    private fun showPanelsMenu() {
+        val tabs = listOf(
+            Tab.PLAN, Tab.AGENTS, Tab.RESULTS, Tab.LOGS,
+            Tab.CHANGES, Tab.DIAGNOSTICS,
+            Tab.FILES, Tab.SEARCH, Tab.GIT,
+            Tab.TOOLS, Tab.BUILD, Tab.RESOURCES, Tab.TERMINAL,
+            Tab.SESSIONS, Tab.MODELS, Tab.SETTINGS,
+        )
+        val labels = tabs.map { t(it.label, it.labelKo) }.toTypedArray()
+        themedDialog()
+            .setTitle(t("Panels", "패널"))
+            .setItems(labels) { _, which -> showTab(tabs[which]) }
+            .setNegativeButton(t("Cancel", "취소"), null)
+            .show()
+    }
+
+    private fun updateStatusPill(text: String, color: Int) {
+        statusPill.text = text
+        statusPill.setTextColor(color)
+        statusPill.background = AiUiKit.rounded(AiUiKit.withAlpha(color, 0.15f), dp(999))
+    }
+
+    /** Green when the llama.cpp runtime is ready, muted when missing. */
+    private fun paintLlamaChip() {
+        if (!::llamaChip.isInitialized) return
+        val p = StudioUi.palette
+        val installed = runCatching { com.aide.mobilestudio.ai.LlamaRuntimeManager.get(this).isInstalled() }.getOrDefault(false)
+        llamaChip.setTextColor(if (installed) p.success else p.textSoft)
+        llamaChip.background = AiUiKit.rounded(
+            AiUiKit.withAlpha(if (installed) p.success else p.textSoft, 0.14f),
+            dp(999),
+        )
+    }
+
+    /**
+     * llama.cpp runtime manager: status, download with live progress,
+     * uninstall. The download itself lives in [LlamaRuntimeManager] — SHA-256
+     * verified, path-traversal protected, resumes cleanly after interruption.
+     */
+    private fun showLlamaRuntimeDialog() {
+        val runtime = com.aide.mobilestudio.ai.LlamaRuntimeManager.get(this)
+        val p = StudioUi.palette
+        val container = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(20), dp(8), dp(20), dp(8))
+        }
+        val status = TextView(this).apply {
+            setTextColor(p.text)
+            textSize = StudioUi.TypeBody
+            val version = runCatching { runtime.installedVersion() }.getOrNull()
+            text = if (version != null) {
+                "✅ " + t("Installed", "설치됨") + ": $version"
+            } else {
+                t("Not installed", "설치되지 않음")
+            }
+        }
+        container.addView(status)
+        container.addView(TextView(this).apply {
+            text = t(
+                "Local inference engine (CPU + Vulkan). ~22 MB download, SHA-256 verified.",
+                "로컬 추론 엔진 (CPU + Vulkan). 약 22MB 다운로드, SHA-256 검증됨.",
+            )
+            setTextColor(p.textSoft)
+            textSize = StudioUi.TypeSmall
+            setPadding(0, dp(6), 0, 0)
+        })
+        val progress = ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply {
+            isIndeterminate = false
+            max = 100
+            visibility = View.GONE
+        }
+        container.addView(progress, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT,
+        ).apply { setMargins(0, dp(10), 0, dp(2)) })
+        val progressText = TextView(this).apply {
+            setTextColor(p.info)
+            textSize = 11f
+            typeface = Typeface.MONOSPACE
+            visibility = View.GONE
+        }
+        container.addView(progressText)
+
+        val dialog = themedDialog()
+            .setTitle(t("llama.cpp runtime", "llama.cpp 런타임"))
+            .setView(container)
+            .setPositiveButton(t("Download", "다운로드"), null)
+            .setNegativeButton(t("Close", "닫기"), null)
+            .create()
+
+        dialog.setOnShowListener {
+            dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+                status.text = t("Downloading…", "다운로드 중…")
+                dialog.getButton(AlertDialog.BUTTON_POSITIVE).isEnabled = false
+                progress.visibility = View.VISIBLE
+                progressText.visibility = View.VISIBLE
+                runtime.ensureInstalled(
+                    onProgress = { done, total ->
+                        runOnUiThread {
+                            if (total > 0) {
+                                progress.isIndeterminate = false
+                                progress.progress = ((done * 100) / total).toInt()
+                                progressText.text = "${done / (1024 * 1024)} MB / ${total / (1024 * 1024)} MB"
+                            } else {
+                                progress.isIndeterminate = true
+                                progressText.text = "${done / (1024 * 1024)} MB"
+                            }
+                        }
+                    },
+                    onLog = { line ->
+                        runOnUiThread { progressText.text = line }
+                    },
+                    onDone = { ok, error ->
+                        runOnUiThread {
+                            paintLlamaChip()
+                            if (ok) {
+                                progress.visibility = View.GONE
+                                progressText.visibility = View.GONE
+                                val version = runCatching { runtime.installedVersion() }.getOrNull()
+                                status.text = "✅ " + t("Installed", "설치됨") + ": $version"
+                                dialog.getButton(AlertDialog.BUTTON_POSITIVE).isEnabled = false
+                                Toast.makeText(this, t("llama.cpp ready", "llama.cpp 준비 완료"), Toast.LENGTH_SHORT).show()
+                            } else {
+                                status.text = "⚠ " + (error ?: t("Download failed", "다운로드 실패"))
+                                dialog.getButton(AlertDialog.BUTTON_POSITIVE).isEnabled = true
+                            }
+                        }
+                    },
+                )
+            }
+            if (runtime.isInstalled()) dialog.getButton(AlertDialog.BUTTON_POSITIVE).isEnabled = false
+        }
+        dialog.show()
     }
 
     private fun showAgentPicker() {
@@ -837,128 +846,86 @@ class AiWorkspaceActivity : AppCompatActivity() {
         }
     }
 
-    /** AI destination: header + (채팅/계획/프로젝트/도구) segmented bar + content. */
-    private fun aiScreen(tab: Tab): View {
-        val p = StudioUi.palette
-        val group = aiGroupOf(tab)
-        val column = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setBackgroundColor(p.bg)
-        }
-        column.addView(buildAiHeader())
-        column.addView(
-            segmentedRow(
-                listOf(
-                    Triple(t("Chat", "채팅"), group == AiGroup.CHAT) { showTab(Tab.CHAT) },
-                    Triple(t("Plan", "계획"), group == AiGroup.PLAN) { showTab(Tab.PLAN) },
-                    Triple(
-                        t("Project", "프로젝트"),
-                        group == AiGroup.PROJECT,
-                    ) { showTab(if (tab == Tab.DIAGNOSTICS) Tab.DIAGNOSTICS else Tab.CHANGES) },
-                    Triple(
-                        t("Tools", "도구"),
-                        group == AiGroup.TOOLS,
-                    ) { showTab(if (tab == Tab.TERMINAL) Tab.TERMINAL else Tab.TOOLS) },
-                ),
-            ),
-        )
-        when (group) {
-            AiGroup.PLAN -> column.addView(
-                segmentedRow(
-                    listOf(
-                        Triple(t("Plan", "계획"), tab == Tab.PLAN) { showTab(Tab.PLAN) },
-                        Triple(t("Agents", "에이전트"), tab == Tab.AGENTS) { showTab(Tab.AGENTS) },
-                        Triple(t("Results", "결과"), tab == Tab.RESULTS) { showTab(Tab.RESULTS) },
-                        Triple(t("Logs", "로그"), tab == Tab.LOGS) { showTab(Tab.LOGS) },
-                    ),
-                ),
-            )
-            AiGroup.PROJECT -> column.addView(
-                segmentedRow(
-                    listOf(
-                        Triple(t("Changes", "변경"), tab == Tab.CHANGES) { showTab(Tab.CHANGES) },
-                        Triple(t("Diagnostics", "진단"), tab == Tab.DIAGNOSTICS) { showTab(Tab.DIAGNOSTICS) },
-                    ),
-                ),
-            )
-            AiGroup.TOOLS -> column.addView(
-                segmentedRow(
-                    listOf(
-                        Triple(t("Tools", "도구"), tab == Tab.TOOLS) { showTab(Tab.TOOLS) },
-                        Triple(t("Build", "빌드"), tab == Tab.BUILD) { showTab(Tab.BUILD) },
-                        Triple(t("Resources", "자원"), tab == Tab.RESOURCES) { showTab(Tab.RESOURCES) },
-                        Triple(t("Terminal", "터미널"), tab == Tab.TERMINAL) { showTab(Tab.TERMINAL) },
-                    ),
-                ),
-            )
-            else -> {}
-        }
-        val frame = FrameLayout(this)
-        frame.addView(
-            when (tab) {
-                Tab.PLAN -> buildPlanTab()
-                Tab.AGENTS -> buildAgentsTab()
-                Tab.RESULTS -> buildResultsTab()
-                Tab.LOGS -> buildLogsTab()
-                Tab.CHANGES -> buildChangesTab()
-                Tab.DIAGNOSTICS -> buildDiagnosticsTab()
-                Tab.TOOLS -> buildToolsTab()
-                Tab.BUILD -> buildBuildTab()
-                Tab.RESOURCES -> buildResourcesTab()
-                Tab.TERMINAL -> buildTerminalTab()
-                else -> chatRoot()
-            },
-            FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT),
-        )
-        column.addView(frame, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
-        return column
-    }
-
-    /** Settings destination: (설정/세션/모델) segmented bar + content. */
-    private fun settingsScreen(tab: Tab): View {
-        val p = StudioUi.palette
-        val column = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setBackgroundColor(p.bg)
-        }
-        column.addView(
-            segmentedRow(
-                listOf(
-                    Triple(t("Settings", "설정"), tab == Tab.SETTINGS) { showTab(Tab.SETTINGS) },
-                    Triple(t("Sessions", "세션"), tab == Tab.SESSIONS) { showTab(Tab.SESSIONS) },
-                    Triple(t("Models", "모델"), tab == Tab.MODELS) { showTab(Tab.MODELS) },
-                ),
-            ),
-        )
-        val frame = FrameLayout(this)
-        frame.addView(
-            when (tab) {
-                Tab.SESSIONS -> buildSessionsTab()
-                Tab.MODELS -> buildModelsTab()
-                else -> buildSettingsTab()
-            },
-            FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT),
-        )
-        column.addView(frame, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
-        return column
-    }
-
+    /**
+     * Navigation is chat-first: the conversation is the home surface, every
+     * other feature opens as a fullscreen panel with a one-tap "‹ Chat"
+     * header. All panel builders are reused unchanged, so no feature is lost
+     * versus the old rail + segmented screens.
+     */
     private fun showTab(tab: Tab) {
         activeTab = tab
-        highlightRail()
         content.removeAllViews()
         content.addView(
-            when (screenOf(tab)) {
-                Screen.AI -> aiScreen(tab)
-                Screen.SETTINGS -> settingsScreen(tab)
-                else -> when (tab) {
-                    Tab.FILES -> buildFilesTab()
-                    Tab.GIT -> buildGitTab()
-                    else -> buildSearchTab()
-                }
-            },
+            if (tab == Tab.CHAT) chatScreen() else panelScreen(tab),
+            FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT),
         )
         updateStatusBar()
+    }
+
+    /** The primary surface: the agent conversation. */
+    private fun chatScreen(): View {
+        val column = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setBackgroundColor(StudioUi.palette.bg)
+        }
+        column.addView(
+            chatRoot(),
+            LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f),
+        )
+        return column
+    }
+
+    /** Any non-chat feature, shown fullscreen with a way back to the chat. */
+    private fun panelScreen(tab: Tab): View {
+        val column = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setBackgroundColor(StudioUi.palette.bg)
+        }
+        column.addView(buildPanelHeader(tab))
+        column.addView(
+            tabView(tab),
+            LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f),
+        )
+        return column
+    }
+
+    private fun buildPanelHeader(tab: Tab): View {
+        val p = StudioUi.palette
+        val row = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(10), dp(8), dp(10), dp(8))
+            background = AiUiKit.rounded(p.surface, 0)
+        }
+        row.addView(AiUiKit.actionChip(this, "‹ " + t("Chat", "채팅")) { _ -> showTab(Tab.CHAT) })
+        row.addView(TextView(this).apply {
+            text = t(tab.label, tab.labelKo)
+            setTextColor(p.text)
+            textSize = StudioUi.TypeBody
+            setTypeface(null, Typeface.BOLD)
+            setPadding(dp(10), 0, 0, 0)
+            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+        })
+        return row
+    }
+
+    private fun tabView(tab: Tab): View = when (tab) {
+        Tab.PLAN -> buildPlanTab()
+        Tab.AGENTS -> buildAgentsTab()
+        Tab.RESULTS -> buildResultsTab()
+        Tab.LOGS -> buildLogsTab()
+        Tab.CHANGES -> buildChangesTab()
+        Tab.DIAGNOSTICS -> buildDiagnosticsTab()
+        Tab.FILES -> buildFilesTab()
+        Tab.SEARCH -> buildSearchTab()
+        Tab.GIT -> buildGitTab()
+        Tab.TOOLS -> buildToolsTab()
+        Tab.BUILD -> buildBuildTab()
+        Tab.RESOURCES -> buildResourcesTab()
+        Tab.TERMINAL -> buildTerminalTab()
+        Tab.SESSIONS -> buildSessionsTab()
+        Tab.MODELS -> buildModelsTab()
+        else -> buildSettingsTab()
     }
 
     // ---------------------------------------------------------------- Chat tab
@@ -3897,9 +3864,18 @@ class AiWorkspaceActivity : AppCompatActivity() {
         scope.launch {
             val result = withContext(Dispatchers.IO) {
                 val env = runCatching { ShellEnvironment.buildToolEnvironment(this@AiWorkspaceActivity, dir) }.getOrDefault(emptyMap())
+                // ga_account / ga_sync (Settings → Backup and Sync): commits
+                // use the configured author identity instead of a guessed one.
+                val gitArgs = if (
+                    args.startsWith("commit") && EditorSettings.gitAccountSync(this@AiWorkspaceActivity) &&
+                    EditorSettings.gitAccountName(this@AiWorkspaceActivity).isNotBlank()
+                ) {
+                    "-c user.name='${EditorSettings.gitAccountName(this@AiWorkspaceActivity)}' " +
+                        "-c user.email='${EditorSettings.gitAccountName(this@AiWorkspaceActivity)}@users.noreply.github.com' " + args
+                } else args
                 val lines = mutableListOf<String>()
                 val run = runCatching {
-                    ShellRunner.runSh(this@AiWorkspaceActivity, "git $args", dir, env, 60_000) { line -> lines.add(line) }
+                    ShellRunner.runSh(this@AiWorkspaceActivity, "git $gitArgs", dir, env, 60_000) { line -> lines.add(line) }
                 }.getOrNull()
                 (lines.joinToString("\n")) to (run?.exitCode ?: -1)
             }
@@ -5526,8 +5502,7 @@ class AiWorkspaceActivity : AppCompatActivity() {
     }
 
     private fun updateModelLabel() {
-        modelText.text = engine.currentModelLabel()
-        if (::modelChip.isInitialized) modelChip.text = compactModelLabel()
+        modelText.text = compactModelLabel()
     }
 
     private fun fetchModels(endpoint: ProviderEndpoint, providerId: String) {

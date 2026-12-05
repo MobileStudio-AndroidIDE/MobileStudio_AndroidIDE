@@ -78,7 +78,14 @@ class KotlinCompiler(
             // Job cancellation must propagate — swallowing it here turns a
             // cancelled analysis into a fake result that later gets emitted.
             throw e
-        } catch (e: Exception) {
+        } catch (e: Throwable) {
+            // Throwable, not Exception: a broken native toolchain surfaces as
+            // UnsatisfiedLinkError/NoClassDefFoundError (Errors). Those used to
+            // escape this catch, killing the analysis coroutine — and with it
+            // the app — on the first keystroke that triggered a compile.
+            // Degrade to an INFO diagnostic instead; the syntax checker still
+            // covers the file.
+            Log.e("KotlinCompiler", "analyze failed hard", e)
             CompilerResult(
                 diagnostics = listOf(
                     Diagnostic(
@@ -93,7 +100,7 @@ class KotlinCompiler(
                 ),
                 success = false,
                 durationMs = System.currentTimeMillis() - start,
-                rawOutput = "Exception: ${e.message}"
+                rawOutput = "Error: ${e.message}"
             )
         }
     }

@@ -18,10 +18,14 @@ object BuildToolchain {
         val active = ToolchainManager(context).activeDir(ToolchainManager.Kind.SDK)
         if (active != null && active.isDirectory) return active
         val files = context.filesDir
+        // pv_sdk (Settings → Path Variables): a user-defined SDK location
+        // participates in the fallback chain before the built-in defaults.
+        val pathVar = EditorSettings.pathVarSdk(context)
         return listOf(
+            pathVar.takeIf { it.isNotBlank() }?.let { File(it) },
             File(files, "toolchain/sdk/active"),
             File(files, "toolchain/sdk/android-34"),
-        ).firstOrNull { it.isDirectory }
+        ).firstOrNull { it != null && it.isDirectory }
     }
 
     /**
@@ -51,7 +55,16 @@ object BuildToolchain {
     }
 
     /** Primary NDK, if one is installed.  NDK is optional for the build. */
-    fun primaryNdkDir(context: Context): File? = ndkDirs(context).firstOrNull()
+    fun primaryNdkDir(context: Context): File? {
+        // pv_ndk (Settings → Path Variables): explicit NDK location wins over
+        // discovery when set.
+        val pathVar = EditorSettings.pathVarNdk(context)
+        if (pathVar.isNotBlank()) {
+            val f = File(pathVar)
+            if (f.isDirectory) return f
+        }
+        return ndkDirs(context).firstOrNull()
+    }
 
     /** SDK-bundled CMake (highest x.y), used for `cmake.dir` / `ANDROID_CMAKE_HOME`. */
     fun cmakeDir(context: Context, sdk: File?): File? {
@@ -77,6 +90,24 @@ object BuildToolchain {
     fun gradleUserHome(context: Context): File =
         File(context.filesDir, ".gradle")
             .apply { mkdirs() }
+
+    /**
+     * Materialise the Build settings (daemon / parallel / cache / heap /
+     * metaspace / workers / custom args) as gradle.properties inside the
+     * Gradle user home every build and shell reads. Rewritten only when the
+     * rendered content changes, so per-build cost is one string comparison.
+     *
+     * Without this the Settings → Build toggles were purely decorative.
+     */
+    fun syncGradleProperties(context: Context) {
+        runCatching {
+            val content = EditorSettings.gradlePropertiesContent(context)
+            val file = File(gradleUserHome(context), "gradle.properties")
+            if (!file.exists() || file.readText() != content) {
+                file.writeText(content)
+            }
+        }
+    }
 
     /**
      * One-time migration of the expensive-to-rebuild Gradle caches from the

@@ -249,6 +249,7 @@ class WriteTool : OcTool {
         return runCatching {
             file.parentFile?.mkdirs()
             file.writeText(content)
+            com.aide.mobilestudio.ai.AiFileEvents.notifyFileChanged(file)
             ToolResult("File written: ${file.absolutePath}" + validateStructuredFile(file))
         }.getOrElse { ToolResult("Error writing file: ${it.message}", isError = true) }
     }
@@ -308,6 +309,7 @@ class EditTool : OcTool {
         val updated = if (replaceAll) content.replace(oldString, newString) else content.replaceFirst(oldString, newString)
         return runCatching {
             file.writeText(updated)
+            com.aide.mobilestudio.ai.AiFileEvents.notifyFileChanged(file)
             ToolResult(
                 "File edited: ${file.absolutePath} ($count occurrence${if (count > 1) "s" else ""} replaced)" +
                     validateStructuredFile(file),
@@ -440,6 +442,7 @@ private fun validateStructuredFile(file: File): String {
     if (repair.success) {
         return runCatching {
             file.writeText(repair.repaired)
+            com.aide.mobilestudio.ai.AiFileEvents.notifyFileChanged(file)
             "\nJSON validation: syntax was auto-repaired (${repair.fixes.joinToString(", ")})."
         }.getOrElse {
             "\nJSON validation: invalid — ${result.issues.firstOrNull()?.toShortString()} (auto-repair write failed)"
