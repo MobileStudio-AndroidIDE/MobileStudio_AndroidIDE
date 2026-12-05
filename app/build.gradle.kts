@@ -34,6 +34,20 @@ android {
         }
     }
 
+    flavorDimensions += "products"
+    productFlavors {
+        create("editor") {
+            dimension = "products"
+            applicationId = "com.aide.mobilestudio"
+            resValue("string", "app_name", "MobileStudio")
+        }
+        create("python") {
+            dimension = "products"
+            applicationId = "com.aide.mobilestudio.python"
+            resValue("string", "app_name", "MobileStudio:Python")
+        }
+    }
+
     buildTypes {
         debug {
             isDebuggable = true

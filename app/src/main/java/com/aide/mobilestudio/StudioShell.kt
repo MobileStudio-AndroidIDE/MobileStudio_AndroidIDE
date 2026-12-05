@@ -87,6 +87,7 @@ import com.aide.mobilestudio.analysis.Diagnostic
 import com.aide.mobilestudio.analysis.DiagnosticSeverity
 import com.aide.mobilestudio.analysis.EditorDiagnostics
 import com.aide.mobilestudio.ai.ui.AiWorkspaceActivity
+import com.aide.mobilestudio.python.PythonPackageManagerActivity
 import com.aide.mobilestudio.analytics.AnalyticsManager
 import com.aide.mobilestudio.ui.ide.IdeAction
 import com.aide.mobilestudio.ui.ide.IdeDivider
@@ -160,6 +161,7 @@ fun StudioApp(host: StudioHost) {
     var bottomPanelOpen by remember { mutableStateOf(false) }
     var bottomPanelHeight by remember { mutableStateOf(220.dp) }
     var showSettingsOverlay by remember { mutableStateOf(false) }
+    var showPythonOverlay by remember { mutableStateOf(false) }
     var showToolsOverlay by remember { mutableStateOf(false) }
     var showCommandPalette by remember { mutableStateOf(false) }
     var toolsInitialTab by remember { mutableStateOf("sdk_manager") }
@@ -508,12 +510,14 @@ fun StudioApp(host: StudioHost) {
                     .setNegativeButton("Close", null)
                     .show()
             }
+            "python_packages" -> openPythonPackageManager(context)
             else -> Toast.makeText(context, action, Toast.LENGTH_SHORT).show()
         }
     }
 
     // A single top-level back handler, priorities from topmost overlay down.
     // This avoids multiple enabled handlers racing when several layers are open.
+    BackHandler(enabled = showPythonOverlay) { showPythonOverlay = false }
     BackHandler(enabled = showCommandPalette) { showCommandPalette = false }
     BackHandler(enabled = host.studioNewProjectDialogVisible) { host.studioNewProjectDialogVisible = false }
     BackHandler(enabled = showDownloadManager) { showDownloadManager = false; DownloadCenter.dismiss() }
@@ -563,6 +567,7 @@ fun StudioApp(host: StudioHost) {
                     activePane = when {
                         drawerOpen -> "project"
                         showSettingsOverlay -> "settings"
+                        showPythonOverlay -> "python_packages"
                         bottomPanelOpen && centerPane == "buildlog" -> "build"
                         bottomPanelOpen && centerPane == "terminal" -> "terminal"
                         else -> ""
@@ -575,6 +580,7 @@ fun StudioApp(host: StudioHost) {
                     onTerminal = { centerPane = "terminal"; bottomPanelOpen = true },
                     onIde = { context.startActivity(Intent(context, AiWorkspaceActivity::class.java)) },
                     onSettings = { showSettingsOverlay = true },
+                    onPythonPackages = { showPythonOverlay = true },
                 )
                 Column(modifier = Modifier.weight(1f).fillMaxHeight()) {
                     EditorPane(
@@ -2449,6 +2455,7 @@ private fun LeftStrip(
     onTerminal: () -> Unit,
     onIde: () -> Unit,
     onSettings: () -> Unit,
+    onPythonPackages: () -> Unit,
 ) {
     val ide = LocalIdeColors.current
     val items = listOf(
@@ -2456,6 +2463,7 @@ private fun LeftStrip(
         StudioRailItem("build", "▶", AppLanguage.string(context, R.string.tab_build), onBuildLog),
         StudioRailItem("terminal", ">_", AppLanguage.string(context, R.string.tab_shell), onTerminal),
         StudioRailItem("ai", "✦", "AI", onIde),
+        StudioRailItem("python_packages", "🐍", "Python", onPythonPackages),
         StudioRailItem("settings", "⚙", AppLanguage.string(context, R.string.action_settings), onSettings),
     )
     Row(modifier = Modifier.fillMaxHeight()) {
@@ -3402,4 +3410,8 @@ private fun CommandPaletteOverlay(
             }
         }
     }
+}
+
+fun openPythonPackageManager(ctx: Context) {
+    PythonPackageManagerActivity.start(ctx)
 }
