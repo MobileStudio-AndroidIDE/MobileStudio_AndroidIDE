@@ -12,6 +12,7 @@ class MobileStudioApp : Application() {
         // Settings bridge: capture the app context so context-free callers
         // (HTTP transport, downloaders) read live settings.
         EditorSettings.init(this)
+        ToolResolver.init(this)
         // Local llama runtime: register the app context at startup. The old
         // bottom-panel AI used to do this from its constructor; that panel is
         // gone (the workspace is the single AI surface now), so the Application

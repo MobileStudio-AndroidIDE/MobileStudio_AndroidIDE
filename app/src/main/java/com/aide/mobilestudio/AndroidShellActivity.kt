@@ -571,6 +571,10 @@ class AndroidShellActivity : AppCompatActivity() {
         val tmp = File(cacheDir, "android_shell_tmp").apply { mkdirs() }
         val runtimeToolsBin = RuntimeToolsInstaller.binDir(this).takeIf { it.isDirectory }
         val pathParts = buildList {
+            // Tool auto-resolution: every known tool found anywhere (with its
+            // libraries wired) resolves through the wrapper farm first.
+            runCatching { ToolResolver.syncWrappers(this@AndroidShellActivity) }
+            add(ToolResolver.autowrapDir(this@AndroidShellActivity).absolutePath)
             add("/system/bin")
             add("/system/xbin")
             add(current.absolutePath)

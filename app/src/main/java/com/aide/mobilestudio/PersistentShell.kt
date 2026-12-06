@@ -1099,6 +1099,11 @@ object ShellEnvironment {
         runCatching { StudioShellTools.refreshFarms(context) }
 
         val pathParts = buildList {
+            // 0. Tool auto-resolution wrappers: every well-known tool found
+            // anywhere on disk (with its libraries wired) resolves here first;
+            // missing ones print exactly where to install them.
+            runCatching { ToolResolver.syncWrappers(context) }
+            add(ToolResolver.autowrapDir(context).absolutePath)
             // 1. runtime-tools first (busybox applets: ls, cat, cp, etc.)
             runtimeToolsBin?.let { add(it.absolutePath) }
             // 2. NDK LLVM tools (clang, lld, etc.)
