@@ -515,6 +515,24 @@ class AndroidShellActivity : AppCompatActivity() {
     private fun appendLine(kind: TerminalKind, text: String) {
         lines += TerminalLine(kind, text)
         while (lines.size > MAX_LINES) lines.removeAt(0)
+        // Feed the VT100 emulator with kind-colored ANSI so the Termux-style
+        // screen renders the same transcript with real colors.
+        val ansi = when (kind) {
+            TerminalKind.Command -> "\u001B[36m"
+            TerminalKind.Error -> "\u001B[31m"
+            TerminalKind.Success -> "\u001B[32m"
+            TerminalKind.Warning -> "\u001B[33m"
+            TerminalKind.Info -> "\u001B[90m"
+            else -> ""
+        }
+        runCatching {
+            shellEmulator.processString("$ansi$text\u001B[0m\n")
+        }
+    }
+
+    /** VT100 screen backing the transcript (rendered by TerminalScreenView). */
+    private val shellEmulator by lazy {
+        com.aide.mobilestudio.terminal.TerminalEmulator(cols = 80, rows = 24)
     }
 
     /** Strips ANSI escape sequences (CSI/OSC) that garble TUI apps like opencode. */
@@ -843,7 +861,8 @@ private fun AndroidShellScreen(
             )
         },
     ) {
-        // Full-bleed console: no rounded card, no border box.
+        // Full-bleed console: Termux-style VT100 screen (colors, cursor,
+        // scrollback) driven by the shellEmulator fed from appendLine().
         // weight(1f) keeps the prompt strip and status bar visible below it.
         Box(
             Modifier
@@ -851,19 +870,17 @@ private fun AndroidShellScreen(
                 .fillMaxWidth()
                 .background(Color(ide.p.editorBg))
         ) {
-            SelectionContainer {
-                LazyColumn(
-                    state = listState,
-                    modifier = Modifier.fillMaxSize(),
-                    contentPadding = androidx.compose.foundation.layout.PaddingValues(
-                        horizontal = 10.dp, vertical = 8.dp
-                    ),
-                ) {
-                    items(lines.size) { index ->
-                        TerminalText(lines[index], ide)
+            androidx.compose.ui.viewinterop.AndroidView(
+                modifier = Modifier.fillMaxSize(),
+                factory = { ctx ->
+                    com.aide.mobilestudio.terminal.TerminalScreenView(ctx).apply {
+                        fontSizeSp = EditorSettings.terminalFontSize(ctx).toFloat()
                     }
-                }
-            }
+                },
+                update = { view ->
+                    view.fontSizeSp = EditorSettings.terminalFontSize(view.context).toFloat()
+                },
+            )
         }
 
         // --- Termux-style extra keys (2 rows) ---

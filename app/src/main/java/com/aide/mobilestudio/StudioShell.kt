@@ -88,6 +88,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
+import androidx.compose.ui.graphics.toArgb
 import com.aide.mobilestudio.analysis.AnalysisEngine
 import com.aide.mobilestudio.analysis.Diagnostic
 import com.aide.mobilestudio.analysis.DiagnosticSeverity
@@ -1580,7 +1581,6 @@ private fun TerminalPane(activity: MainActivity) {
     val ide = LocalIdeColors.current
     val pty = remember { NativePty() }
     var ptyStarted by remember { mutableStateOf(false) }
-    var terminalText by remember { mutableStateOf("") }
     var draftInput by remember { mutableStateOf("") }
     var shellError by remember { mutableStateOf<String?>(null) }
     var retryKey by remember { mutableStateOf(0L) }
@@ -1590,13 +1590,14 @@ private fun TerminalPane(activity: MainActivity) {
     var altLatched by remember { mutableStateOf(false) }
     val termScope = rememberCoroutineScope()
 
-    val scrollState = rememberScrollState()
     val focusRequester = remember { FocusRequester() }
-    val maxTerminalChars = 600_000
 
-    // Settings → Terminal: font size, scrollback depth and colour scheme.
-    // Read at composition time; output drives recompositions, so a settings
-    // change shows up as soon as the terminal prints again.
+    // Termux-like screen: a real VT100 grid (colors, cursor, scrollback)
+    // driven by the PTY. The view owns rendering; the emulator owns state.
+    val screenView = remember { android.widget.FrameLayout(activity) }
+    var screen by remember { mutableStateOf<com.aide.mobilestudio.terminal.TerminalScreenView?>(null) }
+
+    // Settings → Terminal: font size and colour scheme.
     val termFontSizeSp = EditorSettings.terminalFontSize(activity)
     val (schemeBg, schemeFg) = EditorSettings.terminalColors(activity)
     val termBg = if (schemeBg.isEmpty()) {
@@ -1604,42 +1605,12 @@ private fun TerminalPane(activity: MainActivity) {
     } else {
         Color(runCatching { android.graphics.Color.parseColor(schemeBg) }.getOrDefault(ide.p.editorBg))
     }
-    val termFg = if (schemeFg.isEmpty()) {
-        ide.text
-    } else {
-        Color(runCatching { android.graphics.Color.parseColor(schemeFg) }.getOrDefault(0xFFF0F6FC.toInt()))
-    }
 
     fun appendOutput(raw: String) {
-        // The pane is a plain Text, not a VT100 screen: strip ANSI control
-        // sequences and fold \r line-rewrites into newlines so readline and
-        // progress bars stay readable instead of painting garbage.
-        val stripped = raw
-            .replace(Regex("\u001B\\[[0-9;?]*[ -/]*[@-~]"), "")
-            .replace(Regex("\u001B\\][^\u0007\u001B]*(\u0007|\u001B\\\\)"), "")
-            .replace(Regex("\u001B[()][B0]"), "")
-            .replace("\r\n", "\n")
-            .replace("\r", "\n")
-        if (stripped.isEmpty()) return
-        var next = terminalText + stripped
-        if (next.length > maxTerminalChars) {
-            next = next.substring(next.length - maxTerminalChars / 2)
-        }
-        // term_scrollback (Settings → Terminal): keep only the newest N lines.
-        val scrollback = EditorSettings.terminalScrollback(activity)
-        val lineCount = next.count { it == '\n' }
-        if (lineCount > scrollback) {
-            var cut = 0
-            var seen = 0
-            for (i in next.length - 1 downTo 0) {
-                if (next[i] == '\n') {
-                    seen++
-                    if (seen > scrollback) { cut = i + 1; break }
-                }
-            }
-            if (cut > 0) next = "…(older output trimmed)\n" + next.substring(cut)
-        }
-        terminalText = next
+        // Feed the VT100 emulator directly — it parses ANSI/CSI natively
+        // (colors, cursor moves, clear screen), so readline redraws and
+        // progress bars render exactly like a real terminal.
+        screen?.emulator?.processString(raw)
     }
 
     // Start (or restart) the PTY shell. Retry bumps [retryKey]; the previous
@@ -1681,10 +1652,6 @@ private fun TerminalPane(activity: MainActivity) {
         if (ptyStarted) {
             try { focusRequester.requestFocus() } catch (_: Exception) {}
         }
-    }
-
-    LaunchedEffect(terminalText) {
-        if (scrollState.maxValue > 0) scrollState.scrollTo(scrollState.maxValue)
     }
 
     fun writeToShell(text: String) {
@@ -1884,13 +1851,11 @@ private fun TerminalPane(activity: MainActivity) {
             QuickCommandChip(label = "python", cmd = "python --version", onClick = { sendQuickCommand("python --version") })
         }
         IdeDivider()
-        Column(
+        Box(
             modifier = Modifier
                 .weight(1f)
                 .fillMaxWidth()
-                .verticalScroll(scrollState)
-                .background(termBg)
-                .padding(horizontal = 12.dp, vertical = 8.dp),
+                .background(termBg),
         ) {
             if (shellError != null) {
                 val error = shellError!!
@@ -1919,42 +1884,45 @@ private fun TerminalPane(activity: MainActivity) {
                     }
                 }
             } else {
-                if (terminalText.isNotEmpty()) {
-                    // term_copy_on_select (Settings → Terminal): long-press on
-                    // the output copies it to the clipboard.
-                    // term_paste_on_middle (Settings → Terminal): double-tap
-                    // pastes the clipboard into the prompt.
-                    val copyOnSelect = EditorSettings.terminalCopyOnSelect(activity)
-                    val pasteOnMiddle = EditorSettings.terminalPasteOnMiddle(activity)
-                    val combined = if (copyOnSelect || pasteOnMiddle) {
-                        Modifier.combinedClickable(
-                            onClick = {},
-                            onLongClick = if (copyOnSelect) {
-                                {
-                                    val cm = activity.getSystemService(Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
-                                    cm.setPrimaryClip(android.content.ClipData.newPlainText("terminal", terminalText))
-                                    Toast.makeText(activity, "Terminal copied", Toast.LENGTH_SHORT).show()
-                                }
-                            } else null,
-                            onDoubleClick = if (pasteOnMiddle) {
-                                {
-                                    val cm = activity.getSystemService(Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
-                                    val text = cm?.primaryClip?.getItemAt(0)?.text?.toString().orEmpty()
-                                    if (text.isNotEmpty()) writeToShell(text)
-                                }
-                            } else null,
-                        )
-                    } else Modifier
-                    Text(
-                        text = terminalText,
-                        color = termFg,
-                        fontSize = termFontSizeSp.sp,
-                        lineHeight = (termFontSizeSp * 1.35f).sp,
-                        style = IdeMono.terminal,
-                        modifier = Modifier.fillMaxWidth().then(combined),
+                // Termux-style VT100 screen: colors, cursor, scrollback via the
+                // in-repo TerminalEmulator. Drag up/down = history; tap = live.
+                val copyOnSelect = EditorSettings.terminalCopyOnSelect(activity)
+                val pasteOnMiddle = EditorSettings.terminalPasteOnMiddle(activity)
+                val gestureModifier = if (copyOnSelect || pasteOnMiddle) {
+                    Modifier.combinedClickable(
+                        onClick = {},
+                        onLongClick = if (copyOnSelect) {
+                            {
+                                val cm = activity.getSystemService(Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
+                                val text = screen?.textSnapshot().orEmpty()
+                                cm.setPrimaryClip(android.content.ClipData.newPlainText("terminal", text))
+                                Toast.makeText(activity, "Terminal copied", Toast.LENGTH_SHORT).show()
+                            }
+                        } else null,
+                        onDoubleClick = if (pasteOnMiddle) {
+                            {
+                                val cm = activity.getSystemService(Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
+                                val text = cm?.primaryClip?.getItemAt(0)?.text?.toString().orEmpty()
+                                if (text.isNotEmpty()) writeToShell(text)
+                            }
+                        } else null,
                     )
-                }
-                if (!ptyStarted && shellError == null) {
+                } else Modifier
+                androidx.compose.ui.viewinterop.AndroidView(
+                    modifier = Modifier.fillMaxSize().then(gestureModifier),
+                    factory = { ctx ->
+                        com.aide.mobilestudio.terminal.TerminalScreenView(ctx).apply {
+                            fontSizeSp = termFontSizeSp.toFloat()
+                            setBackgroundColor(termBg.toArgb())
+                            onGridResized = { cols, rows -> runCatching { pty.resize(cols, rows) } }
+                            screen = this
+                        }
+                    },
+                    update = { view ->
+                        view.fontSizeSp = termFontSizeSp.toFloat()
+                    },
+                )
+                if (!ptyStarted) {
                     Box(
                         modifier = Modifier.fillMaxSize(),
                         contentAlignment = Alignment.Center,
@@ -1963,7 +1931,6 @@ private fun TerminalPane(activity: MainActivity) {
                     }
                 }
             }
-            Spacer(modifier = Modifier.height(8.dp))
         }
 
         // --- Prompt strip ---
