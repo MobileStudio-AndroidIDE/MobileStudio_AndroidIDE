@@ -634,6 +634,9 @@ class MainActivity : AppCompatActivity(), ContextMenuUtils.FileContextMenuHandle
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         MobileStudioCrashGuard.activityCreated(this)
+        if (intent?.getBooleanExtra("open_terminal", false) == true) {
+            terminalOpenRequest.value = true
+        }
 
         // First-run analytics consent screen (English, all categories default OFF).
         if (AnalyticsConsent(this).shouldShowConsent()) {
@@ -1319,8 +1322,15 @@ Long press: Toggle Shell panel"""
         }
     }
 
+    /** Set from outside (Settings/Tools "Terminal") → StudioApp opens the
+     *  bottom-panel terminal under the editor. */
+    val terminalOpenRequest = androidx.compose.runtime.mutableStateOf(false)
+
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
+        if (intent.getBooleanExtra("open_terminal", false)) {
+            terminalOpenRequest.value = true
+        }
         setIntent(intent)
         handleOpenAiPanelIntent()
         handleRunCommandIntent()

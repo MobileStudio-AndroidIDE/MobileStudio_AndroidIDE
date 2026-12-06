@@ -2940,7 +2940,12 @@ internal class SettingsController(
                 }
             }
             ActionRow("Open terminal for adb") {
-                AndroidShellActivity.start(host, filesDir)
+                // Opens the in-IDE bottom-panel terminal under the editor.
+                host.startActivity(
+                    android.content.Intent(host, com.aide.mobilestudio.MainActivity::class.java)
+                        .putExtra("open_terminal", true)
+                        .addFlags(android.content.Intent.FLAG_ACTIVITY_CLEAR_TOP or android.content.Intent.FLAG_ACTIVITY_SINGLE_TOP),
+                )
             }
         }
     }

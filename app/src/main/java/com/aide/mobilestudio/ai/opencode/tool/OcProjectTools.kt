@@ -410,9 +410,37 @@ class PipInstallTool : OcTool {
                 append(result.stderr)
             }
         }.ifBlank { "(no output)" }
+
+        // Native-heavy packages install into filesDir site-packages where
+        // their .so files cannot dlopen (W^X) — verify the import and steer
+        // the user to the MobileStudio:Python APK when it fails.
+        var guidance = ""
+        val nativeTried = packages.split(" ").firstOrNull {
+            NATIVE_PY_PACKAGES.any { n -> it.lowercase().contains(n) }
+        }
+        if (!uninstall && nativeTried != null) {
+            val probe = runCatching {
+                PyBridge.exec(ctx.androidContext, "-c", "import ${nativeTried.substringBefore("==").substringBefore(">=")}")
+            }.getOrNull()
+            if (probe == null || !probe.ok()) {
+                guidance = "\n\n⚠ '$nativeTried' needs native binaries that the editor APK cannot load from app storage.\n" +
+                    "Install the MobileStudio:Python APK (full native runtime) — pip packages that are " +
+                    "pure Python work without it."
+            }
+        }
+
         return ToolResult(
-            "$out\n[exit ${result.exitCode}]",
+            "$out$guidance\n[exit ${result.exitCode}]",
             isError = result.exitCode != 0,
+        )
+    }
+
+    private companion object {
+        /** Packages whose wheels embed native .so files (W^X-blocked in filesDir). */
+        val NATIVE_PY_PACKAGES = setOf(
+            "numpy", "scipy", "pandas", "matplotlib", "opencv", "scikit",
+            "torch", "tensorflow", "pillow", "lxml", "pycrypto", "cryptography",
+            "regex", "pydantic-core", "greenlet", "psycopg", "mysqlclient",
         )
     }
 }

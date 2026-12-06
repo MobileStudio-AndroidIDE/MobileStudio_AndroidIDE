@@ -80,7 +80,6 @@ class AndroidShellActivity : AppCompatActivity() {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
     private val lines = mutableStateListOf<TerminalLine>()
     private var cwdState by mutableStateOf<File?>(null)
-    private var inputState by mutableStateOf(androidx.compose.ui.text.input.TextFieldValue(""))
     private var runningState by mutableStateOf(false)
     private var activeJob: Job? = null
 
@@ -113,15 +112,15 @@ class AndroidShellActivity : AppCompatActivity() {
         appendLine(TerminalKind.Info, "MobileStudio AndroidShell")
         appendLine(TerminalKind.Info, "cwd=${cwdState?.absolutePath}")
         appendLine(TerminalKind.Info, "Type 'tools help' for the package manager.")
+        runOnUiThread { showPrompt() }
         setContent {
             AndroidShellScreen(
+                shell = this,
                 cwd = cwdState?.absolutePath.orEmpty(),
-                input = inputState,
                 running = runningState,
                 lines = lines,
-                onInputChange = { inputState = it },
-                onRun = { runInput(asAi = false) },
-                onAskAi = { runInput(asAi = true) },
+                onRun = { runInput() },
+                onAskAi = { appendLine(TerminalKind.Info, "AI is disabled. Use OpenCode (opencode) CLI instead.") },
                 onStop = { stopActiveJob() },
                 onHistoryUp = { recallHistory(-1) },
                 onHistoryDown = { recallHistory(+1) },
@@ -139,10 +138,51 @@ class AndroidShellActivity : AppCompatActivity() {
         if (commandHistory.isEmpty()) return
         historyIndex = (historyIndex + step).coerceIn(0, commandHistory.size - 1)
         val text = commandHistory[commandHistory.size - 1 - historyIndex]
-        inputState = androidx.compose.ui.text.input.TextFieldValue(
-            text,
-            androidx.compose.ui.text.TextRange(text.length),
-        )
+        replaceLineOnScreen(text)
+    }
+
+    /** Direct-input helpers shared with the screen composable. */
+    fun sinkText(t: String) {
+        lineBuf.append(t)
+        runCatching { shellEmulator.processString(t) }
+    }
+
+    fun backspace() {
+        if (lineBuf.isNotEmpty()) {
+            lineBuf.deleteCharAt(lineBuf.length - 1)
+            runCatching { shellEmulator.processString("\b \b") }
+        }
+    }
+
+    fun enterTyped() {
+        val cmd = lineBuf.toString().trim()
+        lineBuf.setLength(0)
+        runTyped(cmd, echo = false)
+    }
+
+    fun clearLine() {
+        lineBuf.setLength(0)
+        runCatching { shellEmulator.processString("\r\u001B[K") }
+        showPrompt()
+    }
+
+    fun replaceLineOnScreen(text: String) {
+        lineBuf.setLength(0)
+        lineBuf.append(text)
+        val dir = cwdState?.absolutePath?.let { NdkToolchain.promptFor(File(it)) } ?: "$"
+        runCatching { shellEmulator.processString("\r\u001B[K\u001B[36m$dir\u001B[0m $text") }
+    }
+
+    fun pasteClipboard() {
+        val cm = getSystemService(Context.CLIPBOARD_SERVICE) as? android.content.ClipboardManager
+        val text = cm?.primaryClip?.getItemAt(0)?.text?.toString().orEmpty()
+        if (text.isNotEmpty()) sinkText(text)
+    }
+
+    fun pageScroll(dir: Int) {
+        screen?.let { v ->
+            v.scrollLines(dir * v.visibleRows)
+        }
     }
 
     override fun onDestroy() {
@@ -151,28 +191,42 @@ class AndroidShellActivity : AppCompatActivity() {
         super.onDestroy()
     }
 
-    private fun runInput(asAi: Boolean) {
-        val raw = inputState.text.trim()
-        if (raw.isBlank() || runningState) return
-        inputState = androidx.compose.ui.text.input.TextFieldValue("")
+    private fun runInput() {
+        runTyped(lineBuf.toString().trim(), echo = false)
+        lineBuf.setLength(0)
+    }
+
+    /**
+     * Executes a typed command line. [echo] is false for direct screen input —
+     * the characters were already echoed into the VT100 screen as typed.
+     */
+    private fun runTyped(raw: String, echo: Boolean = true) {
+        if (raw.isBlank()) { showPrompt(); return }
+        if (runningState) return
         historyIndex = -1
         if (commandHistory.lastOrNull() != raw) commandHistory.add(raw)
-        if (asAi || raw.startsWith("ai ", ignoreCase = true)) {
+        if (raw.startsWith("ai ", ignoreCase = true)) {
             appendLine(TerminalKind.Info, "AI is disabled. Use OpenCode (opencode) CLI instead.")
             return
         }
-        appendLine(TerminalKind.Command, "$ $raw")
+        if (echo) appendLine(TerminalKind.Command, "$ $raw")
+        promptPending = false
         when {
             raw == "clear" -> {
                 lines.clear()
+                shellEmulator.clear()
                 appendLine(TerminalKind.Info, "cwd=${cwdState?.absolutePath}")
+                showPrompt()
             }
-            raw == "pwd" -> appendLine(TerminalKind.Output, cwdState?.absolutePath.orEmpty())
-            raw.startsWith("cd ") -> changeDirectory(raw.removePrefix("cd ").trim())
+            raw == "pwd" -> { appendLine(TerminalKind.Output, cwdState?.absolutePath.orEmpty()); showPrompt() }
+            raw.startsWith("cd ") -> {
+                changeDirectory(raw.removePrefix("cd ").trim())
+                showPrompt()
+            }
             // tools 패키지 관리자 (런타임 도구 + GitHub 레포)
-            raw == "tools" || raw.startsWith("tools ") -> runToolsCommand(raw)
+            raw == "tools" || raw.startsWith("tools ") -> { runToolsCommand(raw); showPrompt() }
             // clang 도구 설치 (기존 명령 유지)
-            raw.startsWith("tool install ") -> runToolInstall(raw)
+            raw.startsWith("tool install ") -> { runToolInstall(raw); showPrompt() }
             // Java/Kotlin 스크립트 실행 (python 스타일)
             matchesKotlinRun(raw) -> runKotlinScript(raw)
             matchesJavaRun(raw)   -> runJavaScript(raw)
@@ -180,6 +234,18 @@ class AndroidShellActivity : AppCompatActivity() {
             // 그 외 모든 명령어는 쉘에서 실행
             else -> runShellCommand(raw)
         }
+    }
+
+    /**
+     * Termux-style idle prompt printed into the VT100 screen whenever the
+     * shell is ready for the next typed line (direct input mode has no
+     * composer row, so the prompt lives on the screen itself).
+     */
+    private fun showPrompt() {
+        if (runningState || promptPending) return
+        promptPending = true
+        val dir = cwdState?.absolutePath?.let { NdkToolchain.promptFor(File(it)) } ?: "$"
+        runCatching { shellEmulator.processString("\u001B[36m$dir\u001B[0m ") }
     }
 
     /**
@@ -483,6 +549,7 @@ class AndroidShellActivity : AppCompatActivity() {
             appendLine(if (result.exitCode == 0) TerminalKind.Success else TerminalKind.Error, "exit=${result.exitCode} runner=${result.strategy}")
             if (result.error.isNotBlank()) appendLine(TerminalKind.Error, "error=${result.error}")
             runningState = false
+            runOnUiThread { showPrompt() }
             activeJob = null
             onDone?.invoke()
         }
@@ -510,6 +577,7 @@ class AndroidShellActivity : AppCompatActivity() {
         activeJob = null
         runningState = false
         appendLine(TerminalKind.Error, "^C")
+        showPrompt()
     }
 
     private fun appendLine(kind: TerminalKind, text: String) {
@@ -528,12 +596,20 @@ class AndroidShellActivity : AppCompatActivity() {
         runCatching {
             shellEmulator.processString("$ansi$text\u001B[0m\n")
         }
+        if (!runningState) promptPending = false
     }
 
     /** VT100 screen backing the transcript (rendered by TerminalScreenView). */
-    private val shellEmulator by lazy {
+    internal val shellEmulator by lazy {
         com.aide.mobilestudio.terminal.TerminalEmulator(cols = 80, rows = 24)
     }
+
+    internal var screen: com.aide.mobilestudio.terminal.TerminalScreenView? = null
+
+    /** Direct-input line buffer; echoed into the emulator as typed. */
+    private val lineBuf = StringBuilder()
+    /** Whether an idle prompt has been printed and not yet "used". */
+    @Volatile private var promptPending = false
 
     /** Strips ANSI escape sequences (CSI/OSC) that garble TUI apps like opencode. */
     private fun stripAnsiLine(s: String): String =
@@ -720,11 +796,10 @@ private val SHELL_KEY_ROW_2 = listOf(
 
 @Composable
 private fun AndroidShellScreen(
+    shell: AndroidShellActivity,
     cwd: String,
-    input: androidx.compose.ui.text.input.TextFieldValue,
     running: Boolean,
     lines: List<TerminalLine>,
-    onInputChange: (androidx.compose.ui.text.input.TextFieldValue) -> Unit,
     onRun: () -> Unit,
     onAskAi: () -> Unit,
     onStop: () -> Unit,
@@ -743,58 +818,26 @@ private fun AndroidShellScreen(
         if (lines.isNotEmpty()) listState.scrollToItem(lines.lastIndex)
     }
 
-    fun insertAtCursor(text: String) {
-        val start = input.selection.start.coerceIn(0, input.text.length)
-        val end = input.selection.end.coerceIn(0, input.text.length)
-        val lo = minOf(start, end)
-        val hi = maxOf(start, end)
-        val nextText = input.text.substring(0, lo) + text + input.text.substring(hi)
-        val cursor = lo + text.length
-        onInputChange(
-            androidx.compose.ui.text.input.TextFieldValue(nextText, androidx.compose.ui.text.TextRange(cursor)),
-        )
-    }
-
-    fun moveCursor(delta: Int) {
-        val cursor = (input.selection.end + delta).coerceIn(0, input.text.length)
-        onInputChange(
-            input.copy(selection = androidx.compose.ui.text.TextRange(cursor)),
-        )
-    }
-
     fun handleExtraKey(key: ShellExtraKey) {
         when (key) {
-            ShellExtraKey.ESC -> onInputChange(
-                androidx.compose.ui.text.input.TextFieldValue(""),
-            )
+            ShellExtraKey.ESC -> shell.clearLine()
             ShellExtraKey.IME -> {
                 val imm = context.getSystemService(Context.INPUT_METHOD_SERVICE) as? android.view.inputmethod.InputMethodManager
                 imm?.toggleSoftInput(0, 0)
             }
-            ShellExtraKey.TAB -> insertAtCursor("\t")
-            ShellExtraKey.HOME -> { composableScope.launch { listState.scrollToItem(0) } }
+            ShellExtraKey.TAB -> shell.sinkText("\t")
+            ShellExtraKey.HOME -> shell.screen?.jumpToBottom()
             ShellExtraKey.UP -> onHistoryUp()
-            ShellExtraKey.END -> { if (lines.isNotEmpty()) composableScope.launch { listState.scrollToItem(lines.lastIndex) } }
-            ShellExtraKey.PGUP -> {
-                val target = (listState.firstVisibleItemIndex - 10).coerceAtLeast(0)
-                composableScope.launch { listState.scrollToItem(target) }
-            }
-            ShellExtraKey.PASTE -> {
-                val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? android.content.ClipboardManager
-                val text = cm?.primaryClip?.getItemAt(0)?.text?.toString().orEmpty()
-                if (text.isNotEmpty()) insertAtCursor(text)
-            }
-            // Line mode: CTRL+C interrupts a running job, otherwise aborts
-            // the current line exactly like a real shell prompt.
-            ShellExtraKey.CTRL -> { if (running) onStop() else onInputChange(androidx.compose.ui.text.input.TextFieldValue("")) }
+            ShellExtraKey.END -> shell.screen?.jumpToBottom()
+            ShellExtraKey.PGUP -> shell.pageScroll(-1)
+            ShellExtraKey.PASTE -> shell.pasteClipboard()
+            // CTRL+C interrupts a running job, otherwise aborts the line.
+            ShellExtraKey.CTRL -> { if (running) onStop() else shell.clearLine() }
             ShellExtraKey.ALT -> { /* no modifier target in line mode */ }
-            ShellExtraKey.LEFT -> moveCursor(-1)
+            ShellExtraKey.LEFT -> { /* readline cursor is on the screen */ }
             ShellExtraKey.DOWN -> onHistoryDown()
-            ShellExtraKey.RIGHT -> moveCursor(+1)
-            ShellExtraKey.PGDN -> {
-                val target = (listState.firstVisibleItemIndex + 10).coerceAtMost(lines.lastIndex.coerceAtLeast(0))
-                composableScope.launch { listState.scrollToItem(target) }
-            }
+            ShellExtraKey.RIGHT -> { /* readline cursor is on the screen */ }
+            ShellExtraKey.PGDN -> shell.pageScroll(+1)
         }
     }
 
@@ -899,44 +942,6 @@ private fun AndroidShellScreen(
             ShellKeysRow(keys = SHELL_KEY_ROW_2, onKey = ::handleExtraKey)
         }
 
-        // Prompt strip.
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .background(Color(ide.p.bg))
-                .border(0.5.dp, ide.divider)
-                .padding(horizontal = 8.dp, vertical = 6.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text("$", style = IdeMono.terminal, color = ide.accent)
-            Spacer(Modifier.width(6.dp))
-            androidx.compose.foundation.text.BasicTextField(
-                value = input,
-                onValueChange = onInputChange,
-                modifier = Modifier.weight(1f),
-                maxLines = 4,
-                textStyle = IdeMono.terminal.copy(color = ide.text),
-                cursorBrush = androidx.compose.ui.graphics.SolidColor(ide.accent),
-                keyboardOptions = KeyboardOptions(
-                    capitalization = KeyboardCapitalization.None,
-                    autoCorrect = false,
-                    keyboardType = KeyboardType.Ascii,
-                    imeAction = ImeAction.None
-                ),
-                decorationBox = { inner ->
-                    Box {
-                        if (input.text.isEmpty()) {
-                            Text(
-                                "command",
-                                style = IdeMono.terminal.copy(color = ide.muted),
-                            )
-                        }
-                        inner()
-                    }
-                },
-            )
-            Spacer(Modifier.width(6.dp))
-        }
     }
 }
 

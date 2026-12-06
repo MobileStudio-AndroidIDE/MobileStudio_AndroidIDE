@@ -843,7 +843,13 @@ printf("x = %d\\n", x);"""
         card.addView(LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             addView(primaryButton("Refresh") { renderCategory(currentCategory) })
-            addView(secondaryButton("Open Terminal for adb") { AndroidShellActivity.start(host, filesDir) })
+            addView(secondaryButton("Open Terminal for adb") {
+                host.startActivity(
+                    android.content.Intent(host, com.aide.mobilestudio.MainActivity::class.java)
+                        .putExtra("open_terminal", true)
+                        .addFlags(android.content.Intent.FLAG_ACTIVITY_CLEAR_TOP or android.content.Intent.FLAG_ACTIVITY_SINGLE_TOP),
+                )
+            })
         })
         return card
     }
@@ -932,7 +938,13 @@ printf("x = %d\\n", x);"""
         card.addView(LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             addView(primaryButton("Refresh") { renderCategory(currentCategory) })
-            addView(secondaryButton("Open Terminal for adb") { AndroidShellActivity.start(host, filesDir) })
+            addView(secondaryButton("Open Terminal for adb") {
+                host.startActivity(
+                    android.content.Intent(host, com.aide.mobilestudio.MainActivity::class.java)
+                        .putExtra("open_terminal", true)
+                        .addFlags(android.content.Intent.FLAG_ACTIVITY_CLEAR_TOP or android.content.Intent.FLAG_ACTIVITY_SINGLE_TOP),
+                )
+            })
         })
         return card
     }

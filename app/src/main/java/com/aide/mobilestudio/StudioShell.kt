@@ -166,7 +166,11 @@ fun StudioApp(host: StudioHost) {
     var drawerOpen by remember { mutableStateOf(false) }
     var drawerMode by remember { mutableStateOf("projects") }
     var showDownloadManager by remember { mutableStateOf(false) }
-    var bottomPanelOpen by remember { mutableStateOf(false) }
+    // External "open terminal" requests (Settings/Tools → Terminal) land in
+    // the bottom panel UNDER the editor — never a separate fullscreen screen.
+    var bottomPanelOpen by remember {
+        mutableStateOf(activity.terminalOpenRequest.value)
+    }
     var bottomPanelHeight by remember { mutableStateOf(220.dp) }
     var showSettingsOverlay by remember { mutableStateOf(false) }
     var showPythonOverlay by remember { mutableStateOf(false) }
@@ -182,6 +186,14 @@ fun StudioApp(host: StudioHost) {
     DisposableEffect(Unit) {
         DownloadCenter.attach()
         onDispose { DownloadCenter.detach() }
+    }
+    // Consume the terminal-open request (also arrives via onNewIntent).
+    LaunchedEffect(activity.terminalOpenRequest.value) {
+        if (activity.terminalOpenRequest.value) {
+            centerPane = "terminal"
+            bottomPanelOpen = true
+            activity.terminalOpenRequest.value = false
+        }
     }
 
     val downloadTask by remember { derivedStateOf { DownloadCenter.state.value } }
@@ -1581,7 +1593,6 @@ private fun TerminalPane(activity: MainActivity) {
     val ide = LocalIdeColors.current
     val pty = remember { NativePty() }
     var ptyStarted by remember { mutableStateOf(false) }
-    var draftInput by remember { mutableStateOf("") }
     var shellError by remember { mutableStateOf<String?>(null) }
     var retryKey by remember { mutableStateOf(0L) }
     // Termux-style latching modifiers: tap CTRL/ALT to arm, the next key
@@ -1590,7 +1601,6 @@ private fun TerminalPane(activity: MainActivity) {
     var altLatched by remember { mutableStateOf(false) }
     val termScope = rememberCoroutineScope()
 
-    val focusRequester = remember { FocusRequester() }
 
     // Termux-like screen: a real VT100 grid (colors, cursor, scrollback)
     // driven by the PTY. The view owns rendering; the emulator owns state.
@@ -1648,12 +1658,6 @@ private fun TerminalPane(activity: MainActivity) {
         }
     }
 
-    LaunchedEffect(ptyStarted) {
-        if (ptyStarted) {
-            try { focusRequester.requestFocus() } catch (_: Exception) {}
-        }
-    }
-
     fun writeToShell(text: String) {
         if (!ptyStarted) return
         runCatching { pty.write(text) }
@@ -1692,7 +1696,7 @@ private fun TerminalPane(activity: MainActivity) {
             ExtraKey.PASTE -> {
                 val cm = activity.getSystemService(Context.CLIPBOARD_SERVICE) as? android.content.ClipboardManager
                 val text = cm?.primaryClip?.getItemAt(0)?.text?.toString().orEmpty()
-                if (text.isNotEmpty()) draftInput += text
+                if (text.isNotEmpty()) writeToShell(text)
                 return
             }
             else -> {
@@ -1784,8 +1788,7 @@ private fun TerminalPane(activity: MainActivity) {
             DownloadCenter.installTool(toolName, activity) { success ->
                 printLine(if (success) "[OK] $toolName installed" else "[FAIL] $toolName install failed")
             }
-            try { focusRequester.requestFocus() } catch (_: Exception) {}
-            return true
+                return true
         }
 
         // <toolName> --version  or  <toolName> -version
@@ -1799,8 +1802,7 @@ private fun TerminalPane(activity: MainActivity) {
                     printLine(result.trimEnd())
                 }
             }
-            try { focusRequester.requestFocus() } catch (_: Exception) {}
-            return true
+                return true
         }
 
         return false
@@ -1810,22 +1812,6 @@ private fun TerminalPane(activity: MainActivity) {
         if (handleBuiltinCommand(cmd)) return
         appendOutput("$ $cmd\n")
         writeToShell(cmd + "\n")
-        try { focusRequester.requestFocus() } catch (_: Exception) {}
-    }
-
-    fun sendCommand() {
-        val cmd = draftInput.trim()
-        if (cmd.isEmpty()) {
-            draftInput = ""
-            return
-        }
-        draftInput = ""
-
-        if (handleBuiltinCommand(cmd)) return
-
-        appendOutput("$ $cmd\n")
-        writeToShell(cmd + "\n")
-        try { focusRequester.requestFocus() } catch (_: Exception) {}
     }
 
     Column(modifier = Modifier.fillMaxSize().background(Color(ide.p.editorBg))) {
@@ -1915,6 +1901,22 @@ private fun TerminalPane(activity: MainActivity) {
                             fontSizeSp = termFontSizeSp.toFloat()
                             setBackgroundColor(termBg.toArgb())
                             onGridResized = { cols, rows -> runCatching { pty.resize(cols, rows) } }
+                            // Direct typing (Termux style): the screen IS the
+                            // composer. Latched CTRL/ALT modify the input.
+                            onTextInput = { text ->
+                                if (ctrlLatched || altLatched) {
+                                    text.forEach { sendModifiedChar(it) }
+                                    ctrlLatched = false
+                                    altLatched = false
+                                } else writeToShell(text)
+                            }
+                            onBackspace = { writeToShell("\u007F") }
+                            onEnter = { writeToShell("\n") }
+                            onEscapeSeq = { seq ->
+                                writeToShell(applyModifiers(seq, ctrlLatched, altLatched))
+                                ctrlLatched = false
+                                altLatched = false
+                            }
                             screen = this
                         }
                     },
@@ -1933,56 +1935,9 @@ private fun TerminalPane(activity: MainActivity) {
             }
         }
 
-        // --- Prompt strip ---
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .background(Color(ide.p.bg))
-                .border(0.5.dp, ide.divider)
-                .padding(horizontal = 8.dp, vertical = 6.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text(
-                text = AppLanguage.string(activity, R.string.shell_prompt),
-                color = ide.accent,
-                fontSize = 13.sp,
-                fontWeight = FontWeight.Bold,
-                fontFamily = FontFamily.Monospace,
-            )
-            BasicTextField(
-                value = draftInput,
-                onValueChange = { new ->
-                    // A latched CTRL/ALT converts the next soft-keyboard
-                    // character into a control/escape sequence instead of
-                    // inserting it — exactly how Termux behaves.
-                    if (ctrlLatched || altLatched) {
-                        val added = when {
-                            new.length == draftInput.length + 1 && new.startsWith(draftInput) ->
-                                new.last()
-                            new.length + 1 == draftInput.length && new.isEmpty() -> null
-                            else -> null
-                        }
-                        if (added != null) {
-                            sendModifiedChar(added)
-                            return@BasicTextField
-                        }
-                        // Any other edit disarms the modifiers first.
-                        ctrlLatched = false
-                        altLatched = false
-                    }
-                    draftInput = new
-                },
-                singleLine = true,
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Ascii, imeAction = ImeAction.Send),
-                keyboardActions = KeyboardActions(onSend = { sendCommand() }),
-                cursorBrush = SolidColor(ide.accent),
-                textStyle = IdeMono.terminal,
-                modifier = Modifier
-                    .weight(1f)
-                    .background(Color.Transparent)
-                    .focusRequester(focusRequester),
-            )
-        }
+        // --- Direct input (Termux style): no separate composer. The screen
+        // view owns focus + IME; typed text/keys flow straight to the PTY
+        // through the callbacks wired below.
     }
 }
 

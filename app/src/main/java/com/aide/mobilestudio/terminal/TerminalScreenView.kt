@@ -32,6 +32,16 @@ class TerminalScreenView @JvmOverloads constructor(
     /** Host hook: the grid dimensions changed → resize the PTY. */
     var onGridResized: ((cols: Int, rows: Int) -> Unit)? = null
 
+    /**
+     * Direct-typing input (Termux style — no separate composer). The host
+     * wires these to the PTY: onTextInput applies latched modifiers, onEnter
+     * writes "\n", onEscapeSeq sends a raw escape, onBackspace writes 0x7F.
+     */
+    var onTextInput: ((String) -> Unit)? = null
+    var onBackspace: (() -> Unit)? = null
+    var onEnter: (() -> Unit)? = null
+    var onEscapeSeq: ((String) -> Unit)? = null
+
     private val textPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         typeface = Typeface.MONOSPACE
         textSize = 34f
@@ -45,7 +55,8 @@ class TerminalScreenView @JvmOverloads constructor(
 
     private var cellW = 0f
     private var cellH = 0f
-    private var visibleRows = 24
+    var visibleRows = 24
+        private set
     private var scrollOffset = 0 // lines into scrollback (0 = live screen)
 
     /** Blinking cursor — Termux paces it at ~500ms. */
@@ -61,7 +72,7 @@ class TerminalScreenView @JvmOverloads constructor(
     init {
         emulator.onScreenUpdate = { postInvalidateOnAnimation() }
         isFocusable = true
-        isFocusableInTouchMode = false
+        isFocusableInTouchMode = true
 
         val detector = GestureDetector(context, object : GestureDetector.SimpleOnGestureListener() {
             override fun onScroll(
@@ -81,6 +92,10 @@ class TerminalScreenView @JvmOverloads constructor(
                     scrollOffset = 0
                     invalidate()
                 }
+                // Termux behavior: tapping the screen focuses it and opens the
+                // soft keyboard — typing goes straight into the PTY.
+                requestFocus()
+                showSoftInput()
                 performClick()
                 return true
             }
@@ -90,6 +105,102 @@ class TerminalScreenView @JvmOverloads constructor(
             if (event.actionMasked == MotionEvent.ACTION_UP) v.performClick()
             true
         }
+    }
+
+    fun showSoftInput() {
+        val imm = context.getSystemService(Context.INPUT_METHOD_SERVICE)
+                as? android.view.inputmethod.InputMethodManager
+        runCatching { imm?.showSoftInput(this, 0) }
+    }
+
+    override fun onCheckIsTextEditor(): Boolean = true
+
+    /**
+     * IME bridge: soft-keyboard text flows to the PTY the same way hardware
+     * keys do. No separate composer field — the screen IS the input.
+     */
+    override fun onCreateInputConnection(outAttrs: android.view.inputmethod.EditorInfo):
+            android.view.inputmethod.InputConnection? {
+        outAttrs.inputType = android.text.InputType.TYPE_NULL
+        outAttrs.imeOptions = android.view.inputmethod.EditorInfo.IME_ACTION_NONE or
+            android.view.inputmethod.EditorInfo.IME_FLAG_NO_FULLSCREEN or
+            android.view.inputmethod.EditorInfo.IME_FLAG_NO_EXTRACT_UI
+        return object : android.view.inputmethod.BaseInputConnection(this, false) {
+            override fun commitText(text: CharSequence?, newCursorPosition: Int): Boolean {
+                val t = text?.toString().orEmpty()
+                if (t.isNotEmpty()) onTextInput?.invoke(t)
+                return true
+            }
+
+            override fun deleteSurroundingText(beforeLength: Int, afterLength: Int): Boolean {
+                repeat(beforeLength.coerceAtLeast(0)) { onBackspace?.invoke() }
+                return true
+            }
+
+            override fun sendKeyEvent(event: android.view.KeyEvent?): Boolean {
+                val e = event ?: return false
+                if (e.action == android.view.KeyEvent.ACTION_DOWN) {
+                    when (e.keyCode) {
+                        android.view.KeyEvent.KEYCODE_ENTER -> { onEnter?.invoke(); return true }
+                        android.view.KeyEvent.KEYCODE_DEL -> { onBackspace?.invoke(); return true }
+                        android.view.KeyEvent.KEYCODE_DPAD_UP -> { onEscapeSeq?.invoke("\u001B[A"); return true }
+                        android.view.KeyEvent.KEYCODE_DPAD_DOWN -> { onEscapeSeq?.invoke("\u001B[B"); return true }
+                        android.view.KeyEvent.KEYCODE_DPAD_RIGHT -> { onEscapeSeq?.invoke("\u001B[C"); return true }
+                        android.view.KeyEvent.KEYCODE_DPAD_LEFT -> { onEscapeSeq?.invoke("\u001B[D"); return true }
+                    }
+                    val ch = e.unicodeChar
+                    if (ch in 1..0xFFFF && ch.toChar() != '\n') onTextInput?.invoke(ch.toChar().toString())
+                }
+                return true
+            }
+
+            override fun performEditorAction(actionCode: Int): Boolean {
+                onEnter?.invoke()
+                return true
+            }
+        }
+    }
+
+    /** Hardware keyboard: printable chars + Enter + Del + ctrl-combos. */
+    override fun onKeyDown(keyCode: Int, event: android.view.KeyEvent?): Boolean {
+        val e = event ?: return super.onKeyDown(keyCode, event)
+        val ctrl = e.metaState and android.view.KeyEvent.META_CTRL_ON != 0
+        val alt = e.metaState and android.view.KeyEvent.META_ALT_ON != 0
+        when (keyCode) {
+            android.view.KeyEvent.KEYCODE_ENTER -> { onEnter?.invoke(); return true }
+            android.view.KeyEvent.KEYCODE_DEL -> { onBackspace?.invoke(); return true }
+            android.view.KeyEvent.KEYCODE_DPAD_UP -> { onEscapeSeq?.invoke(applyMods("\u001B[A", ctrl, alt)); return true }
+            android.view.KeyEvent.KEYCODE_DPAD_DOWN -> { onEscapeSeq?.invoke(applyMods("\u001B[B", ctrl, alt)); return true }
+            android.view.KeyEvent.KEYCODE_DPAD_RIGHT -> { onEscapeSeq?.invoke(applyMods("\u001B[C", ctrl, alt)); return true }
+            android.view.KeyEvent.KEYCODE_DPAD_LEFT -> { onEscapeSeq?.invoke(applyMods("\u001B[D", ctrl, alt)); return true }
+            android.view.KeyEvent.KEYCODE_TAB -> { onEscapeSeq?.invoke(applyMods("\t", ctrl, alt)); return true }
+            android.view.KeyEvent.KEYCODE_PAGE_UP -> { onEscapeSeq?.invoke("\u001B[5~"); return true }
+            android.view.KeyEvent.KEYCODE_PAGE_DOWN -> { onEscapeSeq?.invoke("\u001B[6~"); return true }
+            android.view.KeyEvent.KEYCODE_MOVE_HOME -> { onEscapeSeq?.invoke("\u001B[H"); return true }
+            android.view.KeyEvent.KEYCODE_MOVE_END -> { onEscapeSeq?.invoke("\u001B[F"); return true }
+            android.view.KeyEvent.KEYCODE_ESCAPE -> { onEscapeSeq?.invoke("\u001B"); return true }
+        }
+        val ch = e.unicodeChar
+        if (ch > 0) {
+            var c = ch.toChar()
+            if (ctrl && c.code in 0x40..0x7F) c = (c.code and 0x1F).toChar()
+            onTextInput?.invoke(if (alt) "\u001B$c" else c.toString())
+            return true
+        }
+        return super.onKeyDown(keyCode, event)
+    }
+
+    private fun applyMods(seq: String, ctrl: Boolean, alt: Boolean): String {
+        var out = seq
+        if (ctrl && out.startsWith("\u001B[") && out.length >= 2) {
+            val last = out.last()
+            out = when (last) {
+                '~' -> out.dropLast(1) + ";5~"
+                else -> out.dropLast(1) + ";5" + last
+            }
+        }
+        if (alt) out = "\u001B" + out
+        return out
     }
 
     /** Terminal font size in sp (Settings → term_font_size). */
@@ -224,6 +335,14 @@ class TerminalScreenView @JvmOverloads constructor(
 
     fun jumpToBottom() {
         scrollOffset = 0
+        invalidate()
+    }
+
+    /** Scrolls the scrollback by [lines] rows (negative = up/history). */
+    fun scrollLines(lines: Int) {
+        val back = emulator.getScrollBackSize()
+        if (back == 0) return
+        scrollOffset = (scrollOffset - lines).coerceIn(0, back)
         invalidate()
     }
 }
