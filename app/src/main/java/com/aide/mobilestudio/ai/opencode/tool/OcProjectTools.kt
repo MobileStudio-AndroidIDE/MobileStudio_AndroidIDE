@@ -3,6 +3,7 @@ package com.aide.mobilestudio.ai.opencode.tool
 import com.aide.mobilestudio.BuildToolchain
 import com.aide.mobilestudio.BuildToolsConfig
 import com.aide.mobilestudio.ShellRunner
+import com.aide.mobilestudio.python.PyBridge
 import org.json.JSONObject
 import java.io.File
 
@@ -293,6 +294,125 @@ class InitAndroidProjectTool : OcTool {
             "Android project scaffolded:\n" + wrote.joinToString("\n") { "  + $it" } +
                 "\n\nminSdk=$minSdk targetSdk=$targetSdk compileSdk=$compileSdk package=$safePkg" +
                 "\nNext: run gradle_wrapper to generate gradlew, then gradle_build assembleDebug.",
+        )
+    }
+}
+
+class PythonRunTool : OcTool {
+    override val name = "python_run"
+
+    override fun description(ctx: ToolContext): String =
+        "Runs a Python script (or inline code) with the bundled CPython 3.13 and streams the output. " +
+            "Pure-Python packages installed via pip_install are importable. Prefer a script file for " +
+            "multi-line programs; use code for quick checks like `print(1+1)`."
+
+    override fun parameters(): JSONObject = JSONObject().apply {
+        put("type", "object")
+        put("properties", JSONObject().apply {
+            put("script", JSONObject().put("type", "string").put(
+                "description", "Path to a .py file (absolute or relative to the project).",
+            ))
+            put("code", JSONObject().put("type", "string").put(
+                "description", "Inline Python code — used when `script` is not given.",
+            ))
+            put("args", JSONObject().put("type", "string").put(
+                "description", "Space-separated argv passed to the script.",
+            ))
+        })
+    }
+
+    override suspend fun execute(args: JSONObject, ctx: ToolContext): ToolResult {
+        // PyBridge statics are called directly below
+        val script = args.optString("script", "").trim()
+        val code = args.optString("code", "").trim()
+        val extraArgs = args.optString("args", "").split(" ").filter { it.isNotBlank() }
+
+        val argv: List<String> = when {
+            script.isNotEmpty() -> {
+                val f = File(script).let { candidate ->
+                    if (candidate.isAbsolute) candidate else File(ctx.worktree, candidate.path)
+                }
+                if (!f.isFile) return ToolResult("Error: script not found: ${f.absolutePath}", isError = true)
+                listOf(f.absolutePath) + extraArgs
+            }
+            code.isNotEmpty() -> listOf("-c", code) + extraArgs
+            else -> return ToolResult("Error: provide `script` or `code`", isError = true)
+        }
+
+        val result = runCatching { PyBridge.exec(ctx.androidContext, *argv.toTypedArray()) }
+            .getOrElse { return ToolResult("python failed: ${it.message}", isError = true) }
+
+        val out = buildString {
+            if (result.stdout.isNotBlank()) append(result.stdout)
+            if (result.stderr.isNotBlank()) {
+                if (isNotEmpty()) append("\n")
+                append("[stderr]\n").append(result.stderr)
+            }
+        }.ifBlank { "(no output)" }
+        return ToolResult(
+            "$out\n[exit ${result.exitCode}]",
+            isError = result.exitCode != 0,
+        )
+    }
+}
+
+class PipInstallTool : OcTool {
+    override val name = "pip_install"
+
+    override fun description(ctx: ToolContext): String =
+        "Installs Python packages with the bundled pip (wheel installs into the app's site-packages). " +
+            "Pure-Python wheels install directly; a package needing native binaries that this build does " +
+            "not bundle reports the MobileStudio:Python APK instead of failing cryptically. " +
+            "Pass package names (requests rich) or a local wheel path ending in .whl."
+
+    override fun parameters(): JSONObject = JSONObject().apply {
+        put("type", "object")
+        put("properties", JSONObject().apply {
+            put("packages", JSONObject().put("type", "string").put(
+                "description", "Space-separated package names, name==version specifiers, or .whl paths.",
+            ))
+            put("uninstall", JSONObject().put("type", "boolean").put(
+                "description", "true → uninstall the given packages instead.",
+            ))
+        })
+    }
+
+    override fun riskHint(args: JSONObject, ctx: ToolContext): RiskHint = RiskHint.MODIFY
+
+    override suspend fun execute(args: JSONObject, ctx: ToolContext): ToolResult {
+        // PyBridge statics are called directly below
+        val packages = args.optString("packages", "").trim()
+        if (packages.isEmpty()) return ToolResult("Error: packages is empty", isError = true)
+        val uninstall = args.optBoolean("uninstall", false)
+
+        // Local wheel paths must be absolute for pip.
+        val argv = mutableListOf<String>()
+        argv.addAll(if (uninstall) listOf("uninstall", "-y") else listOf("install"))
+        for (p in packages.split(" ").filter { it.isNotBlank() }) {
+            if (p.endsWith(".whl")) {
+                val f = File(p).let { candidate ->
+                    if (candidate.isAbsolute) candidate else File(ctx.worktree, candidate.path)
+                }
+                if (!f.isFile) return ToolResult("Error: wheel not found: ${f.absolutePath}", isError = true)
+                argv.add(f.absolutePath)
+            } else {
+                argv.add(p)
+            }
+        }
+
+        val result = runCatching { PyBridge.pip(ctx.androidContext, *argv.toTypedArray()) }
+            .getOrElse { return ToolResult("pip failed: ${it.message}", isError = true) }
+
+        val out = buildString {
+            if (result.stdout.isNotBlank()) append(result.stdout)
+            if (result.stderr.isNotBlank()) {
+                if (isNotEmpty()) append("\n")
+                append(result.stderr)
+            }
+        }.ifBlank { "(no output)" }
+        return ToolResult(
+            "$out\n[exit ${result.exitCode}]",
+            isError = result.exitCode != 0,
         )
     }
 }

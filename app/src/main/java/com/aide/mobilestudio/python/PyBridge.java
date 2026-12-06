@@ -142,6 +142,32 @@ public final class PyBridge {
         return new Result(p.exitValue(), out.text(), err.text());
     }
 
+    /**
+     * Live variant: stdout/stderr/stdin are inherited from the caller, so a
+     * shell wrapper (PyToolMain via app_process) streams pip progress and
+     * even supports the interactive REPL with stdin passthrough.
+     *
+     * @return the started process; caller waits and maps the exit code.
+     */
+    public static Process spawnLive(Context ctx, String... args)
+            throws IOException, InterruptedException {
+        ensureReady(ctx);
+        String nativeDir = ctx.getApplicationInfo().nativeLibraryDir;
+        File pyExec = new File(nativeDir, "libpyexec.so");
+        Map<String, String> env = baseEnv(ctx);
+        ProcessBuilder pb;
+        try {
+            pb = spawn(pyExec.getAbsolutePath(), args, env, ctx);
+        } catch (IOException directFailed) {
+            pb = spawn("/system/bin/linker64", prepend(pyExec.getAbsolutePath(), args), env, ctx);
+        }
+        pb.inheritIO();
+        // app_process caller's cwd is the shell's cwd — run scripts relative
+        // to it instead of cacheDir.
+        pb.directory(new File(System.getProperty("user.dir", ctx.getCacheDir().getAbsolutePath())));
+        return pb.start();
+    }
+
     private static ProcessBuilder spawn(String bin, String[] args,
                                         Map<String, String> env, Context ctx)
             throws IOException {
