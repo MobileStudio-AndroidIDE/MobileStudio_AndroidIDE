@@ -195,7 +195,10 @@ public final class PyBridge {
         env.put("PYTHONHOME", root.getAbsolutePath());
         env.put("PYTHONPATH", sitePackages(ctx));
         env.put("PYTHONUSERBASE", new File(root, "user").getAbsolutePath());
-        env.put("LD_LIBRARY_PATH", nativeDir);
+        // Native wheel dependencies (chaquopy-openblas etc.) live inside
+        // site-packages subdirs — include them so numpy/scipy dlopen works.
+        env.put("LD_LIBRARY_PATH", nativeDir + ":"
+                + sitePackages(ctx) + ":" + sitePackages(ctx) + "/chaquopy/lib");
         env.put("MS_NATIVE_LIB_DIR", nativeDir);
         env.put("MOBILESTUDIO_NATIVE_LIB_DIR", nativeDir);
         env.put("PATH", new File(root, "bin").getAbsolutePath()

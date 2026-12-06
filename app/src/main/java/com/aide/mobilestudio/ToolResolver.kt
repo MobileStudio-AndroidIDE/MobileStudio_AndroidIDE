@@ -240,7 +240,9 @@ object ToolResolver {
             export PYTHONHOME="${d}PYROOT"
             export PYTHONPATH="${d}PYROOT/lib/python3.13/site-packages"
             export PYTHONUSERBASE="${d}PYROOT/user"
-            export LD_LIBRARY_PATH="${d}NATIVE:${d}{LD_LIBRARY_PATH:-}"
+            # Native wheel deps (chaquopy-openblas etc.) live in site-packages
+            # subdirs — without them numpy/scipy dlopen fails on missing libs.
+            export LD_LIBRARY_PATH="${d}NATIVE:${d}PYTHONPATH:${d}PYTHONPATH/chaquopy/lib:${d}{LD_LIBRARY_PATH:-}"
             export MS_NATIVE_LIB_DIR="${d}NATIVE"
             export MOBILESTUDIO_NATIVE_LIB_DIR="${d}NATIVE"
             export PATH="${d}PYROOT/bin:/system/bin:/system/xbin"
