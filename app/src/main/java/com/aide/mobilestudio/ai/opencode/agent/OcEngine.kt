@@ -86,7 +86,7 @@ private const val UI_TOOL_RESULT_LIMIT = 200_000
 private val SMALL_CONTEXT_TOOL_ORDER = listOf(
     "read", "edit", "write", "bash", "grep", "glob", "patch", "tool_help",
     "project_init_android", "gradle_wrapper",
-    "python_run", "pip_install",
+    "python_run", "pip_install", "ui_inspect", "ui_tap", "ui_scroll", "ui_type", "ui_back",
     "gradle_build", "project_diagnostics", "llama_model_info", "device_info", "llama_runtime_logs", "android_logcat",
     "ls", "file_info", "diff", "git", "sqlite_query", "http_request", "zip_list", "zip",
     "network_info", "current_time", "app_info", "model_search", "model_download", "model_download_status",
@@ -534,6 +534,12 @@ class OcEngine(private val context: Context) : EngineBridge {
                 // the bundled CPython + pip.
                 PythonRunTool(),
                 PipInstallTool(),
+                // AI app control: inspect/click/scroll/type in the app itself
+                UiInspectTool(),
+                UiTapTool(),
+                UiScrollTool(),
+                UiTypeTool(),
+                UiBackTool(),
                 ProjectDiagnosticsTool(),
                 LlamaModelInfoTool(),
                 DeviceInfoTool(),

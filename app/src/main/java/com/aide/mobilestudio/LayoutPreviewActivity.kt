@@ -1974,7 +1974,19 @@ class LayoutPreviewActivity : AppCompatActivity() {
     // =========================================================================
 
     private fun renderDesign() {
-        val root = rootNode ?: return
+        val root = rootNode ?: run {
+            showError("Preview: layout XML could not be parsed. Check the file for syntax errors.")
+            return
+        }
+        try {
+            renderDesignInner(root)
+        } catch (e: Exception) {
+            android.util.Log.e("LayoutPreview", "renderDesign failed", e)
+            showError("Preview render error: ${e.message}\n\nSee logcat for details.")
+        }
+    }
+
+    private fun renderDesignInner(root: XmlNode) {
         val d = resources.displayMetrics.density
         // Device skin + size specific content area
         val (designW, designH) = when (deviceSize) {

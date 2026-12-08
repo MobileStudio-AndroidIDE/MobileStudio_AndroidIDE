@@ -149,11 +149,23 @@ object ToolResolver {
         for (tool in listOf("java", "javac", "jar", "keytool", "jshell", "javap")) {
             put(tool, ToolSpec(env = ::jdkEnv, installHint = "Build Tools → Toolchain → JDK"))
         }
-        // Gradle
+        // Gradle — MUST use the same JDK + GRADLE_USER_HOME + JVM args as the
+        // Build button, otherwise shell-launched Gradle gets "Java heap space"
+        // or daemon conflicts. The wrapper exports the exact env that
+        // GradleRunner would set, then reads the synced gradle.properties.
         put("gradle", ToolSpec(
             env = { ctx ->
                 val home = BuildToolchain.gradleHome(ctx)
-                listOf("export GRADLE_HOME='${home.absolutePath}'")
+                val userHome = BuildToolchain.gradleUserHome(ctx)
+                runCatching { BuildToolchain.syncGradleProperties(ctx) }
+                val jvmArgs = BuildToolsConfig.buildGradleJvmArgsString(ctx)
+                listOf(
+                    "export GRADLE_HOME='${home.absolutePath}'",
+                    "export GRADLE_USER_HOME='${userHome.absolutePath}'",
+                    "export ORG_GRADLE_PROJECT_mobilestudio_shell=true",
+                    // GRADLE_OPTS is picked up by the gradle launcher for JVM args
+                    "export GRADLE_OPTS='$jvmArgs -Dorg.gradle.daemon=false'",
+                )
             },
             installHint = "Build Tools → Gradle",
         ))
