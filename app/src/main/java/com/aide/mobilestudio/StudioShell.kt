@@ -41,6 +41,8 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -89,6 +91,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.text.drawText
+import androidx.compose.ui.text.rememberTextMeasurer
 import com.aide.mobilestudio.analysis.AnalysisEngine
 import com.aide.mobilestudio.analysis.Diagnostic
 import com.aide.mobilestudio.analysis.DiagnosticSeverity
@@ -734,12 +738,13 @@ fun StudioApp(host: StudioHost) {
                     )
                     // advanced_disable_animations (Settings → Advanced):
                     // zero-length transitions when off — instant open/close.
-                    val panelAnimMs = if (EditorSettings.disableAnimations(activity)) 0 else 200
-                    AnimatedVisibility(
-                        visible = bottomPanelOpen,
-                        enter = expandVertically(expandFrom = Alignment.Bottom, animationSpec = tween(durationMillis = panelAnimMs, easing = LinearOutSlowInEasing)) + fadeIn(animationSpec = tween(durationMillis = panelAnimMs)),
-                        exit = fadeOut(animationSpec = tween(durationMillis = panelAnimMs)),
-                    ) {
+                    // NOTE: no AnimatedVisibility here — the terminal pane
+                    // hosts a self-invalidating interop View (TerminalScreenView),
+                    // and interop + animation graphicsLayer is the known
+                    // combination that blanks ALL sibling Compose drawing
+                    // (top bar/rail/editor went black while hit-test kept
+                    // working). Plain if() keeps rendering correct.
+                    if (bottomPanelOpen) {
                         Column(modifier = Modifier.fillMaxWidth()) {
                             IdeDivider()
                             BottomPanel(
@@ -1595,18 +1600,6 @@ private fun TerminalPane(activity: MainActivity) {
     var ptyStarted by remember { mutableStateOf(false) }
     var shellError by remember { mutableStateOf<String?>(null) }
     var retryKey by remember { mutableStateOf(0L) }
-    // Termux-style latching modifiers: tap CTRL/ALT to arm, the next key
-    // (extra key or soft-keyboard letter) combines with it, then it disarms.
-    var ctrlLatched by remember { mutableStateOf(false) }
-    var altLatched by remember { mutableStateOf(false) }
-    val termScope = rememberCoroutineScope()
-
-
-    // Termux-like screen: a real VT100 grid (colors, cursor, scrollback)
-    // driven by the PTY. The view owns rendering; the emulator owns state.
-    val screenView = remember { android.widget.FrameLayout(activity) }
-    var screen by remember { mutableStateOf<com.aide.mobilestudio.terminal.TerminalScreenView?>(null) }
-
     // Settings → Terminal: font size and colour scheme.
     val termFontSizeSp = EditorSettings.terminalFontSize(activity)
     val (schemeBg, schemeFg) = EditorSettings.terminalColors(activity)
@@ -1615,12 +1608,29 @@ private fun TerminalPane(activity: MainActivity) {
     } else {
         Color(runCatching { android.graphics.Color.parseColor(schemeBg) }.getOrDefault(ide.p.editorBg))
     }
+    val termFg2 = if (schemeFg.isEmpty()) {
+        ide.text
+    } else {
+        Color(runCatching { android.graphics.Color.parseColor(schemeFg) }.getOrDefault(0xFFF0F6FC.toInt()))
+    }
+    // Termux-style latching modifiers: tap CTRL/ALT to arm, the next key
+    // (extra key or soft-keyboard letter) combines with it, then it disarms.
+    var ctrlLatched by remember { mutableStateOf(false) }
+    var altLatched by remember { mutableStateOf(false) }
+    val termScope = rememberCoroutineScope()
+
+
+    var screen by remember { mutableStateOf<com.aide.mobilestudio.terminal.TerminalScreenView?>(null) }
+    var screenFrame by remember { androidx.compose.runtime.mutableIntStateOf(0) }
+    var cursorOn by remember { androidx.compose.runtime.mutableStateOf(true) }
+    var scrollBack by remember { androidx.compose.runtime.mutableIntStateOf(0) }
 
     fun appendOutput(raw: String) {
         // Feed the VT100 emulator directly — it parses ANSI/CSI natively
         // (colors, cursor moves, clear screen), so readline redraws and
         // progress bars render exactly like a real terminal.
         screen?.emulator?.processString(raw)
+        screenFrame++
     }
 
     // Start (or restart) the PTY shell. Retry bumps [retryKey]; the previous
@@ -1871,59 +1881,103 @@ private fun TerminalPane(activity: MainActivity) {
                 }
             } else {
                 // Termux-style VT100 screen: colors, cursor, scrollback via the
-                // in-repo TerminalEmulator. Drag up/down = history; tap = live.
+                // in-repo TerminalEmulator — rendered with PURE Compose Canvas
+                // (no interop View: an AndroidView here blanked all sibling
+                // Compose drawing on some devices).
                 val copyOnSelect = EditorSettings.terminalCopyOnSelect(activity)
                 val pasteOnMiddle = EditorSettings.terminalPasteOnMiddle(activity)
-                val gestureModifier = if (copyOnSelect || pasteOnMiddle) {
-                    Modifier.combinedClickable(
-                        onClick = {},
-                        onLongClick = if (copyOnSelect) {
-                            {
-                                val cm = activity.getSystemService(Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
-                                val text = screen?.textSnapshot().orEmpty()
-                                cm.setPrimaryClip(android.content.ClipData.newPlainText("terminal", text))
-                                Toast.makeText(activity, "Terminal copied", Toast.LENGTH_SHORT).show()
-                            }
-                        } else null,
-                        onDoubleClick = if (pasteOnMiddle) {
-                            {
-                                val cm = activity.getSystemService(Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
-                                val text = cm?.primaryClip?.getItemAt(0)?.text?.toString().orEmpty()
-                                if (text.isNotEmpty()) writeToShell(text)
-                            }
-                        } else null,
-                    )
-                } else Modifier
-                androidx.compose.ui.viewinterop.AndroidView(
-                    modifier = Modifier.fillMaxSize().then(gestureModifier),
-                    factory = { ctx ->
-                        com.aide.mobilestudio.terminal.TerminalScreenView(ctx).apply {
-                            fontSizeSp = termFontSizeSp.toFloat()
-                            setBackgroundColor(termBg.toArgb())
-                            onGridResized = { cols, rows -> runCatching { pty.resize(cols, rows) } }
-                            // Direct typing (Termux style): the screen IS the
-                            // composer. Latched CTRL/ALT modify the input.
-                            onTextInput = { text ->
-                                if (ctrlLatched || altLatched) {
-                                    text.forEach { sendModifiedChar(it) }
-                                    ctrlLatched = false
-                                    altLatched = false
-                                } else writeToShell(text)
-                            }
-                            onBackspace = { writeToShell("\u007F") }
-                            onEnter = { writeToShell("\n") }
-                            onEscapeSeq = { seq ->
-                                writeToShell(applyModifiers(seq, ctrlLatched, altLatched))
-                                ctrlLatched = false
-                                altLatched = false
-                            }
-                            screen = this
+                LaunchedEffect(Unit) {
+                    while (true) {
+                        kotlinx.coroutines.delay(530)
+                        cursorOn = !cursorOn
+                    }
+                }
+                val density = androidx.compose.ui.platform.LocalDensity.current
+                val cellPx = with(density) { (termFontSizeSp.dp * 0.62f).toPx() }
+                val linePx = with(density) { (termFontSizeSp.dp * 1.35f).toPx() }
+                val textMeasurer = androidx.compose.ui.text.rememberTextMeasurer()
+                val textStyle = IdeMono.terminal.copy(color = termFg2, fontSize = termFontSizeSp.sp)
+
+                fun emulate(raw: String) {
+                    screen?.emulator?.processString(raw)
+                    screenFrame++
+                }
+
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .pointerInput(copyOnSelect, pasteOnMiddle) {
+                            detectTapGestures(
+                                onTap = { scrollBack = 0 },
+                                onLongPress = if (copyOnSelect) {
+                                    {
+                                        val cm = activity.getSystemService(Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
+                                        val text = screen?.textSnapshot().orEmpty()
+                                        cm.setPrimaryClip(android.content.ClipData.newPlainText("terminal", text))
+                                        Toast.makeText(activity, "Terminal copied", Toast.LENGTH_SHORT).show()
+                                    }
+                                } else null,
+                                onDoubleTap = if (pasteOnMiddle) {
+                                    {
+                                        val cm = activity.getSystemService(Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
+                                        val text = cm?.primaryClip?.getItemAt(0)?.text?.toString().orEmpty()
+                                        if (text.isNotEmpty()) writeToShell(text)
+                                    }
+                                } else null,
+                            )
                         }
-                    },
-                    update = { view ->
-                        view.fontSizeSp = termFontSizeSp.toFloat()
-                    },
-                )
+                        .pointerInput(Unit) {
+                            detectVerticalDragGestures { _, dy ->
+                                val back = screen?.emulator?.getScrollBackSize() ?: 0
+                                if (back > 0) {
+                                    val lines = (dy / linePx).toInt()
+                                    if (lines != 0) scrollBack = (scrollBack - lines).coerceIn(0, back)
+                                }
+                            }
+                        }
+                ) {
+                    Canvas(Modifier.fillMaxSize()) {
+                        // Grid dimensions follow the canvas size.
+                        val cols = (size.width / cellPx).toInt().coerceIn(20, 300)
+                        val rows = (size.height / linePx).toInt().coerceIn(5, 120)
+                        val emu = screen?.emulator
+                        if (emu != null && (emu.getCols() != cols || emu.getRows() != rows)) {
+                            emu.resize(cols, rows)
+                            runCatching { pty.resize(cols, rows) }
+                        }
+                        drawRect(color = termBg)
+                        if (emu == null) return@Canvas
+                        val back = emu.getScrollBackSize()
+                        val scroll = scrollBack.coerceIn(0, back)
+                        var screenRow = 0
+                        var y = 0f
+                        while (y < size.height && screenRow < rows) {
+                            val cells: List<com.aide.mobilestudio.terminal.TerminalEmulator.Cell> =
+                                if (scroll > 0 && screenRow == 0) {
+                                    // History view: draw from the scrollback.
+                                    val end = back - scroll
+                                    val count = rows
+                                    for (i in (end - count).coerceAtLeast(0) until end) {
+                                        drawRow(emu.getScrollBackLine(i), y + (i - (end - count)) * linePx, textMeasurer, textStyle, cellPx, linePx)
+                                    }
+                                    break
+                                } else {
+                                    emu.getLine(screenRow)
+                                }
+                            drawRow(cells, y, textMeasurer, textStyle, cellPx, linePx)
+                            // Blinking block cursor on the live screen.
+                            if (scroll == 0 && cursorOn && screenRow == emu.getCursorRow()) {
+                                drawRect(
+                                    color = androidx.compose.ui.graphics.Color(0x5580C0F5),
+                                    topLeft = androidx.compose.ui.geometry.Offset(emu.getCursorCol() * cellPx, y),
+                                    size = androidx.compose.ui.geometry.Size(cellPx, linePx),
+                                )
+                            }
+                            screenRow++
+                            y += linePx
+                        }
+                    }
+                }
                 if (!ptyStarted) {
                     Box(
                         modifier = Modifier.fillMaxSize(),
@@ -1938,6 +1992,53 @@ private fun TerminalPane(activity: MainActivity) {
         // --- Direct input (Termux style): no separate composer. The screen
         // view owns focus + IME; typed text/keys flow straight to the PTY
         // through the callbacks wired below.
+    }
+}
+
+
+/** Draws one terminal row with run-merged styled spans into the Canvas. */
+private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawRow(
+    cells: List<com.aide.mobilestudio.terminal.TerminalEmulator.Cell>,
+    y: Float,
+    textMeasurer: androidx.compose.ui.text.TextMeasurer,
+    baseStyle: androidx.compose.ui.text.TextStyle,
+    cellPx: Float,
+    linePx: Float,
+) {
+    val defaultBg = com.aide.mobilestudio.terminal.TerminalEmulator.DEFAULT_BG
+    var col = 0
+    while (col < cells.size) {
+        val cell = cells[col]
+        var end = col
+        while (
+            end < cells.size &&
+            cells[end].fg == cell.fg && cells[end].bg == cell.bg &&
+            cells[end].bold == cell.bold && cells[end].underline == cell.underline &&
+            cells[end].reverse == cell.reverse
+        ) end++
+        val text = buildString {
+            for (i in col until end) append(cells[i].char)
+        }.trimEnd()
+        if (text.isNotEmpty()) {
+            val x = col * cellPx
+            val bg = cell.effectiveBg
+            if (bg != defaultBg) drawRect(
+                color = androidx.compose.ui.graphics.Color(bg),
+                topLeft = androidx.compose.ui.geometry.Offset(x, y),
+                size = androidx.compose.ui.geometry.Size((end - col) * cellPx, linePx),
+            )
+            drawText(
+                textMeasurer = textMeasurer,
+                text = text,
+                style = baseStyle.copy(
+                    color = androidx.compose.ui.graphics.Color(cell.effectiveFg),
+                    fontWeight = if (cell.bold) androidx.compose.ui.text.font.FontWeight.Bold else androidx.compose.ui.text.font.FontWeight.Normal,
+                    textDecoration = if (cell.underline) androidx.compose.ui.text.style.TextDecoration.Underline else null,
+                ),
+                topLeft = androidx.compose.ui.geometry.Offset(x, y + (linePx - baseStyle.fontSize.toPx()) / 2f),
+            )
+        }
+        col = end
     }
 }
 
