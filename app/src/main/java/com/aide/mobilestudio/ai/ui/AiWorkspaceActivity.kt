@@ -100,6 +100,8 @@ import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
+import kotlin.math.max
+import kotlin.math.max
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -144,6 +146,9 @@ class AiWorkspaceActivity : AppCompatActivity() {
 
         /** Bound on the reasoning text kept in one card; the rest is dropped. */
         private const val REASONING_MAX_CHARS = 16_000
+
+        /** Messages rendered per lazy-history batch. */
+        private const val HISTORY_BATCH = 50
 
         /**
          * Tool output longer than this is collapsed to its first lines with a
@@ -255,6 +260,12 @@ class AiWorkspaceActivity : AppCompatActivity() {
     // chat (persistent)
     private lateinit var chatScroll: ScrollView
     private lateinit var chatMessages: LinearLayout
+    private lateinit var welcomeHero: LinearLayout
+    private lateinit var scrollBottomFab: TextView
+    private var renderedFromIndex = 0
+    private var loadedEarlierBatches = 0
+    private val historyVisibleLimit: Int
+        get() = HISTORY_BATCH * (loadedEarlierBatches + 1)
     private lateinit var input: EditText
     private lateinit var sendButton: Button
     // Unified thinking block (reference style): pulsing red dots + title with
@@ -863,6 +874,8 @@ class AiWorkspaceActivity : AppCompatActivity() {
         thinkingLive = false
         thinkingTickerStopper?.invoke()
         thinkingBlock.visibility = View.GONE
+        renderedFromIndex = 0
+        loadedEarlierBatches = 0
         contextBadge.visibility = View.GONE
         renderSessionHistory()
         resetTokenCounter()
@@ -984,7 +997,70 @@ class AiWorkspaceActivity : AppCompatActivity() {
             setPadding(dp(8), dp(8), dp(8), dp(8))
         }
         chatScroll = ScrollView(this).apply { addView(chatMessages) }
-        chatWrapper.addView(chatScroll, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
+
+        // Empty-state hero: ✦ + title + subtitle, visible when the
+        // transcript is empty (hidden once the first message lands).
+        welcomeHero = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER
+            setPadding(dp(32), dp(80), dp(32), dp(24))
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT,
+            )
+        }
+        welcomeHero.addView(TextView(this).apply {
+            text = "✦"
+            setTextColor(ChatTheme.thinkingAccent(this@AiWorkspaceActivity))
+            textSize = 34f
+            gravity = Gravity.CENTER
+        })
+        welcomeHero.addView(TextView(this).apply {
+            text = t("What can I help you with?", "무엇을 도와드릴까요?")
+            setTextColor(ChatTheme.userBubbleText(this@AiWorkspaceActivity))
+            textSize = 22f
+            setTypeface(null, Typeface.BOLD)
+            gravity = Gravity.CENTER
+            setPadding(0, dp(12), 0, 0)
+        })
+        welcomeHero.addView(TextView(this).apply {
+            text = t("Ask anything — code, fixes, refactors, tests.", "코드·수정·리팩토링·테스트 무엇이든 물어보세요.")
+            setTextColor(ChatTheme.metaText(this@AiWorkspaceActivity))
+            textSize = 13f
+            gravity = Gravity.CENTER
+            setPadding(0, dp(6), 0, 0)
+        })
+        chatWrapper.addView(welcomeHero, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f,
+        ))
+
+        // chatScroll sits in a FrameLayout with a scroll-to-bottom pill overlay.
+        val chatScrollHost = android.widget.FrameLayout(this)
+        chatScrollHost.addView(chatScroll, android.widget.FrameLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT,
+        ))
+        scrollBottomFab = TextView(this).apply {
+            text = "▼"
+            textSize = 14f
+            setTextColor(StudioUi.palette.onAccent)
+            gravity = Gravity.CENTER
+            background = AiUiKit.rounded(AiUiKit.withAlpha(StudioUi.palette.accent, 0.85f), dp(999))
+            visibility = View.GONE
+            layoutParams = android.widget.FrameLayout.LayoutParams(
+                dp(40), dp(40), android.view.Gravity.BOTTOM or android.view.Gravity.CENTER_HORIZONTAL,
+            ).apply { setMargins(0, 0, 0, dp(10)) }
+            setOnClickListener {
+                chatScroll.post { chatScroll.fullScroll(View.FOCUS_DOWN) }
+                visibility = View.GONE
+            }
+        }
+        chatScrollHost.addView(scrollBottomFab)
+        chatWrapper.addView(chatScrollHost, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f,
+        ))
+        chatScroll.viewTreeObserver.addOnScrollChangedListener {
+            val atBottom = chatScroll.scrollY >= chatScroll.getChildAt(0).height - chatScroll.height - dp(80)
+            scrollBottomFab.visibility = if (atBottom) View.GONE else View.VISIBLE
+        }
 
         // Unified thinking block — pulsing red dots + title (elapsed) +
         // collapsible dim reasoning body. Replaces the old one-line ticker.
@@ -2616,6 +2692,7 @@ class AiWorkspaceActivity : AppCompatActivity() {
 
     private fun renderSessionHistory() {
         chatMessages.removeAllViews()
+        updateWelcomeVisibility()
         liveToolCards.clear()
         streamingView = null
         streamingCard = null
@@ -2624,7 +2701,22 @@ class AiWorkspaceActivity : AppCompatActivity() {
         restoreChangedFilesFromSession()
         val sessionId = engine.currentSessionId() ?: return
         val messages = engine.sessionMessages(sessionId)
-        for (msg in messages) {
+        // Lazy history: render only the newest HISTORY_BATCH messages; a
+        // "Load earlier" chip prepends older batches (scroll-adjusted).
+        renderedFromIndex = max(0, messages.size - HISTORY_BATCH)
+        if (renderedFromIndex > 0) {
+            val chip = TextView(this).apply {
+                text = t("↑ Load earlier messages", "↑ 이전 메시지 불러오기")
+                setTextColor(ChatTheme.metaText(this@AiWorkspaceActivity))
+                textSize = 12f
+                gravity = Gravity.CENTER
+                setPadding(dp(12), dp(10), dp(12), dp(10))
+                setOnClickListener { loadEarlierMessages(messages) }
+            }
+            chatMessages.addView(chip)
+        }
+        for (mi in renderedFromIndex until messages.size) {
+            val msg = messages[mi]
             val role = msg.optString("role", "assistant")
             val parts = OcMessage.parts(msg)
             val sb = StringBuilder()
@@ -2647,6 +2739,56 @@ class AiWorkspaceActivity : AppCompatActivity() {
         }
         // Reopening the activity loses the ScrollView state; land the user on
         // the newest message instead of the top of the restored transcript.
+    }
+
+    /**
+     * Prepends the previous HISTORY_BATCH messages above the currently
+     * rendered ones. Scroll is preserved by measuring the added height.
+     */
+    private fun loadEarlierMessages(messages: List<org.json.JSONObject>) {
+        if (renderedFromIndex == 0) return
+        val scrollYBefore = chatScroll.scrollY
+        val contentHBefore = chatMessages.height
+        val newFrom = max(0, renderedFromIndex - HISTORY_BATCH)
+        val batch = messages.subList(newFrom, renderedFromIndex)
+        // Remove the "Load earlier" chip, insert batch views, re-add chip.
+        if (chatMessages.childCount > 0) chatMessages.removeViewAt(0)
+        for (msg in batch.asReversed()) {
+            val role = msg.optString("role", "assistant")
+            val parts = OcMessage.parts(msg)
+            val sb = StringBuilder()
+            val toolParts = mutableListOf<JSONObject>()
+            for (i in 0 until parts.length()) {
+                val part = parts.optJSONObject(i) ?: continue
+                when (part.optString("type")) {
+                    "text" -> sb.append(part.optString("text"))
+                    "tool" -> toolParts.add(part)
+                    "reasoning" -> addHistoryReasoning(part.optString("text"))
+                }
+            }
+            if (sb.isNotBlank()) {
+                if (role == "user") addUserBubble(sb.toString().trim()) else addAssistantBubble(sb.toString().trim())
+            }
+            for (part in toolParts) addToolCardFromPart(part, scrollToBottom = false)
+        }
+        renderedFromIndex = newFrom
+        loadedEarlierBatches++
+        if (renderedFromIndex > 0) {
+            val chip = TextView(this).apply {
+                text = t("↑ Load earlier messages", "↑ 이전 메시지 불러오기")
+                setTextColor(ChatTheme.metaText(this@AiWorkspaceActivity))
+                textSize = 12f
+                gravity = Gravity.CENTER
+                setPadding(dp(12), dp(10), dp(12), dp(10))
+                setOnClickListener { loadEarlierMessages(messages) }
+            }
+            chatMessages.addView(chip, 0)
+        }
+        // Keep the previously-top message in the same viewport position.
+        chatScroll.post {
+            val addedH = chatMessages.height - contentHBefore
+            chatScroll.scrollTo(0, (scrollYBefore + addedH).coerceAtLeast(0))
+        }
         scrollChatToBottom()
     }
 
@@ -2678,7 +2820,14 @@ class AiWorkspaceActivity : AppCompatActivity() {
     }
 
     private fun scrollChatToBottom() {
+        updateWelcomeVisibility()
         chatScroll.post { chatScroll.fullScroll(View.FOCUS_DOWN) }
+    }
+
+    /** Welcome hero shows only when the transcript is completely empty. */
+    private fun updateWelcomeVisibility() {
+        if (!::welcomeHero.isInitialized || !::chatMessages.isInitialized) return
+        welcomeHero.visibility = if (chatMessages.childCount == 0) View.VISIBLE else View.GONE
     }
 
     // ------------------------------------------------------------- engine glue
@@ -2729,6 +2878,8 @@ class AiWorkspaceActivity : AppCompatActivity() {
                 thinkingLive = false
         thinkingTickerStopper?.invoke()
         thinkingBlock.visibility = View.GONE
+        renderedFromIndex = 0
+        loadedEarlierBatches = 0
             }
 
             override fun onToolCall(
@@ -2827,6 +2978,8 @@ class AiWorkspaceActivity : AppCompatActivity() {
                     thinkingLive = false
         thinkingTickerStopper?.invoke()
         thinkingBlock.visibility = View.GONE
+        renderedFromIndex = 0
+        loadedEarlierBatches = 0
                     if (::retryView.isInitialized) {
                         retryView.visibility = View.GONE
                         retryTickToken++
@@ -2838,6 +2991,8 @@ class AiWorkspaceActivity : AppCompatActivity() {
                 thinkingLive = false
         thinkingTickerStopper?.invoke()
         thinkingBlock.visibility = View.GONE
+        renderedFromIndex = 0
+        loadedEarlierBatches = 0
                 if (::retryView.isInitialized) {
                     retryView.visibility = View.GONE
                     retryTickToken++
