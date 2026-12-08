@@ -325,7 +325,7 @@ fun StudioApp(host: StudioHost) {
     fun showFindDialog() {
         val editor = EditorPaneState.editor ?: return
         val input = EditText(context).apply { hint = "Find text"; setSingleLine(true) }
-        AlertDialog.Builder(context)
+        AlertDialog.Builder(context, R.style.Theme_MobileStudio_Dialog)
             .setTitle("Find")
             .setView(input)
             .setPositiveButton("Find") { _, _ ->
@@ -342,7 +342,7 @@ fun StudioApp(host: StudioHost) {
     fun showGoToLineDialog() {
         val editor = EditorPaneState.editor ?: return
         val input = EditText(context).apply { hint = "Line number"; setSingleLine(true) }
-        AlertDialog.Builder(context)
+        AlertDialog.Builder(context, R.style.Theme_MobileStudio_Dialog)
             .setTitle("Go to Line")
             .setView(input)
             .setPositiveButton("Go") { _, _ ->
@@ -1068,10 +1068,20 @@ private fun EditorPane(
                 modifier = Modifier
                     .weight(1f)
                     .fillMaxWidth()
-                    .background(ide.window),
+                    .background(Color(ide.p.editorBg)),
                 contentAlignment = Alignment.Center,
             ) {
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    // Hero: glowing ✦ mark above the title.
+                    Box(
+                        modifier = Modifier
+                            .size(64.dp)
+                            .background(ide.accent.copy(alpha = 0.14f), androidx.compose.foundation.shape.CircleShape),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text("✦", color = ide.accent, fontSize = 30.sp, fontWeight = FontWeight.Bold)
+                    }
+                    Spacer(modifier = Modifier.height(14.dp))
                     Text(
                         text = AppLanguage.string(activity, R.string.welcome_title),
                         style = MaterialTheme.typography.titleMedium,
@@ -1088,6 +1098,12 @@ private fun EditorPane(
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         IdeAction(text = AppLanguage.string(activity, R.string.welcome_new_file), onClick = { showNewFileDialog(activity) }, primary = true)
                         IdeAction(text = AppLanguage.string(activity, R.string.welcome_new_project), onClick = { showNewProjectDialog(host) })
+                    }
+                    Spacer(modifier = Modifier.height(18.dp))
+                    // Quick-start suggestion chips under the hero.
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        IdeAction(text = "Recent Projects", onClick = { showRecentProjectsDialog(activity) })
+                        IdeAction(text = "Recent Files", onClick = { showRecentFilesDialog(activity) })
                     }
                     Spacer(modifier = Modifier.height(16.dp))
                 }
@@ -1390,6 +1406,7 @@ private fun BottomPanel(
             )
             BottomPanelTab(
                 label = AppLanguage.string(activity, R.string.tab_shell),
+                badge = if (host.studioIsBuildRunning) "●" else null,
                 active = pane == "terminal",
                 onClick = { onPaneChange("terminal") },
             )
@@ -3130,12 +3147,29 @@ private data class StudioRailItem(val id: String, val glyph: String, val label: 
 @Composable
 private fun StudioRailButton(item: StudioRailItem, active: Boolean, onClick: () -> Unit) {
     val ide = LocalIdeColors.current
-    Column(
-        modifier = Modifier.width(54.dp).height(54.dp).clickable(onClick = onClick).semantics { contentDescription = item.label },
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.Center,
+    // Active state: 3dp accent bar on the LEFT edge + tinted pill background,
+    // so the selected rail destination reads instantly.
+    Row(
+        modifier = Modifier
+            .width(54.dp)
+            .height(54.dp)
+            .background(
+                if (active) ide.accent.copy(alpha = 0.14f) else Color.Transparent,
+            )
+            .clickable(onClick = onClick)
+            .semantics { contentDescription = item.label },
     ) {
-        Box(modifier = Modifier.width(22.dp).height(2.dp).background(if (active) ide.accent else Color.Transparent))
+        Box(
+            modifier = Modifier
+                .width(3.dp)
+                .fillMaxHeight()
+                .background(if (active) ide.accent else Color.Transparent),
+        )
+        Column(
+            modifier = Modifier.width(51.dp).fillMaxHeight(),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.Center,
+        ) {
         Text(
             text = item.glyph,
             color = when {
@@ -3146,7 +3180,8 @@ private fun StudioRailButton(item: StudioRailItem, active: Boolean, onClick: () 
             fontSize = 16.sp,
             fontWeight = if (item.id == "terminal") FontWeight.Bold else FontWeight.Normal,
         )
-        Text(text = item.label, color = if (active) ide.text else ide.textSoft, fontSize = 9.sp, maxLines = 1)
+            Text(text = item.label, color = if (active) ide.text else ide.textSoft, fontSize = 9.sp, maxLines = 1)
+        }
     }
 }
 

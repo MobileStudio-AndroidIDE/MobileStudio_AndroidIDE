@@ -1106,12 +1106,35 @@ class AiWorkspaceActivity : AppCompatActivity() {
 
     private fun buildInputRow(): View {
         val p = StudioUi.palette
+        // Composer: single rounded container with border, attach/mic inside,
+        // circular accent send/stop button on the right.
         val row = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             background = AiUiKit.rounded(p.surface, 0)
             setPadding(dp(10), dp(8), dp(10), dp(8))
         }
+        val container = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            background = AiUiKit.rounded(p.surface2, dp(18), strokeColor = p.border, strokePx = dp(1))
+            setPadding(dp(4), dp(4), dp(4), dp(4))
+            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+        }
+        container.addView(
+            AiUiKit.actionChip(this, "📎") { _ -> pickAttachment() },
+            LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.WRAP_CONTENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT,
+            ).apply { marginEnd = dp(2) },
+        )
+        container.addView(
+            AiUiKit.actionChip(this, "🎤") { _ -> startVoiceInput() },
+            LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.WRAP_CONTENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT,
+            ).apply { marginEnd = dp(4) },
+        )
         input = EditText(this).apply {
             hint = t("Ask the agent…", "에이전트에게 요청…")
             setHintTextColor(p.muted)
@@ -1120,8 +1143,8 @@ class AiWorkspaceActivity : AppCompatActivity() {
             maxLines = 6
             inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE
             imeOptions = EditorInfo.IME_ACTION_SEND
-            background = AiUiKit.rounded(p.surface2, dp(14), strokeColor = p.border, strokePx = dp(1))
-            setPadding(dp(14), dp(10), dp(14), dp(10))
+            background = null
+            setPadding(dp(8), dp(6), dp(8), dp(6))
             layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
             setOnEditorActionListener { _, actionId, _ ->
                 if (actionId == EditorInfo.IME_ACTION_SEND) { send(); true } else false
@@ -1148,32 +1171,23 @@ class AiWorkspaceActivity : AppCompatActivity() {
                 }
             })
         }
+        container.addView(input)
         sendButton = Button(this).apply {
-            text = t("Send", "전송")
+            text = "↑"
             isAllCaps = false
+            textSize = 18f
             setTextColor(p.onAccent)
-            background = AiUiKit.rippleContent(this@AiWorkspaceActivity, p.accent, dp(14))
+            setTypeface(null, Typeface.BOLD)
+            setPadding(0, 0, 0, 0)
+            background = AiUiKit.rippleContent(this@AiWorkspaceActivity, p.accent, dp(999))
+            layoutParams = LinearLayout.LayoutParams(dp(38), dp(38)).apply { marginStart = dp(4) }
             setOnClickListener {
                 if (engineState == OcEngine.AgentState.GENERATING || engineState == OcEngine.AgentState.THINKING) engine.stop()
                 else send()
             }
         }
-        row.addView(
-            AiUiKit.actionChip(this, "📎") { _ -> pickAttachment() },
-            LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.WRAP_CONTENT,
-                LinearLayout.LayoutParams.WRAP_CONTENT,
-            ).apply { marginEnd = dp(4) },
-        )
-        row.addView(
-            AiUiKit.actionChip(this, "🎤") { _ -> startVoiceInput() },
-            LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.WRAP_CONTENT,
-                LinearLayout.LayoutParams.WRAP_CONTENT,
-            ).apply { marginEnd = dp(4) },
-        )
-        row.addView(input)
-        row.addView(sendButton, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { marginStart = dp(8) })
+        container.addView(sendButton)
+        row.addView(container)
         return row
     }
 
@@ -1657,16 +1671,23 @@ class AiWorkspaceActivity : AppCompatActivity() {
 
     private fun addUserBubble(text: String) {
         val p = StudioUi.palette
+        // User bubble: right-aligned, soft accent tint + subtle border,
+        // 14dp radius, capped at ~85% of the row.
         val card = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            background = AiUiKit.rounded(p.accent, dp(12))
-            setPadding(dp(12), dp(9), dp(12), dp(9))
+            background = AiUiKit.rounded(
+                AiUiKit.withAlpha(p.accent, 0.30f),
+                dp(14),
+                strokeColor = AiUiKit.withAlpha(p.accent, 0.55f),
+                strokePx = dp(1),
+            )
+            setPadding(dp(12), dp(10), dp(12), dp(10))
         }
         card.addView(TextView(this).apply {
             this.text = text
             setTextColor(p.onAccent)
             textSize = StudioUi.TypeBody
-            setLineSpacing(dp(2).toFloat(), 1.05f)
+            setLineSpacing(dp(2).toFloat(), 1.08f)
             setTextIsSelectable(true)
         })
         // Speech bubble: WRAP_CONTENT card inside a MATCH_PARENT horizontal row
@@ -1698,13 +1719,15 @@ class AiWorkspaceActivity : AppCompatActivity() {
             setLineSpacing(dp(3).toFloat(), 1.08f)
             setTextIsSelectable(true)
         }
-        val card = AiUiKit.card(this, radiusDp = 12, color = p.surface, elevated = true).apply {
+        // Flat surface with a subtle border (no heavy elevation), 14dp radius.
+        val card = AiUiKit.card(this, radiusDp = 14, color = p.surface, elevated = false).apply {
             setPadding(dp(12), dp(10), dp(12), dp(10))
             layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
                 .apply { setMargins(dp(8), dp(6), dp(8), dp(6)) }
+            background = AiUiKit.rounded(p.surface, dp(14), strokeColor = p.border, strokePx = dp(1))
         }
         val header = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
-        header.addView(AiUiKit.circle(this, "AI", AiUiKit.withAlpha(p.accent, 0.22f), p.accent, 22))
+        header.addView(AiUiKit.circle(this, "✦", AiUiKit.withAlpha(p.accent, 0.22f), p.accent, 22))
         header.addView(TextView(this).apply {
             text = t("Agent", "에이전트")
             setTextColor(p.textSoft)
@@ -1712,10 +1735,17 @@ class AiWorkspaceActivity : AppCompatActivity() {
             setTypeface(null, Typeface.BOLD)
             setPadding(dp(8), 0, 0, 0)
         })
+        header.addView(View(this), LinearLayout.LayoutParams(0, 0, 1f))
+        header.addView(TextView(this).apply {
+            text = SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date())
+            setTextColor(p.muted)
+            textSize = 10f
+        })
         card.addView(header)
         card.addView(content)
         val footer = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.END
             setPadding(0, dp(6), 0, 0)
         }
         footer.addView(AiUiKit.actionChip(this, t("Copy", "복사")) { _ ->
@@ -2540,8 +2570,15 @@ class AiWorkspaceActivity : AppCompatActivity() {
                 if (state != OcEngine.AgentState.GENERATING) {
                     if (::tokenCounter.isInitialized) updateTokenCount()
                 }
-                sendButton.text = if (state == OcEngine.AgentState.GENERATING || state == OcEngine.AgentState.THINKING)
-                    t("Stop", "중지") else t("Send", "전송")
+                // Send is the circular ↑ button; while generating it morphs
+                // into a red ■ stop button (same target, no layout jump).
+                val busy = state == OcEngine.AgentState.GENERATING || state == OcEngine.AgentState.THINKING
+                sendButton.text = if (busy) "■" else "↑"
+                sendButton.background = AiUiKit.rippleContent(
+                    this@AiWorkspaceActivity,
+                    if (busy) StudioUi.palette.error else StudioUi.palette.accent,
+                    dp(999),
+                )
                 val p = StudioUi.palette
                 val (label, color) = when (state) {
                     OcEngine.AgentState.THINKING -> t("Thinking…", "생각 중…") to p.info
