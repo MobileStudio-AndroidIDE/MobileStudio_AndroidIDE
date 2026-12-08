@@ -905,10 +905,39 @@ class AiWorkspaceActivity : AppCompatActivity() {
     private fun showTab(tab: Tab) {
         activeTab = tab
         content.removeAllViews()
-        content.addView(
-            if (tab == Tab.CHAT) chatScreen() else panelScreen(tab),
-            FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT),
-        )
+        // P5 two-pane: on wide screens (≥600dp, i.e. landscape/tablet) a
+        // non-chat panel sits beside the conversation instead of replacing
+        // it — the agent stays visible while tool output streams on the right.
+        val isWide = resources.configuration.screenWidthDp >= 600
+        when {
+            tab == Tab.CHAT -> content.addView(
+                chatScreen(),
+                FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT),
+            )
+            isWide -> {
+                val split = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+                split.addView(
+                    chatScreen(),
+                    LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 0.58f),
+                )
+                split.addView(
+                    View(this).apply { setBackgroundColor(StudioUi.palette.border) },
+                    LinearLayout.LayoutParams(dp(1), ViewGroup.LayoutParams.MATCH_PARENT),
+                )
+                split.addView(
+                    panelScreen(tab),
+                    LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 0.42f),
+                )
+                content.addView(
+                    split,
+                    FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT),
+                )
+            }
+            else -> content.addView(
+                panelScreen(tab),
+                FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT),
+            )
+        }
         updateStatusBar()
     }
 
@@ -1381,6 +1410,7 @@ class AiWorkspaceActivity : AppCompatActivity() {
             setPadding(0, 0, 0, 0)
             background = AiUiKit.rippleContent(this@AiWorkspaceActivity, p.accent, dp(999))
             layoutParams = LinearLayout.LayoutParams(dp(34), dp(34))
+            contentDescription = t("Send message", "메시지 전송")
             setOnClickListener {
                 if (engineState == OcEngine.AgentState.GENERATING || engineState == OcEngine.AgentState.THINKING) engine.stop()
                 else send()
@@ -2075,6 +2105,7 @@ class AiWorkspaceActivity : AppCompatActivity() {
             background = AiUiKit.rippleContent(this@AiWorkspaceActivity, p.surface, dp(10), p.border)
             isClickable = true
             isFocusable = true
+            contentDescription = name
         }
         val header = TextView(this).apply {
             textSize = 11.5f
