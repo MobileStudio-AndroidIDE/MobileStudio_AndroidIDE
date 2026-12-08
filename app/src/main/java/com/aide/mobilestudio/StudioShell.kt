@@ -1315,6 +1315,13 @@ private fun EditorTab(title: String, active: Boolean, dirty: Boolean = false, on
             .background(if (active) Color(ide.p.card) else Color.Transparent)
             .clickable(onClick = onClick),
     ) {
+        // Active tab top indicator bar (VS Code style).
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(2.dp)
+                .background(if (active) ide.accent else Color.Transparent),
+        )
         Row(
             modifier = Modifier
                 .weight(1f)
@@ -1396,20 +1403,23 @@ private fun BottomPanel(
                     ) { change, dragAmount ->
                         change.consume()
                         val minPx = 120f * density.density
-                        val maxPx = 600f * density.density
+                        val maxPx = 720f * density.density
                         val newPx = (startHeightPx - dragAmount.y).coerceIn(minPx, maxPx)
                         onHeightChange(Dp(newPx / density.density))
                     }
                 }
-                .padding(vertical = 5.dp),
+                .padding(vertical = 6.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            // 손잡이 표시 — 드래그 가능 영역임을 알려줌
+            // 드래그 핸들 — 더 크고 명확하게 (터치 영역 24dp)
             Box(
                 modifier = Modifier
-                    .width(44.dp)
-                    .height(4.dp)
-                    .background(Color(ide.p.divider), RoundedCornerShape(2.dp)),
+                    .width(56.dp)
+                    .height(6.dp)
+                    .background(
+                        if (dragging) ide.accent else Color(ide.p.divider),
+                        RoundedCornerShape(3.dp),
+                    ),
             )
         }
         Row(
