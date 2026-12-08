@@ -44,6 +44,7 @@ import com.aide.mobilestudio.ShellRunner
 import com.aide.mobilestudio.StudioUi
 import com.aide.mobilestudio.highlight.LanguageHighlighter
 import com.aide.mobilestudio.DownloadCenter
+import com.aide.mobilestudio.ai.ui.chat.ChatTheme
 import com.aide.mobilestudio.EditorSettings
 import com.aide.mobilestudio.ai.AiSettings
 import com.aide.mobilestudio.ai.opencode.tool.DownloadResult
@@ -249,13 +250,25 @@ class AiWorkspaceActivity : AppCompatActivity() {
 
     // composer attachments
     private var pendingImageBase64: String? = null
+    private lateinit var attachStrip: LinearLayout
 
     // chat (persistent)
     private lateinit var chatScroll: ScrollView
     private lateinit var chatMessages: LinearLayout
     private lateinit var input: EditText
     private lateinit var sendButton: Button
-    private lateinit var thinkingView: TextView
+    // Unified thinking block (reference style): pulsing red dots + title with
+    // elapsed seconds + collapsible dim reasoning body.
+    private lateinit var thinkingBlock: LinearLayout
+    private lateinit var thinkingDots: TextView
+    private lateinit var thinkingTitle: TextView
+    private lateinit var thinkingChevron: TextView
+    private lateinit var thinkingBody: TextView
+    private var thinkingLive = false
+    private var thinkingStartMs = 0L
+    private var thinkingExpanded = true
+    private var thinkingTickerStarter: (() -> Unit)? = null
+    private var thinkingTickerStopper: (() -> Unit)? = null
     private lateinit var retryView: TextView
     private var streamingView: TextView? = null
     private var streamingCard: LinearLayout? = null
@@ -302,6 +315,12 @@ class AiWorkspaceActivity : AppCompatActivity() {
     // API's usage field). When nothing is reported the counter shows "— t/s"
     // instead of a fabricated number.
     private var lastTokensPerSec = 0.0
+
+    // Turn timer: started on submit, stamped onto the assistant meta header
+    // ("Answered · Ns") when the response completes.
+    private var turnStartMs = 0L
+    private var lastTurnSec = -1L
+    private var streamingMeta: TextView? = null
 
     // --- slash commands + @file mentions + context badge ---
 
@@ -776,6 +795,22 @@ class AiWorkspaceActivity : AppCompatActivity() {
         dialog.show()
     }
 
+
+    /** Toggles the reasoning body of the live/finished thinking block. */
+    private fun toggleThinkingExpanded() {
+        thinkingExpanded = !thinkingExpanded
+        thinkingBody.visibility = if (thinkingExpanded) View.VISIBLE else View.GONE
+        thinkingChevron.text = if (thinkingExpanded) "▾" else "▸"
+    }
+
+    /** Header text: "<thinkBase> (Ns)" — elapsed seconds tick live. */
+    private fun paintThinkingTitle() {
+        val elapsed = (System.currentTimeMillis() - thinkingStartMs) / 1000
+        thinkingTitle.text = "$thinkBase (${elapsed}s)"
+        thinkingChevron.text = if (thinkingExpanded) "▾" else "▸"
+        thinkingBody.visibility = if (thinkingExpanded) View.VISIBLE else View.GONE
+    }
+
     private fun showAgentPicker() {
         val agents = runCatching { engine.listAgents() }.getOrDefault(emptyList())
         if (agents.isEmpty()) {
@@ -825,7 +860,9 @@ class AiWorkspaceActivity : AppCompatActivity() {
         streamingView = null
         streamingCard = null
         chatMessages.removeAllViews()
-        thinkingView.visibility = View.GONE
+        thinkingLive = false
+        thinkingTickerStopper?.invoke()
+        thinkingBlock.visibility = View.GONE
         contextBadge.visibility = View.GONE
         renderSessionHistory()
         resetTokenCounter()
@@ -949,13 +986,77 @@ class AiWorkspaceActivity : AppCompatActivity() {
         chatScroll = ScrollView(this).apply { addView(chatMessages) }
         chatWrapper.addView(chatScroll, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
 
-        thinkingView = TextView(this).apply {
-            setTextColor(p.textSoft)
-            textSize = StudioUi.TypeSmall
-            setPadding(dp(12), dp(4), dp(12), dp(4))
+        // Unified thinking block — pulsing red dots + title (elapsed) +
+        // collapsible dim reasoning body. Replaces the old one-line ticker.
+        thinkingBlock = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(16), dp(6), dp(16), dp(6))
             visibility = View.GONE
         }
-        chatWrapper.addView(thinkingView)
+        val tHeader = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        thinkingDots = TextView(this).apply {
+            text = "●"
+            setTextColor(ChatTheme.thinkingAccent(this@AiWorkspaceActivity))
+            textSize = 12f
+            setPadding(0, 0, dp(6), 0)
+        }
+        thinkingTitle = TextView(this).apply {
+            setTextColor(ChatTheme.thinkingAccent(this@AiWorkspaceActivity))
+            textSize = 13f
+            setTypeface(null, Typeface.BOLD)
+        }
+        thinkingChevron = TextView(this).apply {
+            text = "▾"
+            setTextColor(ChatTheme.metaText(this@AiWorkspaceActivity))
+            textSize = 12f
+            setPadding(dp(8), 0, 0, 0)
+        }
+        tHeader.addView(thinkingDots)
+        tHeader.addView(thinkingTitle)
+        tHeader.addView(thinkingChevron)
+        tHeader.setOnClickListener { toggleThinkingExpanded() }
+        thinkingBlock.addView(tHeader)
+        thinkingBody = TextView(this).apply {
+            setTextColor(ChatTheme.reasoningText(this@AiWorkspaceActivity))
+            textSize = 13f
+            setLineSpacing(dp(2).toFloat(), 1.1f)
+            setPadding(dp(18), dp(6), 0, 0)
+            visibility = View.GONE
+        }
+        thinkingBlock.addView(thinkingBody)
+        chatWrapper.addView(thinkingBlock)
+
+        // Elapsed-seconds ticker + pulse animation for the thinking block.
+        val tickRunnable = object : Runnable {
+            override fun run() {
+                if (!thinkingLive) return
+                paintThinkingTitle()
+                handler.postDelayed(this, ChatTheme.TICK_MS)
+            }
+        }
+        val pulseRunnable = object : Runnable {
+            override fun run() {
+                if (!thinkingLive) return
+                thinkingDots.text = when ((System.currentTimeMillis() / ChatTheme.PULSE_MS) % 3) {
+                    0L -> "●"
+                    1L -> "●●"
+                    else -> "●●●"
+                }
+                handler.postDelayed(this, ChatTheme.PULSE_MS)
+            }
+        }
+        thinkingTickerStarter = {
+            thinkingStartMs = System.currentTimeMillis()
+            handler.post(tickRunnable)
+            handler.post(pulseRunnable)
+        }
+        thinkingTickerStopper = {
+            handler.removeCallbacks(tickRunnable)
+            handler.removeCallbacks(pulseRunnable)
+        }
 
         // Transient-failure retry line: shows attempt number, reason and a live
         // countdown. Deliberately not an error bubble — the retry is automatic.
@@ -1106,46 +1207,29 @@ class AiWorkspaceActivity : AppCompatActivity() {
 
     private fun buildInputRow(): View {
         val p = StudioUi.palette
-        // Composer: single rounded container with border, attach/mic inside,
-        // circular accent send/stop button on the right.
-        val row = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            background = AiUiKit.rounded(p.surface, 0)
-            setPadding(dp(10), dp(8), dp(10), dp(8))
+        // Reference-style composer: ONE charcoal container (radius 22) with
+        // the multi-line input on top and a controls row underneath —
+        // attach(+), think(🧠), agent, spacer, model(▾), send(►)/stop(■).
+        val outer = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(10), dp(6), dp(10), dp(10))
         }
         val container = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            background = AiUiKit.rounded(p.surface2, dp(18), strokeColor = p.border, strokePx = dp(1))
-            setPadding(dp(4), dp(4), dp(4), dp(4))
-            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+            orientation = LinearLayout.VERTICAL
+            background = AiUiKit.rounded(ChatTheme.composerBackground(this@AiWorkspaceActivity), dp(ChatTheme.RADIUS_COMPOSER), strokeColor = p.border, strokePx = dp(1))
+            setPadding(dp(14), dp(10), dp(14), dp(8))
         }
-        container.addView(
-            AiUiKit.actionChip(this, "📎") { _ -> pickAttachment() },
-            LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.WRAP_CONTENT,
-                LinearLayout.LayoutParams.WRAP_CONTENT,
-            ).apply { marginEnd = dp(2) },
-        )
-        container.addView(
-            AiUiKit.actionChip(this, "🎤") { _ -> startVoiceInput() },
-            LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.WRAP_CONTENT,
-                LinearLayout.LayoutParams.WRAP_CONTENT,
-            ).apply { marginEnd = dp(4) },
-        )
         input = EditText(this).apply {
-            hint = t("Ask the agent…", "에이전트에게 요청…")
+            hint = t("/ for skills · @ for files", "/ 스킬 · @ 파일 — 입력하세요")
             setHintTextColor(p.muted)
             setTextColor(p.text)
             textSize = StudioUi.TypeBody
-            maxLines = 6
+            minLines = 1
+            maxLines = 8
             inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE
             imeOptions = EditorInfo.IME_ACTION_SEND
             background = null
-            setPadding(dp(8), dp(6), dp(8), dp(6))
-            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+            setPadding(0, dp(2), 0, dp(8))
             setOnEditorActionListener { _, actionId, _ ->
                 if (actionId == EditorInfo.IME_ACTION_SEND) { send(); true } else false
             }
@@ -1172,23 +1256,82 @@ class AiWorkspaceActivity : AppCompatActivity() {
             })
         }
         container.addView(input)
+
+        val controls = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        controls.addView(
+            AiUiKit.actionChip(this, "+") { _ -> pickAttachment() }.apply {
+                contentDescription = t("Attach image or file", "이미지/파일 첨부")
+                textSize = 16f
+            },
+            LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.WRAP_CONTENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT,
+            ).apply { marginEnd = dp(4) },
+        )
+        thinkChip = AiUiKit.actionChip(this, thinkChipLabel()) { _ -> toggleThinkMode() }
+        controls.addView(
+            thinkChip,
+            LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.WRAP_CONTENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT,
+            ).apply { marginEnd = dp(4) },
+        )
+        controls.addView(
+            AiUiKit.pill(this, engine.currentAgentName(), AiUiKit.withAlpha(p.accent, 0.14f), p.accent).apply {
+                setOnClickListener { showAgentPicker() }
+            },
+            LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.WRAP_CONTENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT,
+            ).apply { marginEnd = dp(4) },
+        )
+        controls.addView(View(this), LinearLayout.LayoutParams(0, 0, 1f))
+        controls.addView(
+            AiUiKit.actionChip(this, compactModelLabel() + " ▾") { _ -> showModelPicker() },
+            LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.WRAP_CONTENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT,
+            ).apply { marginEnd = dp(6) },
+        )
         sendButton = Button(this).apply {
-            text = "↑"
+            text = "►"
             isAllCaps = false
-            textSize = 18f
+            textSize = 15f
             setTextColor(p.onAccent)
             setTypeface(null, Typeface.BOLD)
             setPadding(0, 0, 0, 0)
             background = AiUiKit.rippleContent(this@AiWorkspaceActivity, p.accent, dp(999))
-            layoutParams = LinearLayout.LayoutParams(dp(38), dp(38)).apply { marginStart = dp(4) }
+            layoutParams = LinearLayout.LayoutParams(dp(34), dp(34))
             setOnClickListener {
                 if (engineState == OcEngine.AgentState.GENERATING || engineState == OcEngine.AgentState.THINKING) engine.stop()
                 else send()
             }
         }
-        container.addView(sendButton)
-        row.addView(container)
-        return row
+        controls.addView(sendButton)
+        container.addView(controls)
+        outer.addView(container)
+
+        // Attachment preview strip: thumbnail + remove for the pending image.
+        attachStrip = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(14), dp(6), dp(14), 0)
+            visibility = View.GONE
+        }
+        outer.addView(attachStrip)
+
+        // Dim hint line referencing slash skills (matches the reference).
+        outer.addView(TextView(this).apply {
+            text = t("/ for skills · @ to mention files", "/로 스킬을 사용할 수 있습니다 · @로 파일을 언급하세요")
+            setTextColor(p.muted)
+            textSize = 10f
+            setPadding(dp(14), dp(4), dp(14), 0)
+        })
+
+        return outer
     }
 
     private fun send() {
@@ -1210,6 +1353,8 @@ class AiWorkspaceActivity : AppCompatActivity() {
         if (slashText.startsWith("/") && image == null && handleSlashInput(slashText)) return
         input.setText("")
         pendingImageBase64 = null
+        paintAttachStrip()
+        turnStartMs = System.currentTimeMillis()
         addUserBubble(if (image != null) "🖼 " + text.ifBlank { t("(image attached)", "(이미지 첨부)") } else text)
         streamingView = null
         streamingCard = null
@@ -1233,6 +1378,50 @@ class AiWorkspaceActivity : AppCompatActivity() {
             }
     }
 
+    /**
+     * Reference-style attachment strip: a 56dp thumbnail of the pending image
+     * with a ✕ remove button. Hidden when nothing is attached.
+     */
+    private fun paintAttachStrip() {
+        if (!::attachStrip.isInitialized) return
+        attachStrip.removeAllViews()
+        val b64 = pendingImageBase64
+        if (b64 == null) {
+            attachStrip.visibility = View.GONE
+            return
+        }
+        attachStrip.visibility = View.VISIBLE
+        val bytes = runCatching { android.util.Base64.decode(b64, android.util.Base64.NO_WRAP) }.getOrNull()
+        val thumb = android.widget.ImageView(this).apply {
+            if (bytes != null) {
+                val bmp = android.graphics.BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
+                setImageBitmap(bmp)
+            }
+            scaleType = android.widget.ImageView.ScaleType.CENTER_CROP
+            background = AiUiKit.rounded(StudioUi.palette.surface2, dp(10), strokeColor = StudioUi.palette.accent, strokePx = dp(2))
+            layoutParams = LinearLayout.LayoutParams(dp(56), dp(56))
+        }
+        attachStrip.addView(thumb)
+        val counter = TextView(this).apply {
+            text = "1/1"
+            setTextColor(ChatTheme.metaText(this@AiWorkspaceActivity))
+            textSize = 10f
+            typeface = Typeface.MONOSPACE
+            setPadding(dp(6), 0, 0, 0)
+        }
+        attachStrip.addView(counter)
+        attachStrip.addView(TextView(this).apply {
+            text = "✕"
+            setTextColor(StudioUi.palette.textSoft)
+            textSize = 13f
+            setPadding(dp(10), dp(4), dp(10), dp(4))
+            setOnClickListener {
+                pendingImageBase64 = null
+                paintAttachStrip()
+            }
+        })
+    }
+
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
         if (requestCode != REQUEST_ATTACHMENT || resultCode != RESULT_OK) return
@@ -1246,6 +1435,7 @@ class AiWorkspaceActivity : AppCompatActivity() {
                     return@runCatching
                 }
                 pendingImageBase64 = android.util.Base64.encodeToString(bytes, android.util.Base64.NO_WRAP)
+                paintAttachStrip()
                 Toast.makeText(this, t("Image attached", "이미지 첨부됨"), Toast.LENGTH_SHORT).show()
             } else {
                 val text = contentResolver.openInputStream(uri)?.use { it.bufferedReader().readText() }
@@ -1713,40 +1903,58 @@ class AiWorkspaceActivity : AppCompatActivity() {
 
     private fun assistantCard(): Pair<LinearLayout, TextView> {
         val p = StudioUi.palette
+        // Reference style: NO card, NO border — plain left-aligned markdown
+        // with a dim "Answered · Ns ▸" meta header that collapses the turn.
         val content = TextView(this).apply {
             setTextColor(p.text)
             textSize = StudioUi.TypeBody
             setLineSpacing(dp(3).toFloat(), 1.08f)
             setTextIsSelectable(true)
         }
-        // Flat surface with a subtle border (no heavy elevation), 14dp radius.
-        val card = AiUiKit.card(this, radiusDp = 14, color = p.surface, elevated = false).apply {
-            setPadding(dp(12), dp(10), dp(12), dp(10))
-            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
-                .apply { setMargins(dp(8), dp(6), dp(8), dp(6)) }
-            background = AiUiKit.rounded(p.surface, dp(14), strokeColor = p.border, strokePx = dp(1))
+        val card = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(16), dp(6), dp(16), dp(6))
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+            ).apply { setMargins(dp(8), dp(6), dp(8), dp(6)) }
         }
-        val header = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
-        header.addView(AiUiKit.circle(this, "✦", AiUiKit.withAlpha(p.accent, 0.22f), p.accent, 22))
-        header.addView(TextView(this).apply {
-            text = t("Agent", "에이전트")
-            setTextColor(p.textSoft)
-            textSize = 11f
+        val header = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        val meta = TextView(this).apply {
+            text = t("Answered", "대답했습니다")
+            setTextColor(ChatTheme.metaText(this@AiWorkspaceActivity))
+            textSize = 12f
             setTypeface(null, Typeface.BOLD)
-            setPadding(dp(8), 0, 0, 0)
-        })
-        header.addView(View(this), LinearLayout.LayoutParams(0, 0, 1f))
-        header.addView(TextView(this).apply {
-            text = SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date())
-            setTextColor(p.muted)
-            textSize = 10f
-        })
+        }
+        val metaTime = TextView(this).apply {
+            setTextColor(ChatTheme.metaText(this@AiWorkspaceActivity))
+            textSize = 12f
+            setPadding(dp(6), 0, 0, 0)
+        }
+        val chevron = TextView(this).apply {
+            text = "▾"
+            setTextColor(ChatTheme.metaText(this@AiWorkspaceActivity))
+            textSize = 12f
+            setPadding(dp(6), 0, 0, 0)
+        }
+        header.addView(meta)
+        header.addView(metaTime)
+        header.addView(chevron)
+        var bodyVisible = true
+        header.setOnClickListener {
+            bodyVisible = !bodyVisible
+            content.visibility = if (bodyVisible) View.VISIBLE else View.GONE
+            chevron.text = if (bodyVisible) "▾" else "▸"
+        }
         card.addView(header)
         card.addView(content)
         val footer = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.END
-            setPadding(0, dp(6), 0, 0)
+            setPadding(0, dp(4), 0, 0)
         }
         footer.addView(AiUiKit.actionChip(this, t("Copy", "복사")) { _ ->
             val cm = getSystemService(Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
@@ -1758,6 +1966,11 @@ class AiWorkspaceActivity : AppCompatActivity() {
         })
         card.addView(footer)
         chatMessages.addView(card)
+        if (streamingView == null) {
+            // This is the live streaming card — remember its meta time so the
+            // turn duration can be stamped when the response completes.
+            streamingMeta = metaTime
+        }
         return card to content
     }
 
@@ -2007,24 +2220,23 @@ class AiWorkspaceActivity : AppCompatActivity() {
 
     private fun createReasoningView(): ReasoningView {
         val p = StudioUi.palette
+        // Reference style: 💡 + dim smaller reasoning text, no card/border.
         val card = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            background = AiUiKit.rounded(AiUiKit.withAlpha(p.accent, 0.08f), dp(10))
-            setPadding(dp(12), dp(8), dp(12), dp(8))
+            setPadding(dp(18), dp(4), dp(12), dp(4))
             layoutParams = LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.WRAP_CONTENT,
-            ).apply { setMargins(dp(8), dp(4), dp(8), dp(4)) }
+            ).apply { setMargins(dp(8), dp(2), dp(8), dp(2)) }
         }
         val header = TextView(this).apply {
-            setTextColor(p.accent)
-            textSize = StudioUi.TypeSmall
-            setTypeface(null, Typeface.BOLD)
+            setTextColor(ChatTheme.metaText(this@AiWorkspaceActivity))
+            textSize = 12f
         }
         val body = TextView(this).apply {
-            setTextColor(p.textSoft)
-            textSize = 11f
-            typeface = Typeface.MONOSPACE
+            setTextColor(ChatTheme.reasoningText(this@AiWorkspaceActivity))
+            textSize = 13f
+            setLineSpacing(dp(2).toFloat(), 1.1f)
             setPadding(0, dp(6), 0, 0)
             visibility = View.GONE
         }
@@ -2050,28 +2262,30 @@ class AiWorkspaceActivity : AppCompatActivity() {
      */
     private fun showReasoning(text: String) {
         if (text.isBlank()) return
-        val view = reasoningView ?: createReasoningView().also { reasoningView = it }
+        // Live reasoning streams into the unified thinking block body (dim).
+        if (!thinkingLive) {
+            thinkingLive = true
+            thinkingStartMs = System.currentTimeMillis()
+            thinkingBlock.visibility = View.VISIBLE
+            thinkingTickerStarter?.invoke()
+        }
         val shown = if (text.length > REASONING_MAX_CHARS) {
             text.take(REASONING_MAX_CHARS) + "\n… " +
                 t("reasoning truncated", "추론이 잘렸습니다")
         } else {
             text
         }
-        view.chars = shown.length
-        view.live = true
-        view.body.text = shown
-        view.body.visibility = View.VISIBLE
-        view.expanded = true
-        paintReasoning(view)
+        thinkingBody.text = shown
+        thinkingBody.visibility = if (thinkingExpanded) View.VISIBLE else View.GONE
+        paintThinkingTitle()
         scrollChatToBottom()
     }
 
     private fun finishReasoning() {
-        val view = reasoningView ?: return
-        view.live = false
-        view.expanded = false
-        paintReasoning(view)
-        reasoningView = null
+        // Collapse the live block body; the header stays with elapsed time.
+        thinkingExpanded = false
+        thinkingBody.visibility = View.GONE
+        thinkingChevron.text = "▸"
     }
 
     /** A reasoning part replayed from the session store, collapsed by default. */
@@ -2087,12 +2301,13 @@ class AiWorkspaceActivity : AppCompatActivity() {
 
     private fun paintReasoning(view: ReasoningView) {
         view.header.text = buildString {
-            append("🧠 ")
-            append(if (view.live) t("Thinking", "생각 중") else t("Thought", "사고"))
+            append("💡 ")
+            if (view.live) append(t("Thinking", "생각 중")) else append(t("Thought", "사고"))
             append(" · ").append(view.chars)
-            append(if (view.live) t(" chars", "자") else t(" chars · tap to expand/collapse", "자 · 탭하여 접기/펼치기"))
+            append(t(" chars", "자"))
         }
         view.body.visibility = if (view.expanded) View.VISIBLE else View.GONE
+        view.body.setTextColor(ChatTheme.reasoningText(this))
     }
 
     // ------------------------------------------------------ diff (preview)
@@ -2481,6 +2696,11 @@ class AiWorkspaceActivity : AppCompatActivity() {
                 streamingView?.text = if (isComplete) AiMarkdown.render(this@AiWorkspaceActivity, text) else text
                 scrollChatToBottom()
                 if (isComplete) {
+                    if (turnStartMs > 0) {
+                        lastTurnSec = (System.currentTimeMillis() - turnStartMs) / 1000
+                        streamingMeta?.text = "· ${lastTurnSec}s"
+                    }
+                    streamingMeta = null
                     streamingView = null
                     streamingCard = null
                     updateTokenCount()
@@ -2488,8 +2708,16 @@ class AiWorkspaceActivity : AppCompatActivity() {
             }
 
             override fun onThinking(status: String) = runOnUiThread {
-                thinkBase = status.removeSuffix("...").ifBlank { "Working" }
-                thinkingView.visibility = View.VISIBLE
+                thinkBase = status.removeSuffix("...").ifBlank { t("Thinking", "생각 중") }
+                if (!thinkingLive) {
+                    thinkingLive = true
+                    thinkingStartMs = System.currentTimeMillis()
+                    thinkingExpanded = true
+                    thinkingBody.text = ""
+                    thinkingBlock.visibility = View.VISIBLE
+                    thinkingTickerStarter?.invoke()
+                }
+                paintThinkingTitle()
             }
 
             override fun onReasoning(text: String) = runOnUiThread {
@@ -2498,7 +2726,9 @@ class AiWorkspaceActivity : AppCompatActivity() {
 
             override fun onReasoningDone() = runOnUiThread {
                 finishReasoning()
-                thinkingView.visibility = View.GONE
+                thinkingLive = false
+        thinkingTickerStopper?.invoke()
+        thinkingBlock.visibility = View.GONE
             }
 
             override fun onToolCall(
@@ -2516,18 +2746,17 @@ class AiWorkspaceActivity : AppCompatActivity() {
             }
 
             override fun onToolStart(name: String, args: JSONObject) = runOnUiThread {
-                thinkingView.visibility = View.VISIBLE
-                thinkingView.text = "⚙ " + t("Running", "실행 중") + ": $name"
+                thinkingTitle.text = "⚙ " + t("Running", "실행 중") + ": $name"
                 startToolCard(name, args)
             }
 
             override fun onToolEnd(name: String, result: String) = runOnUiThread {
-                thinkingView.text = "⚙ " + t("Done", "완료") + ": $name"
+                thinkingTitle.text = "⚙ " + t("Done", "완료") + ": $name"
                 finishToolCard(name, null, result, isError = false)
             }
 
             override fun onToolEnd(name: String, args: JSONObject, result: String, isError: Boolean) = runOnUiThread {
-                thinkingView.text = "⚙ " + t("Done", "완료") + ": $name"
+                thinkingTitle.text = "⚙ " + t("Done", "완료") + ": $name"
                 finishToolCard(name, args, result, isError)
             }
 
@@ -2595,7 +2824,9 @@ class AiWorkspaceActivity : AppCompatActivity() {
                 if (state == OcEngine.AgentState.IDLE || state == OcEngine.AgentState.COMPLETED ||
                     state == OcEngine.AgentState.ERROR || state == OcEngine.AgentState.CANCELLED
                 ) {
-                    thinkingView.visibility = View.GONE
+                    thinkingLive = false
+        thinkingTickerStopper?.invoke()
+        thinkingBlock.visibility = View.GONE
                     if (::retryView.isInitialized) {
                         retryView.visibility = View.GONE
                         retryTickToken++
@@ -2604,7 +2835,9 @@ class AiWorkspaceActivity : AppCompatActivity() {
             }
 
             override fun onError(message: String) = runOnUiThread {
-                thinkingView.visibility = View.GONE
+                thinkingLive = false
+        thinkingTickerStopper?.invoke()
+        thinkingBlock.visibility = View.GONE
                 if (::retryView.isInitialized) {
                     retryView.visibility = View.GONE
                     retryTickToken++
