@@ -2437,7 +2437,8 @@ Long press: Toggle Shell panel"""
 
     private fun showRefactorMenu() = showTextMenu(ui("Refactor"), listOf(
         ui("Rename Symbol") to { showRenameSymbolDialog() },
-        ui("Rename File") to { showToast(ui("Use Project Explorer long press to rename")) },
+        // Real rename of the open file (updates open tabs + tree).
+        ui("Rename File") to { currentFile?.let { renameFile(it) } },
         ui("Duplicate Line") to { codeEditor.duplicateCurrentLine() },
         ui("Delete Line") to { codeEditor.deleteCurrentLine() }
     ))

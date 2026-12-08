@@ -2829,7 +2829,12 @@ private fun FilesView(
             }
             activity.studioTreeItems.forEach { item ->
                 key(item.file.absolutePath, item.isExpanded) {
-                    FileTreeRow(item = item) {
+                    FileTreeRow(
+                        item = item,
+                        onRename = { f -> activity.renameFile(f) },
+                        onDelete = { f -> activity.deleteFile(f) },
+                        onNewIn = { _ -> showNewFileDialog(activity) },
+                    ) {
                         if (item.file.isDirectory) activity.studioToggleTreeFolder(item.file)
                         else onPickFile(item.file)
                     }
@@ -3026,8 +3031,15 @@ private fun StatusChip(text: String, ide: com.aide.mobilestudio.ui.ide.IdeColors
     }
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun FileTreeRow(item: FileItem, onClick: () -> Unit) {
+private fun FileTreeRow(
+    item: FileItem,
+    onRename: (File) -> Unit,
+    onDelete: (File) -> Unit,
+    onNewIn: (File) -> Unit,
+    onClick: () -> Unit,
+) {
     val ide = LocalIdeColors.current
     val context = androidx.compose.ui.platform.LocalContext.current
     val isDir = item.file.isDirectory
@@ -3035,7 +3047,32 @@ private fun FileTreeRow(item: FileItem, onClick: () -> Unit) {
     // glyphs for a denser tree.
     val showIcons = EditorSettings.treeShowIcons(context)
     Row(
-        modifier = Modifier.fillMaxWidth().clickable { onClick() }.padding(start = (10 + item.depth * 14).dp, top = 7.dp, bottom = 7.dp, end = 10.dp),
+        modifier = Modifier
+            .fillMaxWidth()
+            .combinedClickable(
+                onClick = onClick,
+                onLongClick = {
+                    // Context menu: rename/delete/duplicate are implemented in
+                    // the host activity — no stub toasts.
+                    val actions = buildList {
+                        if (!item.file.isDirectory) add("Open" to onClick)
+                        add("Rename" to { onRename(item.file) })
+                        add("Delete" to { onDelete(item.file) })
+                        add("Copy path" to {
+                            val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
+                            cm.setPrimaryClip(android.content.ClipData.newPlainText("path", item.file.absolutePath))
+                        })
+                        if (item.file.isDirectory) add("New file inside" to { onNewIn(item.file) })
+                    }
+                    androidx.appcompat.app.AlertDialog.Builder(context, R.style.Theme_MobileStudio_Dialog)
+                        .setTitle(item.file.name)
+                        .setItems(actions.map { it.first }.toTypedArray()) { _, which ->
+                            actions.getOrNull(which)?.second?.invoke()
+                        }
+                        .show()
+                },
+            )
+            .padding(start = (10 + item.depth * 14).dp, top = 7.dp, bottom = 7.dp, end = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         if (isDir) {

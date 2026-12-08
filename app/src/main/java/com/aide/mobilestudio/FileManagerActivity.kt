@@ -193,9 +193,13 @@ class FileManagerActivity : AppCompatActivity() {
             setPadding(dp(8), dp(6), dp(8), dp(6))
         }
 
-        val icon = ImageView(this).apply {
-            setImageResource(fileIcon(file))
-            setColorFilter(StudioUi.color(StudioUi.TextSoft))
+        val icon = TextView(this).apply {
+            // Extension-typed badge (KT/J/XML/…) like the IDE file tree.
+            text = if (file.isDirectory) "📁" else fileBadge(file.name)
+            setTextSize(13f)
+            setTypeface(null, android.graphics.Typeface.BOLD)
+            setTextColor(fileBadgeColor(file.name))
+            gravity = Gravity.CENTER
             layoutParams = LinearLayout.LayoutParams(dp(32), dp(32))
         }
         row.addView(icon)
@@ -208,12 +212,12 @@ class FileManagerActivity : AppCompatActivity() {
         val nameTv = TextView(this).apply {
             text = label
             textSize = 15f
-            setTypeface(null, if (isDir) android.graphics.Typeface.BOLD else android.graphics.Typeface.NORMAL)
+            setTypeface(null, if (file.isDirectory) android.graphics.Typeface.BOLD else android.graphics.Typeface.NORMAL)
             setTextColor(StudioUi.color(StudioUi.Text))
         }
         info.addView(nameTv)
         val detailTv = TextView(this).apply {
-            text = if (isDir) "folder" else "${humanSize(file.length())}  •  ${fmtDate(file.lastModified())}"
+            text = if (file.isDirectory) "folder" else "${humanSize(file.length())}  •  ${fmtDate(file.lastModified())}"
             textSize = 11f
             setTextColor(StudioUi.color(StudioUi.TextSoft))
         }
@@ -259,6 +263,37 @@ class FileManagerActivity : AppCompatActivity() {
                 android.R.drawable.ic_menu_preferences
             else -> android.R.drawable.ic_menu_info_details
         }
+    }
+
+
+    /** Extension badge text (KT, JAVA, XML…) — "·" for others. */
+    private fun fileBadge(name: String): String {
+        val ext = name.substringAfterLast('.', "").lowercase()
+        return when (ext) {
+            "kt", "kts" -> "KT"
+            "java" -> "J"
+            "xml" -> "XML"
+            "gradle" -> "G"
+            "md" -> "MD"
+            "json" -> "{}"
+            "py" -> "PY"
+            "png", "jpg", "jpeg", "webp", "gif" -> "IMG"
+            "apk" -> "APK"
+            "zip" -> "ZIP"
+            else -> "·"
+        }
+    }
+
+    private fun fileBadgeColor(name: String): Int = when (name.substringAfterLast('.', "").lowercase()) {
+        "kt", "kts" -> StudioUi.color(StudioUi.Blue)
+        "java" -> StudioUi.color(StudioUi.Amber)
+        "xml" -> StudioUi.color(StudioUi.Green)
+        "gradle" -> StudioUi.color(StudioUi.Green)
+        "md" -> StudioUi.color(StudioUi.Text)
+        "json" -> StudioUi.color(StudioUi.Amber)
+        "py" -> StudioUi.color(StudioUi.Blue)
+        "apk" -> StudioUi.color(StudioUi.Red)
+        else -> StudioUi.color(StudioUi.Muted)
     }
 
     private fun humanSize(bytes: Long): String {
