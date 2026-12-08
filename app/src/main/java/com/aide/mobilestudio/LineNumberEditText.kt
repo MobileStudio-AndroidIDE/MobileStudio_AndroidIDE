@@ -1079,6 +1079,85 @@ class LineNumberEditText @JvmOverloads constructor(
         if (collapsedLineRanges.isNotEmpty()) {
             drawCollapsedOverlays(canvas, lyt, firstLine, lastLine)
         }
+
+        // uit_minimap (Settings → Editor): scaled-down overview on the right
+        // edge with a viewport indicator. Tap/drag to scroll.
+        if (EditorSettings.minimap(context)) drawMinimap(canvas, lyt)
+    }
+
+    /** Minimap state cached per frame so taps hit-test the same geometry. */
+    private var mmWidth = 0f
+    private var mmLineH = 0f
+    private var mmTotalH = 0f
+    private val minimapPaint = Paint(Paint.ANTI_ALIAS_FLAG)
+
+    private fun drawMinimap(canvas: Canvas, lyt: android.text.Layout) {
+        val density = resources.displayMetrics.density
+        mmWidth = 46 * density
+        val lineCount = lyt.lineCount.coerceAtLeast(1)
+        // Height follows the document length; lines never exceed the view.
+        mmLineH = height.toFloat() / lineCount.coerceAtLeast(1)
+        mmLineH = mmLineH.coerceIn(0.6f, 4f)
+        mmTotalH = lineCount * mmLineH
+        val x0 = width - mmWidth
+
+        // Backdrop
+        minimapPaint.color = palette.gutterBg
+        canvas.drawRect(x0, 0f, width.toFloat(), height.toFloat(), minimapPaint)
+
+        // Lines: tiny bars whose width ∝ line length; current line accent.
+        val maxLen = 80f
+        for (i in 0 until lineCount) {
+            val top = lyt.getLineTop(i)
+            val bottom = lyt.getLineBottom(i)
+            val start = lyt.getLineStart(i)
+            val end = lyt.getLineEnd(i)
+            val len = (end - start).coerceAtLeast(0)
+            val frac = (len / maxLen).coerceIn(0f, 1f)
+            val y = i * mmLineH
+            if (y > height) break
+            minimapPaint.color = if (i == lyt.getLineForOffset(selectionStart.coerceAtLeast(0)))
+                palette.accent else Color.argb(70, 140, 148, 158)
+            canvas.drawRect(
+                x0 + 2 * density, y,
+                x0 + 2 * density + (mmWidth - 4 * density) * frac,
+                y + mmLineH * 0.7f,
+                minimapPaint,
+            )
+        }
+
+        // Viewport indicator: current visible range highlighted.
+        val vpTop = scrollY.toFloat()
+        val vpBottom = (scrollY + height).toFloat()
+        minimapPaint.color = Color.argb(60, 88, 166, 255)
+        canvas.drawRect(
+            x0, vpTop,
+            x0 + mmWidth, vpBottom,
+            minimapPaint,
+        )
+        // Hairline border
+        minimapPaint.color = palette.divider
+        canvas.drawRect(x0, 0f, x0 + density, height.toFloat(), minimapPaint)
+    }
+
+    /** Minimap tap/drag: map a Y position to a document scroll. */
+    override fun onTouchEvent(event: MotionEvent?): Boolean {
+        val e = event ?: return super.onTouchEvent(event)
+        if (EditorSettings.minimap(context) && mmWidth > 0f) {
+            val x0 = width - mmWidth
+            if (e.x >= x0) {
+                val lyt = layout
+                if (lyt != null) {
+                    val line = lyt.lineCount.coerceAtLeast(1)
+                    val frac = (e.y / height).coerceIn(0f, 1f)
+                    val targetLine = ((line - 1) * frac).toInt()
+                    val targetTop = lyt.getLineTop(targetLine)
+                    scrollTo(scrollX, targetTop)
+                }
+                return true
+            }
+        }
+        return super.onTouchEvent(event)
     }
 
     private fun drawFoldMarkers(canvas: Canvas, lyt: android.text.Layout, firstLine: Int, lastLine: Int) {

@@ -987,6 +987,32 @@ private fun EditorPane(
             }
             IdeDivider()
         }
+        // uit_breadcrumbs (Settings → Editor): clickable path segments
+        // (project ▸ folder ▸ file) above the path row.
+        if (EditorSettings.breadcrumbs(activity) && pathText.isNotBlank()) {
+            val segments = pathText.split('/').filter { it.isNotBlank() }
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(Color(ide.p.surface))
+                    .horizontalScroll(rememberScrollState())
+                    .padding(horizontal = 10.dp, vertical = 3.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                segments.forEachIndexed { i, seg ->
+                    Text(
+                        text = seg,
+                        style = IdeMono.path,
+                        color = if (i == segments.lastIndex) ide.text else ide.textSoft,
+                        fontSize = 11.sp,
+                        maxLines = 1,
+                    )
+                    if (i < segments.lastIndex) {
+                        Text("  ›  ", color = ide.muted, fontSize = 11.sp)
+                    }
+                }
+            }
+        }
         // win_show_file_name (Settings → Appearance): hides the file path row
         // under the tab strip.
         if (EditorSettings.winShowFileName(activity)) {
