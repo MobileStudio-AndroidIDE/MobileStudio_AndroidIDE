@@ -968,8 +968,22 @@ class AiWorkspaceActivity : AppCompatActivity() {
         return column
     }
 
+    /** Panel-type accent color — subtle visual coding across the 16 panels. */
+    private fun panelAccent(tab: Tab): Int = when (tab) {
+        Tab.PLAN, Tab.AGENTS, Tab.RESULTS, Tab.LOGS -> StudioUi.palette.info
+        Tab.CHANGES, Tab.DIAGNOSTICS -> StudioUi.palette.warning
+        Tab.FILES, Tab.SEARCH -> StudioUi.palette.success
+        Tab.GIT -> StudioUi.palette.accent
+        Tab.TOOLS, Tab.BUILD, Tab.RESOURCES -> StudioUi.palette.success
+        Tab.TERMINAL -> ChatTheme.thinkingAccent(this)
+        Tab.SESSIONS, Tab.MODELS -> StudioUi.palette.info
+        Tab.SETTINGS -> StudioUi.palette.textSoft
+        else -> StudioUi.palette.accent
+    }
+
     private fun buildPanelHeader(tab: Tab): View {
         val p = StudioUi.palette
+        val accent = panelAccent(tab)
         val row = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
@@ -977,12 +991,17 @@ class AiWorkspaceActivity : AppCompatActivity() {
             background = AiUiKit.rounded(p.surface, 0)
         }
         row.addView(AiUiKit.actionChip(this, "‹ " + t("Chat", "채팅")) { _ -> showTab(Tab.CHAT) })
+        // Accent indicator bar before the title.
+        row.addView(View(this).apply {
+            setBackgroundColor(accent)
+            layoutParams = LinearLayout.LayoutParams(dp(3), dp(20)).apply { marginEnd = dp(8) }
+        })
         row.addView(TextView(this).apply {
             text = t(tab.label, tab.labelKo)
             setTextColor(p.text)
             textSize = StudioUi.TypeBody
             setTypeface(null, Typeface.BOLD)
-            setPadding(dp(10), 0, 0, 0)
+            setPadding(dp(0), 0, 0, 0)
             layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
         })
         return row
