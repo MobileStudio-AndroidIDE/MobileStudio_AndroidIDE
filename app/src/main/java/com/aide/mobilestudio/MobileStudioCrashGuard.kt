@@ -195,14 +195,20 @@ object MobileStudioCrashGuard {
     }
 
     fun writeCrash(context: Context, label: String, throwable: Throwable) {
+        // Mirror the crash into logcat: private crash logs are not readable
+        // from adb on Android 17, which made build-button crashes invisible.
+        runCatching { android.util.Log.e("MobileStudioCrash", "Crash: $label", throwable) }
         runCatching {
             val dir = File(context.filesDir, "logs/error").apply { mkdirs() }
             // Keep max 5 error logs, delete oldest if exceeded
             val existing = dir.listFiles { f -> f.name.startsWith("error-") && f.name.endsWith(".log") }
-                ?.sortedBy { it.lastModified() } ?: emptyList()
+                ?.sortedBy { it.lastModified() }
+                ?.toMutableList() ?: mutableListOf()
+            // `sortedBy` returns an immutable List: toMutableList().removeFirst()
+            // in the old loop threw the copy away, so the condition never
+            // changed and File.delete() spun forever on the main thread.
             while (existing.size >= 5) {
-                existing.firstOrNull()?.delete()
-                existing.toMutableList().removeFirst()
+                runCatching { existing.removeAt(0).delete() }
             }
 
             val dateStr = java.text.SimpleDateFormat("yyyy-MM-dd_HH-mm-ss", java.util.Locale.US).format(java.util.Date())

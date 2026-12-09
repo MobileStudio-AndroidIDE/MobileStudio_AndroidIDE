@@ -252,6 +252,8 @@ class MainActivity : AppCompatActivity(), ContextMenuUtils.FileContextMenuHandle
     private val projectLiveErrors = mutableMapOf<String, List<BuildProblem>>()
     private var buildErrors: List<BuildProblem> = emptyList()
     private var problemsRefreshScheduled = false
+    /** Skips no-op problem refreshes; repeated identical updates froze the UI. */
+    private var lastProblemsSignature: String? = null
     private var swapManager: SwapManager? = null
     private var currentDiagnostics: List<com.aide.mobilestudio.analysis.Diagnostic> = emptyList()
     private var lightbulbView: View? = null
@@ -9667,6 +9669,16 @@ val hasAndroidManifest = File(root, "app/src/main/AndroidManifest.xml").isFile |
             combined = combined.filter { it.file == null || !it.file.absolutePath.startsWith(currentProjectDir?.absolutePath ?: "") }
         }
 
+        // A file watcher can emit the same diagnostics over and over. Mutating
+        // the SnapshotStateList on every pass triggered endless Compose
+        // recomposition and pinned the main thread at 100% CPU. Skip identical
+        // batches before touching any UI state.
+        val signature = combined.joinToString("\n") { p ->
+            "${p.file?.absolutePath}:${p.line}:${p.column}:${p.severity}:${p.message}"
+        }
+        if (signature == lastProblemsSignature) return
+        lastProblemsSignature = signature
+
         // Publish every live/compiled diagnostic to the Compose Problems tab
         // (including warnings and infos), not just a compiler subset.
         editorProblems.clear()
@@ -9682,7 +9694,12 @@ val hasAndroidManifest = File(root, "app/src/main/AndroidManifest.xml").isFile |
             )
         }
 
-        problemsAdapter.updateBatched(combined, batchSize = 50, intervalMs = 1_000L)
+        // The Compose shell never installs the legacy RecyclerView, so this
+        // adapter may not exist. Calling it unconditionally crashed the main
+        // thread on the first live-diagnostics refresh.
+        if (::problemsAdapter.isInitialized) {
+            problemsAdapter.updateBatched(combined, batchSize = 50, intervalMs = 1_000L)
+        }
         updateBadges()
 
         val tabProblems = findViewById<TextView>(R.id.tab_problems)
@@ -10016,8 +10033,10 @@ val hasAndroidManifest = File(root, "app/src/main/AndroidManifest.xml").isFile |
         // Row B spinner (moved up from the deleted build toolbar row)
         findViewById<ProgressBar>(R.id.build_progress)?.visibility =
             if (running) View.VISIBLE else View.INVISIBLE
-        if (running) {
+        if (running && ::buildMonitor.isInitialized) {
             buildMonitor.clear()
+        }
+        if (running) {
             // The first line of output replaces the placeholder; leaving it up
             // would put a note about having never built over the build that is
             // now running.

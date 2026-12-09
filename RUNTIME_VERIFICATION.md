@@ -14,9 +14,26 @@ Method: APK install → `am start` / UI taps → `uiautomator dump` → `logcat`
 | Terminal panel | Tap rail `Shell` (49,460) | Termux-style extra keys render (`pwd`, `ls`, `whoami`, `tools list`, `java`, `gradle`, `clang`, `clangd`). No crash. |
 | Terminal panel resize | `input swipe 360 1085 → 360 800` | Bottom-panel tab row moved `[283,1098]` → `[283,829]` (~269px). Drag resize works. |
 | Problems tab | Tap `Problems` tab | `No problems detected` renders in the pane. No crash. |
+| Build button (after fixes) | Tap top-right `Run build` | No app crash; Gradle actually ran and reported `BUILD FAILED` for the 3-line sample project (expected). `MainActivity` stayed resumed. |
 
 No `FATAL EXCEPTION` / `AndroidRuntime` crash was observed during these flows.
 Final follow-up after the failed project-open attempt: logcat stayed clean (no crash/ANR), `topResumedActivity` was still `MainActivity`, and a screencap showed the normal welcome screen — so the `null root node` from `uiautomator` is an accessibility/tooling hiccup, not an app crash.
+
+## Crashes found and fixed during runtime testing
+
+1. **`problemsAdapter` lateinit** — `renderProblems()` called the legacy adapter on the
+   Compose shell, where it is never initialised. Guarded with `::problemsAdapter.isInitialized`.
+2. **Crash handler infinite loop** — `MobileStudioCrashGuard.writeCrash()` used
+   `existing.toMutableList().removeFirst()` on an immutable `sortedBy()` result, so the
+   `while (existing.size >= 5)` condition never changed and `File.delete()` spun forever on
+   the main thread (100% CPU, input ANR). Fixed with a real mutable list; crashes are now
+   also mirrored to logcat for diagnosis.
+3. **Build button `buildMonitor` lateinit** — `setBuildRunningState()` cleared the legacy
+   build monitor on the Compose shell. Guarded with `::buildMonitor.isInitialized`.
+4. **Redundant refresh loop** — identical diagnostic batches are skipped via a signature
+   check before mutating `editorProblems`, avoiding endless Compose recomposition.
+5. **Splash hand-off** — the splash root now fades to 0 alpha over the last 100ms of the
+   video instead of cutting hard.
 
 ## Not fully verified (and why)
 

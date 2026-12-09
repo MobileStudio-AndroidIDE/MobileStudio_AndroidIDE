@@ -29,6 +29,7 @@ class SplashVideoActivity : AppCompatActivity() {
 
     private val handler = Handler(Looper.getMainLooper())
     private val watchdog = Runnable { launch() }
+    private var fadeRunnable: Runnable? = null
     private var launched = false
     private var videoView: VideoView? = null
 
@@ -55,6 +56,20 @@ class SplashVideoActivity : AppCompatActivity() {
             setOnPreparedListener { mp ->
                 mp.setVideoScalingMode(MediaPlayer.VIDEO_SCALING_MODE_SCALE_TO_FIT_WITH_CROPPING)
                 mp.isLooping = false
+                // Start fading 0.1s before the video ends so the hand-off to
+                // the IDE feels continuous instead of a hard cut.
+                val fadeAt = mp.duration - FADE_LEAD_MS
+                if (fadeAt > 0) {
+                    val fade = Runnable {
+                        root.animate()
+                            .alpha(0f)
+                            .setDuration(FADE_LEAD_MS)
+                            .setInterpolator(android.view.animation.LinearInterpolator())
+                            .start()
+                    }
+                    fadeRunnable = fade
+                    handler.postDelayed(fade, fadeAt)
+                }
             }
             setOnCompletionListener { launch() }
             setOnErrorListener { _, _, _ ->
@@ -112,6 +127,7 @@ class SplashVideoActivity : AppCompatActivity() {
 
     override fun onDestroy() {
         handler.removeCallbacks(watchdog)
+        fadeRunnable?.let { handler.removeCallbacks(it) }
         runCatching { videoView?.stopPlayback() }
         super.onDestroy()
     }
@@ -129,6 +145,7 @@ class SplashVideoActivity : AppCompatActivity() {
         if (launched || isFinishing || isDestroyed) return
         launched = true
         handler.removeCallbacks(watchdog)
+        fadeRunnable?.let { handler.removeCallbacks(it) }
 
         val next = Intent(this, BuildBootActivity::class.java)
         // Keep deep-link extras (project_dir, diagnostics) working.
@@ -142,5 +159,7 @@ class SplashVideoActivity : AppCompatActivity() {
 
     private companion object {
         const val WATCHDOG_MS = 15_000L
+        /** Fade duration, started this many ms before the video ends. */
+        const val FADE_LEAD_MS = 100L
     }
 }
