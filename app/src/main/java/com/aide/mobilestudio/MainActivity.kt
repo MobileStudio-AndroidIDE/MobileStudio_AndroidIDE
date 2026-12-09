@@ -660,6 +660,12 @@ class MainActivity : AppCompatActivity(), ContextMenuUtils.FileContextMenuHandle
                 StudioApp(this@MainActivity)
             }
         }
+        // The Compose shell never installs the View-based panel layouts, but
+        // imperative helpers (long-press build options, background builds,
+        // GradleSync error paths) still touch those Views. Detach a set of
+        // empty stand-ins so those calls no-op instead of throwing
+        // UninitializedPropertyAccessException.
+        ensureImperativeViewFallbacks()
         // bindViews() - removed: Compose-based StudioApp now owns the UI;
         // the old View-based drawer_layout / code_editor / etc. no longer exist.
 
@@ -10246,7 +10252,63 @@ val hasAndroidManifest = File(root, "app/src/main/AndroidManifest.xml").isFile |
     private var lastGradleVersionProject: File? = null
     private var lastGradleVersion: String = ""
 
+    /**
+     * Creates detached stand-ins for the legacy panel/status Views so
+     * imperative callers that were written for the View-based shell stay safe
+     * in the Compose shell. Each stand-in is only created when the real View
+     * was never found by findViewById.
+     */
+    /**
+     * True when the legacy bottom-panel Views exist. The Compose shell never
+     * installs them, so every imperative panel call must check this first.
+     */
+    private val legacyPanelViews: Boolean
+        get() = ::bottomPanel.isInitialized && ::buildOutput.isInitialized && ::buildTreeView.isInitialized
+
+    private fun ensureImperativeViewFallbacks() {
+        if (!::bottomPanel.isInitialized) runCatching {
+            bottomPanel = LinearLayout(this).apply {
+                id = R.id.bottom_panel
+                visibility = View.GONE
+                layoutParams = LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                )
+            }
+        }
+        if (!::drawerLayout.isInitialized) runCatching { drawerLayout = DrawerLayout(this) }
+        if (!::welcomeScreen.isInitialized) runCatching { welcomeScreen = View(this) }
+        if (!::editorContainer.isInitialized) runCatching { editorContainer = View(this) }
+        if (!::tabContainer.isInitialized) runCatching { tabContainer = LinearLayout(this) }
+        if (!::tabScroll.isInitialized) runCatching { tabScroll = HorizontalScrollView(this) }
+        if (!::tvProjectName.isInitialized) runCatching { tvProjectName = TextView(this) }
+        if (!::tvStatusLeft.isInitialized) runCatching { tvStatusLeft = TextView(this) }
+        if (!::tvStatusRight.isInitialized) runCatching { tvStatusRight = TextView(this) }
+        if (!::tvStatusLang.isInitialized) runCatching { tvStatusLang = TextView(this) }
+        if (!::tvStatusCursor.isInitialized) runCatching { tvStatusCursor = TextView(this) }
+        if (!::tvStatusEncoding.isInitialized) runCatching { tvStatusEncoding = TextView(this) }
+        if (!::tvBackgroundTask.isInitialized) runCatching { tvBackgroundTask = TextView(this) }
+        if (!::badgeWarnings.isInitialized) runCatching { badgeWarnings = TextView(this) }
+        if (!::badgeErrors.isInitialized) runCatching { badgeErrors = TextView(this) }
+        if (!::buildOutput.isInitialized) runCatching { buildOutput = BuildOutputView(this) }
+        if (!::buildMonitor.isInitialized) runCatching { buildMonitor = BuildMonitorView(this) }
+        if (!::buildTreeView.isInitialized) runCatching { buildTreeView = BuildOutputTreeView(this) }
+        if (!::logcatContainer.isInitialized) runCatching { logcatContainer = FrameLayout(this) }
+        if (!::logcatText.isInitialized) runCatching { logcatText = AutoScrollLogView(this) }
+        if (!::problemsContainer.isInitialized) runCatching { problemsContainer = FrameLayout(this) }
+        if (!::buildProgress.isInitialized) runCatching { buildProgress = ProgressBar(this) }
+        if (!::fileTree.isInitialized) runCatching { fileTree = RecyclerView(this) }
+        if (!::tvDrawerTitle.isInitialized) runCatching { tvDrawerTitle = TextView(this) }
+        if (!::editorOverlay.isInitialized) runCatching { editorOverlay = FrameLayout(this) }
+        if (!::projectTabContainer.isInitialized) runCatching { projectTabContainer = LinearLayout(this) }
+        if (!::projectTabScroll.isInitialized) runCatching { projectTabScroll = HorizontalScrollView(this) }
+        if (!::breadcrumb.isInitialized) runCatching { breadcrumb = LinearLayout(this) }
+        if (!::problemsAdapter.isInitialized) runCatching { problemsAdapter = ProblemsAdapter() }
+    }
+
     internal fun showBottomPanel() {
+        // Compose shell owns the real panel: nothing to animate here.
+        if (bottomPanel.parent == null) return
         bottomPanel.animate().cancel()
         // Docked beside the editor (landscape) it grows by width; the layout
         // params still carry the docked width while it is hidden, which is
@@ -10459,7 +10521,7 @@ val hasAndroidManifest = File(root, "app/src/main/AndroidManifest.xml").isFile |
     private fun currentBottomPanelTargetHeight(): Int {
         return bottomPanelExpandedHeight
             .takeIf { it >= 100.dp() }
-            ?: bottomPanel.layoutParams.height.takeIf { it >= 100.dp() }
+            ?: bottomPanel.layoutParams?.height?.takeIf { it >= 100.dp() }
             ?: 780.dp()
     }
 
@@ -10471,6 +10533,10 @@ val hasAndroidManifest = File(root, "app/src/main/AndroidManifest.xml").isFile |
      */
     private fun isBottomPanelSideDocked(): Boolean =
         (bottomPanel.layoutParams as? LinearLayout.LayoutParams)?.let { it.width > 0 } == true
+
+    /** Detached stand-in has no layout params: never throw, just report 0. */
+    private fun currentBottomPanelWidth(): Int =
+        (bottomPanel.layoutParams as? LinearLayout.LayoutParams)?.width ?: 0
 
     /** The dimension the panel is resized along: height below, width beside. */
     private fun bottomPanelSize(): Int =
@@ -10539,6 +10605,7 @@ val hasAndroidManifest = File(root, "app/src/main/AndroidManifest.xml").isFile |
 
     internal fun switchToPanel(name: String) {
         currentBottomPanelTab = name
+        if (!legacyPanelViews) return
         val panels = mapOf(
             "build" to buildOutput,
             "logcat" to logcatContainer,
@@ -10548,7 +10615,7 @@ val hasAndroidManifest = File(root, "app/src/main/AndroidManifest.xml").isFile |
         )
         val targetView = panels[name] ?: return
         val shouldAnimate = StudioUi.shouldAnimate(this) && targetView.visibility != View.VISIBLE
-        panels.values.filter { it != targetView }.forEach { it.visibility = View.GONE }
+        panels.values.filterNotNull().filter { it != targetView }.forEach { it.visibility = View.GONE }
         if (shouldAnimate) {
             targetView.alpha = 0f
             targetView.visibility = View.VISIBLE

@@ -100,6 +100,7 @@ import com.aide.mobilestudio.analysis.EditorDiagnostics
 import com.aide.mobilestudio.ai.ui.AiWorkspaceActivity
 import com.aide.mobilestudio.python.PythonPackageManagerActivity
 import com.aide.mobilestudio.terminal.NativePty
+import com.aide.mobilestudio.terminal.TerminalScreenView
 import com.aide.mobilestudio.analytics.AnalyticsManager
 import com.aide.mobilestudio.ui.ide.IdeAction
 import com.aide.mobilestudio.ui.ide.IdeDivider
@@ -1632,6 +1633,7 @@ private enum class ExtraKey(val label: String, val escape: String? = null) {
     HOME("HOME", "\u001B[H"),
     UP("↑", "\u001B[A"),
     END("END", "\u001B[F"),
+    DEL("⌫", "\u007F"),
     PGUP("PGUP", "\u001B[5~"),
     PASTE("⇄"),
     CTRL("CTRL"),
@@ -1643,7 +1645,7 @@ private enum class ExtraKey(val label: String, val escape: String? = null) {
 }
 
 private val EXTRA_KEY_ROW_1 = listOf(
-    ExtraKey.ESC, ExtraKey.IME, ExtraKey.TAB, ExtraKey.HOME, ExtraKey.UP, ExtraKey.END, ExtraKey.PGUP,
+    ExtraKey.ESC, ExtraKey.IME, ExtraKey.TAB, ExtraKey.HOME, ExtraKey.UP, ExtraKey.DEL, ExtraKey.END, ExtraKey.PGUP,
 )
 private val EXTRA_KEY_ROW_2 = listOf(
     ExtraKey.PASTE, ExtraKey.CTRL, ExtraKey.ALT, ExtraKey.LEFT, ExtraKey.DOWN, ExtraKey.RIGHT, ExtraKey.PGDN,
@@ -1701,6 +1703,16 @@ private fun TerminalPane(activity: MainActivity) {
         val env = ShellEnvironment.buildToolEnvironment(activity, cwd).toMutableMap()
         env["TERM"] = "xterm-256color"
         env["HOME"] = activity.filesDir.absolutePath
+        // The drawing layer is Compose, but the VT100 parser lives in
+        // TerminalScreenView's emulator — instantiate it (detached, never
+        // attached) so the emulator that Canvas paints and the PTY that feeds
+        // it are actually the same object. Without this the terminal stays a
+        // black screen: no prompt, no cursor, no output.
+        if (screen == null) {
+            val view = TerminalScreenView(activity)
+            view.emulator.onScreenUpdate = { screenFrame++ }
+            screen = view
+        }
         val ok = pty.start("/system/bin/sh", cwd.absolutePath, env)
         if (ok) {
             ptyStarted = true
@@ -2048,11 +2060,37 @@ private fun TerminalPane(activity: MainActivity) {
                     }
                 }
             }
+
+            // Direct input layer: an invisible text field covers the terminal so
+            // the soft keyboard types straight into the PTY while the shell
+            // itself stays the only thing the user sees (its own cursor blinks
+            // inside the Canvas). Every change/backspace is forwarded as input.
+            if (ptyStarted && shellError == null) {
+                var typedSoFar by remember { mutableStateOf("") }
+                BasicTextField(
+                    value = typedSoFar,
+                    onValueChange = { next ->
+                        if (next.length > typedSoFar.length) {
+                            writeToShell(next.substring(typedSoFar.length))
+                        } else if (next.length < typedSoFar.length) {
+                            repeat(typedSoFar.length - next.length) { writeToShell("\u007F") }
+                        }
+                        typedSoFar = ""
+                    },
+                    textStyle = IdeMono.terminal.copy(color = Color.Transparent),
+                    cursorBrush = SolidColor(Color.Transparent),
+                    singleLine = false,
+                    modifier = Modifier.fillMaxSize(),
+                )
+            }
         }
 
-        // --- Direct input (Termux style): no separate composer. The screen
-        // view owns focus + IME; typed text/keys flow straight to the PTY
-        // through the callbacks wired below.
+        // Termux-style extra keys (modifiers latch, arrows move the cursor). Del
+        // reaches the shell too (the soft keyboard's backspace never
+        // reaches an empty invisible text field).
+        ExtraKeysRow(EXTRA_KEY_ROW_1, ctrlLatched, altLatched) { sendExtraKey(it) }
+        Spacer(Modifier.height(3.dp))
+        ExtraKeysRow(EXTRA_KEY_ROW_2, ctrlLatched, altLatched) { sendExtraKey(it) }
     }
 }
 
