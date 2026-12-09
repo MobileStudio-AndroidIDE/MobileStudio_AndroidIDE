@@ -34,6 +34,12 @@ Final follow-up after the failed project-open attempt: logcat stayed clean (no c
    check before mutating `editorProblems`, avoiding endless Compose recomposition.
 5. **Splash hand-off** — the splash root now fades to 0 alpha over the last 100ms of the
    video instead of cutting hard.
+6. **Project template `\n` prefix** — `ProjectTemplateGenerator` raw strings used
+   `\${ndkVersionLine(...)}` / `\${cfg.*}`; in a Kotlin raw string the backslash is literal,
+   so generated `build.gradle.kts` contained a literal `\n` before `ndkVersion` and failed
+   with `Expecting an element`. Removed the stray backslashes. After patching the device
+   project, Gradle got past script compilation and failed later on an unrelated
+   AGP/JAXB SDK-repository issue (`UnmarshalException: TypeDetails`).
 
 ## Not fully verified (and why)
 

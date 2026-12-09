@@ -2704,7 +2704,7 @@ main "${'$'}@"
                 android {
                     namespace = "${cfg.packageName}"
                     compileSdk = ${cfg.compileSdk}
-                    \${ndkVersionLine(cfg, true)}
+                    ${ndkVersionLine(cfg, true)}
                     defaultConfig {
                         applicationId = "${cfg.packageName}"
                         minSdk = ${cfg.minSdk}
@@ -2777,7 +2777,7 @@ ${composeDeps.prependIndent("                    ")}
             android {
                 namespace '${cfg.packageName}'
                 compileSdk ${cfg.compileSdk}
-                \${ndkVersionLine(cfg, false)}
+                ${ndkVersionLine(cfg, false)}
                 defaultConfig {
                     applicationId '${cfg.packageName}'
                     minSdk ${cfg.minSdk}
@@ -3725,11 +3725,11 @@ ${appLinksIntentFilter(cfg, mainActivityClass)}                        $navSetup
             android {
                 namespace = "${cfg.packageName}"
                 compileSdk = ${cfg.compileSdk}
-                \${ndkVersionLine(cfg, true)}
+                ${ndkVersionLine(cfg, true)}
                 defaultConfig {
-                    applicationId = "\${cfg.packageName}"
-                    minSdk = \${cfg.minSdk}
-                    targetSdk = \${cfg.targetSdk}
+                    applicationId = "${cfg.packageName}"
+                    minSdk = ${cfg.minSdk}
+                    targetSdk = ${cfg.targetSdk}
                     versionCode = 1
                     versionName = "1.0"
                 }
@@ -4331,11 +4331,11 @@ loveLoad();
             android {
                 namespace = "${cfg.packageName}"
                 compileSdk = ${cfg.compileSdk}
-                \${ndkVersionLine(cfg, true)}
+                ${ndkVersionLine(cfg, true)}
                 defaultConfig {
-                    applicationId = "\${cfg.packageName}"
-                    minSdk = \${cfg.minSdk}
-                    targetSdk = \${cfg.targetSdk}
+                    applicationId = "${cfg.packageName}"
+                    minSdk = ${cfg.minSdk}
+                    targetSdk = ${cfg.targetSdk}
                     versionCode = 1
                     versionName = "1.0"
                 }
