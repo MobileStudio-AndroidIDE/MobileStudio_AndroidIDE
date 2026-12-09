@@ -682,4 +682,5 @@
     <string name="menu_vcs">VCS</string>
     <string name="menu_window">Window</string>
     <string name="menu_help">Help</string>
+    <string name="splash_skip">Skip</string>
 </resources>

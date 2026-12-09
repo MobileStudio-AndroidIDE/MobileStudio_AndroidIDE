@@ -1,0 +1,141 @@
+package com.aide.mobilestudio
+
+import android.annotation.SuppressLint
+import android.content.Intent
+import android.graphics.Color
+import android.media.MediaPlayer
+import android.net.Uri
+import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
+import android.view.Gravity
+import android.view.ViewGroup
+import android.view.WindowManager
+import android.widget.FrameLayout
+import android.widget.TextView
+import android.widget.VideoView
+import androidx.appcompat.app.AppCompatActivity
+
+/**
+ * Video splash shown on a cold launch.
+ *
+ * Plays [R.raw.splash_preview] once, then hands over to [BuildBootActivity]
+ * (which still owns the language step / IDE hand-off). A tap anywhere or the
+ * skip button jumps straight to the IDE; a broken/unsupported video or a
+ * 15-second watchdog also falls through, so the app can never get stuck on
+ * the splash screen.
+ */
+class SplashVideoActivity : AppCompatActivity() {
+
+    private val handler = Handler(Looper.getMainLooper())
+    private val watchdog = Runnable { launch() }
+    private var launched = false
+    private var videoView: VideoView? = null
+
+    @SuppressLint("MissingInflatedId")
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        window.addFlags(WindowManager.LayoutParams.FLAG_FULLSCREEN)
+        supportActionBar?.hide()
+
+        val root = FrameLayout(this).apply {
+            setBackgroundColor(Color.rgb(13, 17, 23))
+            layoutParams = ViewGroup.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.MATCH_PARENT,
+            )
+        }
+
+        val video = VideoView(this).apply {
+            val uri = Uri.parse("android.resource://$packageName/${R.raw.splash_preview}")
+            setVideoURI(uri)
+            setOnPreparedListener { mp ->
+                mp.setVideoScalingMode(MediaPlayer.VIDEO_SCALING_MODE_SCALE_TO_FIT_WITH_CROPPING)
+                mp.isLooping = false
+            }
+            setOnCompletionListener { launch() }
+            setOnErrorListener { _, _, _ ->
+                launch()
+                true
+            }
+            layoutParams = FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.MATCH_PARENT,
+            )
+        }
+        videoView = video
+        root.addView(video)
+
+        val skip = TextView(this).apply {
+            text = localizedSkip()
+            setTextColor(Color.WHITE)
+            textSize = 13f
+            setPadding(28, 16, 28, 16)
+            setBackgroundColor(Color.argb(90, 0, 0, 0))
+            layoutParams = FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+            ).apply {
+                gravity = Gravity.BOTTOM or Gravity.END
+                setMargins(0, 0, 32, 48)
+            }
+            setOnClickListener { launch() }
+        }
+        root.addView(skip)
+
+        // Tapping the video itself skips too.
+        root.setOnClickListener { launch() }
+        setContentView(root)
+
+        handler.postDelayed(watchdog, WATCHDOG_MS)
+        runCatching { video.start() }.onFailure { launch() }
+    }
+
+    override fun onPause() {
+        super.onPause()
+        if (!launched) runCatching { videoView?.pause() }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        if (!launched && videoView?.isPlaying == false) {
+            runCatching { videoView?.start() }
+        }
+    }
+
+    override fun onBackPressed() {
+        launch()
+    }
+
+    override fun onDestroy() {
+        handler.removeCallbacks(watchdog)
+        runCatching { videoView?.stopPlayback() }
+        super.onDestroy()
+    }
+
+    /** Resource translation first; AppLanguage's 30+ packs cover the rest. */
+    private fun localizedSkip(): String {
+        val fromResources = AppLanguage.string(this, R.string.splash_skip)
+        if (fromResources != "Skip") return fromResources
+        return AppLanguage.literal(this, "Skip")
+    }
+
+    private fun launch() {
+        if (launched || isFinishing || isDestroyed) return
+        launched = true
+        handler.removeCallbacks(watchdog)
+
+        val next = Intent(this, BuildBootActivity::class.java)
+        // Keep deep-link extras (project_dir, diagnostics) working.
+        intent.extras?.let { next.putExtras(it) }
+        next.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+        startActivity(next)
+        finish()
+        @Suppress("DEPRECATION")
+        overridePendingTransition(android.R.anim.fade_in, android.R.anim.fade_out)
+    }
+
+    private companion object {
+        const val WATCHDOG_MS = 15_000L
+    }
+}

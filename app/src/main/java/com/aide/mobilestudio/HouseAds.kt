@@ -10,7 +10,9 @@ import android.content.Context
  * ad id in `mobilestudio_settings` under the `housead_dismissed_<id>` key so
  * the banner never nags more than once a day per creative.
  *
- * Adding a new ad = one entry in [ADS]; weight controls rotation frequency.
+ * Every creative carries an explicit EN/KO pair; other languages go through
+ * [AppLanguage.literal] so the banners follow the app language like the rest
+ * of the UI. Adding a new ad = one entry in [ADS]; weight controls rotation.
  */
 object HouseAds {
 
@@ -18,52 +20,91 @@ object HouseAds {
 
     data class Ad(
         val id: String,
-        val title: String,
-        val body: String,
-        val cta: String,
+        val titleEn: String,
+        val titleKo: String,
+        val bodyEn: String,
+        val bodyKo: String,
+        val ctaEn: String,
+        val ctaKo: String,
         /** Where the CTA navigates: "models" | "terminal" | "ai" | "screenshot" | "none". */
         val action: String = "none",
         val weight: Int = 1,
+    ) {
+        /** Strings resolved for the current app language. */
+        fun localized(context: Context): Localized = Localized(
+            title = pick(context, titleEn, titleKo),
+            body = pick(context, bodyEn, bodyKo),
+            cta = pick(context, ctaEn, ctaKo),
+            action = action,
+        )
+
+        private fun pick(context: Context, en: String, ko: String): String = when {
+            AppLanguage.isKorean(context) -> ko
+            AppLanguage.current(context).code == "en" -> en
+            else -> AppLanguage.literal(context, en)
+        }
+    }
+
+    data class Localized(
+        val title: String,
+        val body: String,
+        val cta: String,
+        val action: String,
     )
 
     private val ADS = listOf(
         Ad(
             id = "llama_local",
-            title = "🦙 오프라인 AI",
-            body = "llama.cpp 런타임 + GGUF 모델로 완전 오프라인 코딩 어시스턴트",
-            cta = "AI 탭 열기",
+            titleEn = "Offline AI",
+            titleKo = "🦙 오프라인 AI",
+            bodyEn = "llama.cpp runtime + GGUF models — a fully offline coding assistant",
+            bodyKo = "llama.cpp 런타임 + GGUF 모델로 완전 오프라인 코딩 어시스턴트",
+            ctaEn = "Open AI",
+            ctaKo = "AI 탭 열기",
             action = "ai",
             weight = 3,
         ),
         Ad(
             id = "tools_install",
-            title = "🛠 쉘 도구 설치",
-            body = "터미널에서 tools install jq · htop · tree — GitHub 레포도 바로 설치",
-            cta = "터미널 열기",
+            titleEn = "Shell tools",
+            titleKo = "🛠 쉘 도구 설치",
+            bodyEn = "In the terminal: tools install jq · htop · tree — GitHub repos too",
+            bodyKo = "터미널에서 tools install jq · htop · tree — GitHub 레포도 바로 설치",
+            ctaEn = "Open terminal",
+            ctaKo = "터미널 열기",
             action = "terminal",
             weight = 2,
         ),
         Ad(
             id = "quick_open",
-            title = "⌨ 빠른 파일 열기",
-            body = "Ctrl+Shift+N (Quick Open)으로 프로젝트 전체를 한 번에 검색",
-            cta = "확인",
+            titleEn = "Quick file open",
+            titleKo = "⌨ 빠른 파일 열기",
+            bodyEn = "Ctrl+Shift+N (Quick Open) searches the whole project at once",
+            bodyKo = "Ctrl+Shift+N (Quick Open)으로 프로젝트 전체를 한 번에 검색",
+            ctaEn = "Got it",
+            ctaKo = "확인",
             action = "none",
             weight = 2,
         ),
         Ad(
             id = "screenshot",
-            title = "📸 화면 캡처",
-            body = "File 메뉴 → Take Screenshot: 현재 화면을 그대로 저장",
-            cta = "캡처하기",
+            titleEn = "Screenshot",
+            titleKo = "📸 화면 캡처",
+            bodyEn = "File menu → Take Screenshot saves the current screen as-is",
+            bodyKo = "File 메뉴 → Take Screenshot: 현재 화면을 그대로 저장",
+            ctaEn = "Capture",
+            ctaKo = "캡처하기",
             action = "screenshot",
             weight = 1,
         ),
         Ad(
             id = "compact",
-            title = "💬 대화 압축",
-            body = "AI 작업공간의 Compact로 긴 대화를 컨텍스트 한도 안에 유지",
-            cta = "AI 탭 열기",
+            titleEn = "Compact chat",
+            titleKo = "💬 대화 압축",
+            bodyEn = "Keep long AI conversations inside the context limit with Compact",
+            bodyKo = "AI 작업공간의 Compact로 긴 대화를 컨텍스트 한도 안에 유지",
+            ctaEn = "Open AI",
+            ctaKo = "AI 탭 열기",
             action = "ai",
             weight = 1,
         ),

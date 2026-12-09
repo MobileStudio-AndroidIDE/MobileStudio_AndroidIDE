@@ -625,4 +625,5 @@
     <string name="menu_vcs">VCS</string>
     <string name="menu_window">Janela</string>
     <string name="menu_help">Ajuda</string>
+    <string name="splash_skip">Pular</string>
 </resources>

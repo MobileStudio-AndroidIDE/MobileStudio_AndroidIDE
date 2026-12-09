@@ -2908,7 +2908,8 @@ private fun HouseAdBanner(activity: MainActivity, onAction: (String) -> Unit) {
     val ide = LocalIdeColors.current
     val context = androidx.compose.ui.platform.LocalContext.current
     var ad by remember { mutableStateOf(HouseAds.current(activity)) }
-    val current = ad ?: return
+    val raw = ad ?: return
+    val current = raw.localized(context)
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -2950,7 +2951,7 @@ private fun HouseAdBanner(activity: MainActivity, onAction: (String) -> Unit) {
             fontSize = 11.sp,
             modifier = Modifier
                 .clickable {
-                    HouseAds.dismiss(context, current)
+                    HouseAds.dismiss(context, raw)
                     ad = HouseAds.current(activity)
                 }
                 .padding(4.dp),

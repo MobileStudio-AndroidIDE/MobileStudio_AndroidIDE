@@ -625,4 +625,5 @@
     <string name="menu_vcs">VCS</string>
     <string name="menu_window">Finestra</string>
     <string name="menu_help">Aiuto</string>
+    <string name="splash_skip">Salta</string>
 </resources>

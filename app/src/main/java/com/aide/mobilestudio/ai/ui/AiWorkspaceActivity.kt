@@ -46,6 +46,7 @@ import com.aide.mobilestudio.highlight.LanguageHighlighter
 import com.aide.mobilestudio.DownloadCenter
 import com.aide.mobilestudio.ai.ui.chat.ChatTheme
 import com.aide.mobilestudio.EditorSettings
+import com.aide.mobilestudio.HouseAds
 import com.aide.mobilestudio.ai.AiSettings
 import com.aide.mobilestudio.ai.opencode.tool.DownloadResult
 import com.aide.mobilestudio.ai.agent.CheckpointOutcome
@@ -149,6 +150,9 @@ class AiWorkspaceActivity : AppCompatActivity() {
 
         /** Default visible lines in a tool card's output preview. */
         private const val SHOW_MORE_LINES = 10
+
+        /** Braille spinner shown in a tool card header while a command runs. */
+        private val TOOL_SPINNER_FRAMES = arrayOf("⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "⠏")
 
         /** Messages rendered per lazy-history batch. */
         private const val HISTORY_BATCH = 50
@@ -297,6 +301,27 @@ class AiWorkspaceActivity : AppCompatActivity() {
         var finished: Boolean,
         var showFull: Boolean = false,
     )
+
+    private var toolSpinnerFrame = 0
+    private var toolSpinnerScheduled = false
+    private val toolSpinnerTick = object : Runnable {
+        override fun run() {
+            val running = liveToolCards.filter { !it.finished }
+            if (running.isEmpty()) {
+                toolSpinnerScheduled = false
+                return
+            }
+            toolSpinnerFrame = (toolSpinnerFrame + 1) % TOOL_SPINNER_FRAMES.size
+            running.forEach { it.header.text = toolCardHeader(it, running = true) }
+            handler.postDelayed(this, 80L)
+        }
+    }
+
+    private fun scheduleToolSpinner() {
+        if (toolSpinnerScheduled) return
+        toolSpinnerScheduled = true
+        handler.post(toolSpinnerTick)
+    }
 
     private val liveToolCards = mutableListOf<LiveToolCard>()
 
@@ -1264,6 +1289,7 @@ class AiWorkspaceActivity : AppCompatActivity() {
         chatWrapper.addView(contextBadge)
         chatWrapper.addView(buildQuickActions())
         chatWrapper.addView(buildThinkRow())
+        buildHouseAdBanner()?.let { chatWrapper.addView(it) }
 
         chatWrapper.addView(buildInputRow())
     }
@@ -1388,6 +1414,89 @@ class AiWorkspaceActivity : AppCompatActivity() {
     }
 
     private lateinit var chatWrapper: LinearLayout
+
+    /**
+     * In-house ad strip directly above the composer. Same offline daily
+     * rotation as the IDE banner, dismissible for 24h, fully localized.
+     */
+    private fun buildHouseAdBanner(): View? {
+        val raw = HouseAds.current(this) ?: return null
+        val ad = raw.localized(this)
+        val p = StudioUi.palette
+
+        val bar = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(10), dp(5), dp(8), dp(5))
+            background = AiUiKit.rounded(
+                ChatTheme.composerBackground(this@AiWorkspaceActivity),
+                dp(10), strokeColor = p.border, strokePx = dp(1),
+            )
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT,
+            ).apply { setMargins(dp(12), dp(2), dp(12), dp(6)) }
+        }
+
+        bar.addView(TextView(this).apply {
+            text = t("AD", "광고")
+            setTextColor(p.muted)
+            textSize = 9f
+            setTypeface(null, Typeface.BOLD)
+            setPadding(0, 0, dp(8), 0)
+        })
+
+        val copy = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+        }
+        copy.addView(TextView(this).apply {
+            text = ad.title
+            setTextColor(ChatTheme.userBubbleText(this@AiWorkspaceActivity))
+            textSize = 11f
+            setTypeface(null, Typeface.BOLD)
+            maxLines = 1
+            ellipsize = TextUtils.TruncateAt.END
+        })
+        copy.addView(TextView(this).apply {
+            text = ad.body
+            setTextColor(ChatTheme.metaText(this@AiWorkspaceActivity))
+            textSize = 10f
+            maxLines = 1
+            ellipsize = TextUtils.TruncateAt.END
+        })
+        bar.addView(copy, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+
+        val cta = TextView(this).apply {
+            text = ad.cta
+            setTextColor(p.accent)
+            textSize = 10f
+            setTypeface(null, Typeface.BOLD)
+            setPadding(dp(10), dp(6), dp(6), dp(6))
+            setOnClickListener {
+                when (ad.action) {
+                    "ai" -> { showTab(Tab.CHAT); input.requestFocus() }
+                    "terminal" -> showTab(Tab.TERMINAL)
+                    "screenshot" -> Toast.makeText(
+                        this@AiWorkspaceActivity,
+                        t("Use File \u2192 Take Screenshot in the IDE", "IDE의 File \u2192 Take Screenshot을 사용하세요"),
+                        Toast.LENGTH_SHORT,
+                    ).show()
+                }
+            }
+        }
+        bar.addView(cta)
+
+        bar.addView(TextView(this).apply {
+            text = "\u2715"
+            setTextColor(p.muted)
+            textSize = 11f
+            setPadding(dp(6), dp(6), dp(4), dp(6))
+            setOnClickListener {
+                HouseAds.dismiss(this@AiWorkspaceActivity, raw)
+                bar.visibility = View.GONE
+            }
+        })
+        return bar
+    }
 
     private fun buildInputRow(): View {
         val p = StudioUi.palette
@@ -2256,6 +2365,7 @@ class AiWorkspaceActivity : AppCompatActivity() {
         val holder = addToolCard(name, args, null, isError = false, running = true)
         liveToolCards.add(holder)
         liveCommandCards[name] = holder
+        scheduleToolSpinner()
         return holder
     }
 
@@ -2305,7 +2415,7 @@ class AiWorkspaceActivity : AppCompatActivity() {
 
     private fun toolCardHeader(holder: LiveToolCard, running: Boolean): String {
         val icon = when {
-            running -> "⚙"
+            running -> TOOL_SPINNER_FRAMES[toolSpinnerFrame]
             holder.isError -> "✗"
             else -> "✓"
         }
@@ -6447,11 +6557,24 @@ class AiWorkspaceActivity : AppCompatActivity() {
 
     // ------------------------------------------------------------- small utils
 
+    /** Cached results for languages that need AppLanguage's literal engine. */
+    private val tCache = HashMap<String, String>()
+
     /**
      * Translates a string using the centralized AppLanguage system.
-     * Supports 30+ languages. English is the fallback.
+     * Korean uses the explicit KO text supplied at each call site; other
+     * languages go through AppLanguage (30+ packs), English is the source.
      */
-    private fun t(en: String, ko: String): String = AppLanguage.text(this, en)
+    private fun t(en: String, ko: String): String {
+        val code = AppLanguage.current(this).code
+        if (code == "en") return en
+        if (code == "ko") return ko
+        val key = "$code\u0000$en"
+        tCache[key]?.let { return it }
+        val value = AppLanguage.literal(this, en)
+        tCache[key] = value
+        return value
+    }
 
     private fun sectionTitle(text: String): View = AiUiKit.sectionHeader(this, text)
 

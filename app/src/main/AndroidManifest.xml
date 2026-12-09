@@ -49,15 +49,21 @@
             android:required="false" />
 
         <activity
-            android:name=".BuildBootActivity"
+            android:name=".SplashVideoActivity"
             android:exported="true"
             android:screenOrientation="unspecified"
-            android:windowSoftInputMode="adjustResize">
+            android:configChanges="orientation|screenSize|keyboardHidden|locale|uiMode"
+            android:theme="@style/Theme.MobileStudio">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+        <activity
+            android:name=".BuildBootActivity"
+            android:exported="true"
+            android:screenOrientation="unspecified"
+            android:windowSoftInputMode="adjustResize" />
 
         <activity
             android:name=".MainActivity"

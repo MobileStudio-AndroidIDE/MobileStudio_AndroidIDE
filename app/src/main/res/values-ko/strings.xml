@@ -456,4 +456,5 @@
     <string name="menu_vcs">버전 관리</string>
     <string name="menu_window">창</string>
     <string name="menu_help">도움말</string>
+    <string name="splash_skip">건너뛰기</string>
 </resources>
