@@ -33,6 +33,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -59,6 +60,10 @@ class BuildBootActivity : AppCompatActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        // The first-run language picker lists every shipped language; make
+        // sure the JSON packs are loaded before AppLanguage.supported is read
+        // (normally SplashVideoActivity does this, but adb can launch us directly).
+        AppLanguage.bindAssets(applicationContext)
 
         // adb (BuildBootActivity is the exported launcher entry point):
         //   adb shell am start -n com.aide.mobilestudio/.BuildBootActivity --ez terminal_self_test true
@@ -116,10 +121,7 @@ class BuildBootActivity : AppCompatActivity() {
         }
     }
 
-    private fun initialLanguage(): String {
-        val current = AppLanguage.current(this).code
-        return if (current == "en") "en" else "ko"
-    }
+    private fun initialLanguage(): String = AppLanguage.current(this).code
 
     /**
      * Cheap, LOCAL-only hygiene (no network): versioned native libs, legacy
@@ -193,8 +195,12 @@ private fun LanguageSetupScreen(
 ) {
     var selected by remember { mutableStateOf(initial) }
     val ide = LocalIdeColors.current
+    val context = LocalContext.current
     val landscape =
         LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
+    // Every language shipped in AppLanguage (built-in + JSON packs) gets a
+    // row here — no more ko/en-only first-run picker.
+    val languages = AppLanguage.supported
 
     Box(
         modifier = Modifier
@@ -218,32 +224,30 @@ private fun LanguageSetupScreen(
             )
             Spacer(Modifier.height(4.dp))
             Text(
-                text = if (selected == "ko") "언어를 선택해 주세요." else "Choose your language.",
+                text = if (selected == "ko") "언어를 선택해 주세요."
+                       else AppLanguage.literal(context, "Choose your language."),
                 color = ide.textSoft,
                 fontSize = 13.sp,
             )
 
             Spacer(Modifier.height(28.dp))
 
-            LanguageRow(
-                title = "한국어",
-                subtitle = "Korean language interface",
-                selected = selected == "ko",
-                onClick = {
-                    selected = "ko"
-                    onLanguageChange("ko")
-                },
-            )
-            IdeDivider()
-            LanguageRow(
-                title = "English",
-                subtitle = "영어 인터페이스",
-                selected = selected == "en",
-                onClick = {
-                    selected = "en"
-                    onLanguageChange("en")
-                },
-            )
+            languages.forEachIndexed { index, language ->
+                if (index > 0) IdeDivider()
+                LanguageRow(
+                    title = language.nativeName,
+                    subtitle = when (language.code) {
+                        "ko" -> "Korean language interface"
+                        "en" -> "영어 인터페이스"
+                        else -> language.code.uppercase()
+                    },
+                    selected = selected == language.code,
+                    onClick = {
+                        selected = language.code
+                        onLanguageChange(language.code)
+                    },
+                )
+            }
 
             Spacer(Modifier.height(32.dp))
 
@@ -256,7 +260,8 @@ private fun LanguageSetupScreen(
                 contentAlignment = Alignment.Center,
             ) {
                 Text(
-                    text = if (selected == "ko") "시작하기" else "Start",
+                    text = if (selected == "ko") "시작하기"
+                           else AppLanguage.literal(context, "Start"),
                     color = ide.onAccent,
                     fontSize = 13.sp,
                     fontWeight = FontWeight.Medium,
