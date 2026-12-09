@@ -690,21 +690,9 @@ class MainActivity : AppCompatActivity(), ContextMenuUtils.FileContextMenuHandle
             },
             onProblemsUpdated = { problems ->
                 buildErrors = problems
+                // refreshProblems() now publishes the merged live + build
+                // results to the Compose Problems tab as well.
                 refreshProblems()
-                // Compose ProblemsPane(호스트 경유)에도 반영 — 실시간 컴파일
-                // 결과가 새 UI에서 보이도록.
-                runOnUiThread {
-                    editorProblems.clear()
-                    problems.forEach { p ->
-                        editorProblems.add(
-                            EditorProblem(
-                                line = p.line,
-                                message = p.message,
-                                severity = p.severity.name,
-                            )
-                        )
-                    }
-                }
 
                 val errCount = problems.count { it.severity == BuildProblem.Severity.ERROR }
                 val warnCount = problems.count { it.severity == BuildProblem.Severity.WARNING }
@@ -9644,17 +9632,25 @@ val hasAndroidManifest = File(root, "app/src/main/AndroidManifest.xml").isFile |
         return signals.count { it.containsMatchIn(text) } >= 2
     }
 
+    private val problemsHandler = android.os.Handler(android.os.Looper.getMainLooper())
+
     private fun refreshProblems() {
         if (Looper.myLooper() != Looper.getMainLooper()) {
-            runOnUiThread { refreshProblems() }
+            problemsHandler.post { refreshProblems() }
             return
         }
         if (problemsRefreshScheduled) return
         problemsRefreshScheduled = true
-        problemsRecycler?.postDelayed({
+        val update = Runnable {
             problemsRefreshScheduled = false
             renderProblems()
-        }, 120L)
+        }
+        // The legacy RecyclerView does not exist in the Compose shell. Posting
+        // on a null view left problemsRefreshScheduled stuck at true forever,
+        // so no live diagnostic ever reached the Problems tab.
+        val recycler = problemsRecycler
+        if (recycler != null) recycler.postDelayed(update, 120L)
+        else problemsHandler.postDelayed(update, 120L)
     }
 
     private fun renderProblems() {
@@ -9665,10 +9661,25 @@ val hasAndroidManifest = File(root, "app/src/main/AndroidManifest.xml").isFile |
             "${it.file?.absolutePath}:${it.line}:${it.column}:${it.severity}:${it.message}"
         }
         
-        if (problemsTabFile.background != null) {
+        if (problemsTabFile?.background != null) {
             combined = combined.filter { it.file == currentFile }
-        } else if (problemsTabProject.background != null) {
+        } else if (problemsTabProject?.background != null) {
             combined = combined.filter { it.file == null || !it.file.absolutePath.startsWith(currentProjectDir?.absolutePath ?: "") }
+        }
+
+        // Publish every live/compiled diagnostic to the Compose Problems tab
+        // (including warnings and infos), not just a compiler subset.
+        editorProblems.clear()
+        combined.forEach { p ->
+            editorProblems.add(
+                EditorProblem(
+                    line = p.line,
+                    message = p.message,
+                    severity = p.severity.name,
+                    file = p.file?.name,
+                    column = p.column,
+                )
+            )
         }
 
         problemsAdapter.updateBatched(combined, batchSize = 50, intervalMs = 1_000L)
@@ -9703,8 +9714,8 @@ val hasAndroidManifest = File(root, "app/src/main/AndroidManifest.xml").isFile |
                 baseText.length, baseText.length + badgeText.length,
                 android.text.Spannable.SPAN_EXCLUSIVE_EXCLUSIVE)
         }
-        tabProblems.text = span
-        tabProblems.setTextColor(
+        tabProblems?.text = span
+        tabProblems?.setTextColor(
             Color.parseColor(
                 when {
                     errorCount > 0 -> StudioUi.ActiveRed
@@ -10719,16 +10730,16 @@ if (name == "logcat") {
         val badgeWarnings = findViewById<TextView>(R.id.badge_warnings)
         val badgeErrors = findViewById<TextView>(R.id.badge_errors)
         if (warnings > 0) {
-            badgeWarnings.text = "\u25B2$warnings"
-            badgeWarnings.visibility = View.VISIBLE
+            badgeWarnings?.text = "\u25B2$warnings"
+            badgeWarnings?.visibility = View.VISIBLE
         } else {
-            badgeWarnings.visibility = View.GONE
+            badgeWarnings?.visibility = View.GONE
         }
         if (errors > 0) {
-            badgeErrors.text = "\u2716$errors"
-            badgeErrors.visibility = View.VISIBLE
+            badgeErrors?.text = "\u2716$errors"
+            badgeErrors?.visibility = View.VISIBLE
         } else {
-            badgeErrors.visibility = View.GONE
+            badgeErrors?.visibility = View.GONE
         }
     }
 

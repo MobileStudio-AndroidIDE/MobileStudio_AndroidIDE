@@ -18,6 +18,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
@@ -26,8 +27,16 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.aide.mobilestudio.ui.ide.LocalIdeColors
 
+
 /** Live compiler errors shown in the Android Studio-style Problems tool window. */
-data class EditorProblem(val line: Int, val message: String, val severity: String = "ERROR")
+data class EditorProblem(
+    val line: Int,
+    val message: String,
+    val severity: String = "ERROR",
+    /** Originating file name when the diagnostic came from the compiler. */
+    val file: String? = null,
+    val column: Int = 0,
+)
 
 @Composable
 fun ProblemsPane(
@@ -35,6 +44,7 @@ fun ProblemsPane(
     onProblemFix: (Int) -> Unit,
 ) {
     val ide = LocalIdeColors.current
+    val context = LocalContext.current
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -43,7 +53,7 @@ fun ProblemsPane(
         if (problems.isEmpty()) {
             Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                 Text(
-                    text = "No problems detected",
+                    text = AppLanguage.literal(context, "No problems detected"),
                     color = ide.muted,
                     fontSize = 12.sp,
                 )
@@ -55,8 +65,18 @@ fun ProblemsPane(
             contentPadding = PaddingValues(vertical = 4.dp),
         ) {
             items(problems) { problem ->
-                val isError = !problem.severity.equals("WARNING", ignoreCase = true)
-                val accent = if (isError) ide.error else ide.warning
+                val isWarning = problem.severity.equals("WARNING", ignoreCase = true)
+                val isInfo = problem.severity.equals("INFO", ignoreCase = true)
+                val accent = when {
+                    isWarning -> ide.warning
+                    isInfo -> ide.info
+                    else -> ide.error
+                }
+                val glyph = when {
+                    isWarning -> "!"
+                    isInfo -> "i"
+                    else -> "×"
+                }
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -70,7 +90,7 @@ fun ProblemsPane(
                             .background(accent.copy(alpha = 0.18f), CircleShape),
                         contentAlignment = Alignment.Center,
                     ) {
-                        Text("!", color = accent, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                        Text(glyph, color = accent, fontSize = 10.sp, fontWeight = FontWeight.Bold)
                     }
                     Spacer(modifier = Modifier.width(8.dp))
                     Column(modifier = Modifier.weight(1f)) {
@@ -78,11 +98,17 @@ fun ProblemsPane(
                             text = problem.message,
                             color = ide.text,
                             fontSize = 12.sp,
-                            maxLines = 2,
+                            maxLines = 4,
                             overflow = TextOverflow.Ellipsis,
                         )
+                        val location = buildString {
+                            if (!problem.file.isNullOrBlank()) append(problem.file).append(':')
+                            append(AppLanguage.literal(context, "Line")).append(' ').append(problem.line)
+                            if (problem.column > 0) append(':').append(problem.column)
+                            append("  ·  ").append(problem.severity)
+                        }
                         Text(
-                            text = "Line ${problem.line}",
+                            text = location,
                             color = ide.textSoft,
                             fontSize = 10.sp,
                         )
