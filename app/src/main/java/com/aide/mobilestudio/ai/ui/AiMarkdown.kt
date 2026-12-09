@@ -42,12 +42,12 @@ object AiMarkdown {
         val lines = text.split("\n")
         var inFence = false
         var fenceIsMermaid = false
+        var inTable = false
 
         for ((index, rawLine) in lines.withIndex()) {
             val line = rawLine
             if (line.trimStart().startsWith("```")) {
                 inFence = !inFence
-                // Render the fence marker as a subtle language label instead of raw backticks.
                 val lang = line.trim().removePrefix("```").trim()
                 fenceIsMermaid = inFence && lang.equals("mermaid", ignoreCase = true)
                 if (inFence && lang.isNotEmpty()) {
@@ -57,6 +57,39 @@ object AiMarkdown {
                     out.setSpan(RelativeSizeSpan(0.85f), start, out.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
                 }
                 if (!inFence) out.append("\n")
+                inTable = false
+                continue
+            }
+
+            // Markdown table: lines starting with | are rendered as aligned columns.
+            if (!inFence && line.trimStart().startsWith("|")) {
+                val cells = line.trim().trim('|').split("|").map { it.trim() }
+                if (cells.all { it.matches(Regex("[-:]+")) }) continue // separator row
+                for ((ci, cell) in cells.withIndex()) {
+                    val start = out.length
+                    val label = if (cell.isBlank()) " " else cell
+                    out.append(label)
+                    val pad = (18 - label.length).coerceAtLeast(2)
+                    out.append(" ".repeat(pad))
+                    if (inTable) {
+                        // Header row: bold
+                        out.setSpan(StyleSpan(Typeface.BOLD), start, start + label.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+                    }
+                    out.setSpan(TypefaceSpan("monospace"), start, start + label.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+                }
+                out.append("\n")
+                inTable = true
+                continue
+            }
+            inTable = false
+
+            // Horizontal rule: --- or ***
+            val trimmed = line.trim()
+            if (!inFence && (trimmed == "---" || trimmed == "***" || trimmed == "___")) {
+                val start = out.length
+                out.append("─".repeat(30))
+                out.setSpan(ForegroundColorSpan(StudioUi.palette.divider), start, out.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+                out.append("\n")
                 continue
             }
 

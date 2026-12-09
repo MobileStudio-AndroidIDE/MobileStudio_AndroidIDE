@@ -147,14 +147,11 @@ class AiWorkspaceActivity : AppCompatActivity() {
         /** Bound on the reasoning text kept in one card; the rest is dropped. */
         private const val REASONING_MAX_CHARS = 16_000
 
+        /** Default visible lines in a tool card's output preview. */
+        private const val SHOW_MORE_LINES = 10
+
         /** Messages rendered per lazy-history batch. */
         private const val HISTORY_BATCH = 50
-
-        /**
-         * Tool output longer than this is collapsed to its first lines with a
-         * "Show more" affordance; the full text is one tap away.
-         */
-        private const val SHOW_MORE_LINES = 10
 
         /** Bound on the build log kept in memory (and painted); older lines fall off. */
         private const val BUILD_MAX_LINES = 6_000
@@ -292,11 +289,13 @@ class AiWorkspaceActivity : AppCompatActivity() {
         val card: LinearLayout,
         val header: TextView,
         val preview: TextView,
+        val showMoreChip: TextView? = null,
         val name: String,
         val args: JSONObject?,
         var result: String?,
         var isError: Boolean,
         var finished: Boolean,
+        var showFull: Boolean = false,
     )
 
     private val liveToolCards = mutableListOf<LiveToolCard>()
@@ -452,7 +451,13 @@ class AiWorkspaceActivity : AppCompatActivity() {
         // A build must not outlive the screen that started it; otherwise the
         // process keeps writing into a dead activity's pipe.
         runCatching { buildProcess?.destroy() }
-        runCatching { engine.stop() }
+        // Don't stop the engine if it's actively generating — the response
+        // continues in the background and is stored in the session. When the
+        // user reopens the workspace, resumeLatestSessionOrStartNew() loads
+        // the completed transcript.
+        if (engineState != OcEngine.AgentState.GENERATING && engineState != OcEngine.AgentState.THINKING) {
+            runCatching { engine.stop() }
+        }
         scope.coroutineContext[kotlinx.coroutines.Job]?.cancel()
         super.onDestroy()
     }
@@ -629,7 +634,19 @@ class AiWorkspaceActivity : AppCompatActivity() {
         strip.addView(
             AiUiKit.actionChip(this, t("Compact", "압축")) { _ ->
                 scope.launch {
-                    val ok = runCatching { engine.compactNow() }.getOrDefault(false)
+                    val tokens = runCatching { engine.estimateTokens() }.getOrDefault(0)
+                // Heuristic: ~4 chars per token, typical context 128K tokens
+                // ≈ 512K chars. Compact when ≥90% of that.
+                val threshold = 460_000
+                if (tokens < threshold) {
+                    val pct = tokens * 100 / threshold
+                    Toast.makeText(this@AiWorkspaceActivity,
+                        t("Context at ~${pct}% — compacts automatically at ≥90%",
+                          "컨텍스트 약 ${pct}% — 90% 이상에서 자동 압축됩니다"),
+                        Toast.LENGTH_SHORT).show()
+                    return@launch
+                }
+                val ok = runCatching { engine.compactNow() }.getOrDefault(false)
                     Toast.makeText(
                         this@AiWorkspaceActivity,
                         if (ok) t("Conversation compacted", "대화를 압축했습니다") else t("Compaction unavailable", "압축을 사용할 수 없습니다"),
@@ -672,6 +689,32 @@ class AiWorkspaceActivity : AppCompatActivity() {
      * panel opens fullscreen with a "‹ Chat" header so nothing is more than
      * two taps from the conversation.
      */
+    /** Reasoning effort picker: low / medium / high / auto. */
+    private fun showReasoningEffortPicker() {
+        val levels = listOf("auto", "low", "medium", "high")
+        val current = runCatching { engine.reasoningEffort }.getOrDefault("auto")
+        val labels = levels.map { l ->
+            val display = when (l) {
+                "auto" -> t("Auto (provider default)", "자동 (프로바이더 기본값)")
+                "low" -> t("Low (faster)", "낮음 (빠름)")
+                "medium" -> t("Medium", "중간")
+                "high" -> t("High (deeper)", "높음 (더 깊은 추론)")
+                else -> l
+            }
+            if (l == current) "✓ $display" else "  $display"
+        }.toTypedArray()
+        themedDialog()
+            .setTitle(t("Reasoning effort", "추론 강도"))
+            .setItems(labels) { _, which ->
+                engine.chooseReasoningEffort(levels[which])
+                Toast.makeText(this,
+                    if (levels[which] == "auto") t("Reasoning effort: auto", "추론 강도: 자동")
+                    else t("Reasoning effort: " + levels[which], "추론 강도: " + levels[which]),
+                    Toast.LENGTH_SHORT).show()
+            }
+            .show()
+    }
+
     private fun showPanelsMenu() {
         val tabs = listOf(
             Tab.PLAN, Tab.AGENTS, Tab.RESULTS, Tab.LOGS,
@@ -684,6 +727,7 @@ class AiWorkspaceActivity : AppCompatActivity() {
         themedDialog()
             .setTitle(t("Panels", "패널"))
             .setItems(labels) { _, which -> showTab(tabs[which]) }
+            .setNeutralButton(t("⚙ Reasoning effort", "⚙ 추론 강도")) { _, _ -> showReasoningEffortPicker() }
             .setNegativeButton(t("Cancel", "취소"), null)
             .show()
     }
@@ -814,10 +858,23 @@ class AiWorkspaceActivity : AppCompatActivity() {
         thinkingChevron.text = if (thinkingExpanded) "▾" else "▸"
     }
 
-    /** Header text: "<thinkBase> (Ns)" — elapsed seconds tick live. */
+    /** Duration formatter: Xd Xh Xm Xs / Xh Xm Xs / Xm Xs / Xs */
+    private fun formatDurationSec(sec: Long): String {
+        val d = sec / 86400; val h = (sec % 86400) / 3600
+        val m = (sec % 3600) / 60; val s = sec % 60
+        val ko = AppLanguage.current(this).code == "ko"
+        return when {
+            d > 0 -> if (ko) "${d}일 ${h}시간 ${m}분 ${s}초" else "${d}d ${h}h ${m}m ${s}s"
+            h > 0 -> if (ko) "${h}시간 ${m}분 ${s}초" else "${h}h ${m}m ${s}s"
+            m > 0 -> if (ko) "${m}분 ${s}초" else "${m}m ${s}s"
+            else -> if (ko) "${s}초" else "${s}s"
+        }
+    }
+
+    /** Header text: "<thinkBase> (elapsed)" — elapsed ticks live. */
     private fun paintThinkingTitle() {
         val elapsed = (System.currentTimeMillis() - thinkingStartMs) / 1000
-        thinkingTitle.text = "$thinkBase (${elapsed}s)"
+        thinkingTitle.text = "$thinkBase (${formatDurationSec(elapsed)})"
         thinkingChevron.text = if (thinkingExpanded) "▾" else "▸"
         thinkingBody.visibility = if (thinkingExpanded) View.VISIBLE else View.GONE
     }
@@ -1108,6 +1165,9 @@ class AiWorkspaceActivity : AppCompatActivity() {
         chatScroll.viewTreeObserver.addOnScrollChangedListener {
             val atBottom = chatScroll.scrollY >= chatScroll.getChildAt(0).height - chatScroll.height - dp(80)
             scrollBottomFab.visibility = if (atBottom) View.GONE else View.VISIBLE
+            // Track user scroll: when they scroll up, stop auto-scrolling to
+            // the bottom so they can read earlier messages while the AI streams.
+            userScrolledUp = !atBottom
         }
 
         // Unified thinking block — pulsing red dots + title (elapsed) +
@@ -1351,23 +1411,11 @@ class AiWorkspaceActivity : AppCompatActivity() {
             minLines = 1
             maxLines = 8
             inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE
-            imeOptions = EditorInfo.IME_ACTION_SEND
+            imeOptions = EditorInfo.IME_ACTION_NONE
             background = null
             setPadding(0, dp(2), 0, dp(8))
-            setOnEditorActionListener { _, actionId, _ ->
-                if (actionId == EditorInfo.IME_ACTION_SEND) { send(); true } else false
-            }
-            // Multi-line composer: Enter sends, Shift+Enter (hardware
-            // keyboards) inserts a newline. Without this the IME's Enter key
-            // only ever produced newlines and the send action never fired.
-            setOnKeyListener { _, keyCode, event ->
-                if (keyCode == android.view.KeyEvent.KEYCODE_ENTER &&
-                    event.action == android.view.KeyEvent.ACTION_DOWN &&
-                    !event.isShiftPressed
-                ) {
-                    send(); true
-                } else false
-            }
+            // Enter = newline (not send). Send is via the ► button only.
+            // This matches Termux/ChatGPT multi-line input behavior.
             addTextChangedListener(object : android.text.TextWatcher {
                 override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
                 override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {}
@@ -2101,6 +2149,33 @@ class AiWorkspaceActivity : AppCompatActivity() {
 
     // ------------------------------------------------------------- tool cards
 
+
+    /**
+     * Paints a tool card's output: last SHOW_MORE_LINES lines by default,
+     * full output when showFull is toggled. Show more/less chip appears only
+     * when the output exceeds the default limit.
+     */
+    private fun paintToolOutput(holder: LiveToolCard) {
+        val result = holder.result ?: return
+        val lines = result.lines()
+        if (lines.size <= SHOW_MORE_LINES) {
+            holder.preview.text = result
+            holder.preview.maxLines = Int.MAX_VALUE
+            holder.showMoreChip?.visibility = View.GONE
+        } else {
+            if (holder.showFull) {
+                holder.preview.text = result
+                holder.preview.maxLines = Int.MAX_VALUE
+                holder.showMoreChip?.text = t("▲ Show less", "▲ 접기")
+            } else {
+                holder.preview.text = lines.takeLast(SHOW_MORE_LINES).joinToString("\n")
+                holder.preview.maxLines = SHOW_MORE_LINES
+                holder.showMoreChip?.text = t("▼ Show more (${lines.size - SHOW_MORE_LINES} lines)", "▼ 더보기 (${lines.size - SHOW_MORE_LINES}줄)")
+            }
+            holder.showMoreChip?.visibility = View.VISIBLE
+        }
+    }
+
     /**
      * A compact tool row. The whole card is the target: one tap opens the full
      * output, matching the way tool blocks work in opencode.
@@ -2136,19 +2211,30 @@ class AiWorkspaceActivity : AppCompatActivity() {
             typeface = Typeface.MONOSPACE
             setTextColor(p.textSoft)
             setPadding(0, dp(3), 0, 0)
-            maxLines = 2
-            ellipsize = TextUtils.TruncateAt.END
+            maxLines = SHOW_MORE_LINES
+        }
+        val showMoreChip = TextView(this).apply {
+            textSize = 10f
+            setTextColor(p.accent)
+            setPadding(dp(12), dp(2), 0, 0)
+            visibility = View.GONE
         }
         val holder = LiveToolCard(
             card = card,
             header = header,
             preview = preview,
+            showMoreChip = showMoreChip,
             name = name,
             args = args,
             result = result,
             isError = isError,
             finished = !running,
         )
+        showMoreChip.setOnClickListener {
+            holder.showFull = !holder.showFull
+            paintToolOutput(holder)
+        }
+        paintToolOutput(holder)
         header.text = toolCardHeader(holder, running)
         header.setTextColor(if (running) p.info else if (isError) p.error else p.success)
         if (result.isNullOrBlank()) {
@@ -2159,6 +2245,7 @@ class AiWorkspaceActivity : AppCompatActivity() {
         }
         card.addView(header)
         card.addView(preview)
+        card.addView(showMoreChip)
         card.setOnClickListener { showToolResultDialog(holder) }
         chatMessages.addView(card)
         if (scrollToBottom) scrollChatToBottom()
@@ -2401,7 +2488,7 @@ class AiWorkspaceActivity : AppCompatActivity() {
         } else {
             text
         }
-        thinkingBody.text = shown
+        thinkingBody.text = AiMarkdown.render(this, shown, ChatTheme.reasoningText(this))
         thinkingBody.visibility = if (thinkingExpanded) View.VISIBLE else View.GONE
         paintThinkingTitle()
         scrollChatToBottom()
@@ -2869,8 +2956,12 @@ class AiWorkspaceActivity : AppCompatActivity() {
         scrollChatToBottom()
     }
 
+    /** True when the user has manually scrolled away from the bottom. */
+    private var userScrolledUp = false
+
     private fun scrollChatToBottom() {
         updateWelcomeVisibility()
+        if (userScrolledUp) return
         chatScroll.post { chatScroll.fullScroll(View.FOCUS_DOWN) }
     }
 

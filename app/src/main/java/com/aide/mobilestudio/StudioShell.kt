@@ -1593,7 +1593,7 @@ private fun BuildLogPane(lines: List<StudioLogLine>, activity: MainActivity, hos
                     modifier = Modifier.clickable { host.studioStopBuild() }.padding(6.dp))
             }
         }
-        Column(modifier = Modifier.fillMaxSize().verticalScroll(scrollState).padding(horizontal = 12.dp, vertical = 8.dp)) {
+        Column(modifier = Modifier.weight(1f).verticalScroll(scrollState).padding(horizontal = 12.dp, vertical = 8.dp)) {
             if (visible.isEmpty()) {
                 Box(modifier = Modifier.fillMaxSize().weight(1f), contentAlignment = Alignment.Center) {
                     Text(
