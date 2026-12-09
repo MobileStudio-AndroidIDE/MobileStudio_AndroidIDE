@@ -2923,8 +2923,10 @@ private fun DrawerButton(label: String, onClick: () -> Unit, primary: Boolean = 
 private fun HouseAdBanner(activity: MainActivity, onAction: (String) -> Unit) {
     val ide = LocalIdeColors.current
     val context = androidx.compose.ui.platform.LocalContext.current
-    var ad by remember { mutableStateOf(HouseAds.current(activity)) }
-    val raw = ad ?: return
+    // revisionValue() makes the creative re-evaluated after a dismiss/reset
+    // instead of being frozen by remember for the whole activity.
+    val houseAdRevision = HouseAds.revisionValue()
+    val raw = remember(houseAdRevision) { HouseAds.current(activity) } ?: return
     val current = raw.localized(context)
     Row(
         modifier = Modifier
@@ -2966,10 +2968,7 @@ private fun HouseAdBanner(activity: MainActivity, onAction: (String) -> Unit) {
             color = ide.muted,
             fontSize = 11.sp,
             modifier = Modifier
-                .clickable {
-                    HouseAds.dismiss(context, raw)
-                    ad = HouseAds.current(activity)
-                }
+                .clickable { HouseAds.dismiss(context, raw) }
                 .padding(4.dp),
         )
     }

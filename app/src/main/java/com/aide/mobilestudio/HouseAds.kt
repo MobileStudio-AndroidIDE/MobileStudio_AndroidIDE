@@ -18,6 +18,16 @@ object HouseAds {
 
     private const val DISMISS_HOURS = 24L
 
+    /**
+     * Bumped whenever the dismissal set changes (dismiss / reset). The Compose
+     * banner caches its creative in a `remember`, so without this a reset would
+     * not repaint until the activity was recreated.
+     */
+    private val revision = androidx.compose.runtime.mutableStateOf(0)
+
+    /** Read this inside composition to re-evaluate the current creative. */
+    fun revisionValue(): Int = revision.value
+
     data class Ad(
         val id: String,
         val titleEn: String,
@@ -138,5 +148,19 @@ object HouseAds {
         EditorSettings.prefs(context).edit()
             .putLong("housead_dismissed_${ad.id}", System.currentTimeMillis() + DISMISS_HOURS * 60 * 60 * 1000L)
             .apply()
+        revision.value++
+    }
+
+    /**
+     * Clears every dismissal, so the banners are eligible again. Needed after
+     * all creatives have been closed: [current] returns null until then and no
+     * banner is shown anywhere (which looks like "the ads are broken").
+     */
+    fun resetDismissed(context: Context) {
+        val prefs = EditorSettings.prefs(context)
+        val edit = prefs.edit()
+        ADS.forEach { edit.remove("housead_dismissed_${it.id}") }
+        edit.apply()
+        revision.value++
     }
 }

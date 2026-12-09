@@ -3432,11 +3432,17 @@ internal class SettingsController(
             RowItem.Chk("scope_project_files", "Include project files in default scope", def = true),
         )
         "notifications" -> listOf(
+            RowItem.Nte("In-app tips and promos (house ads) rotate one per day and stay "
+                + "available on the main screen and in the AI workspace. Closing one hides "
+                + "it for 24 hours; closing all of them hides every banner until reset."),
             RowItem.Chk("notify_balloon", "Show notification balloons", def = true),
             RowItem.Chk("notify_sound", "Play notification sound", def = false),
             RowItem.Cbo("notify_duration", "Balloon duration:",
                 listOf("1 second", "3 seconds", "5 seconds", "10 seconds"), "3 seconds"),
             RowItem.Chk("notify_non_modal", "Show non-modal notifications", def = true),
+            RowItem.Act("Reset hidden in-app tips & promos") {
+                HouseAds.resetDismissed(this)
+            },
         )
         "quick_lists" -> listOf(
             RowItem.Nte("Quick lists are shortcut-driven popups of grouped actions."),
