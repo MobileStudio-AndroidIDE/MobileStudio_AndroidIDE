@@ -46,10 +46,21 @@ object EditorSettings {
         }
     }
 
-    fun int(context: Context, key: String, def: Int): Int =
-        prefs(context).getInt(key, def).takeIf { prefs(context).contains(key) }
-            ?: prefs(context).getString(key, null)?.toIntOrNull()
-            ?: def
+    /**
+     * Type-tolerant int reader. Some combo rows store "14sp" instead of a
+     * plain Int (terminal font size does), and getInt() would throw a
+     * ClassCastException on those values — the setting saved but never took
+     * effect, or crashed the pane that read it.
+     */
+    fun int(context: Context, key: String, def: Int): Int {
+        val v = prefs(context).all[key] ?: return def
+        return when (v) {
+            is Number -> v.toInt()
+            is String -> v.toIntOrNull()
+                ?: (v.removeSuffix("sp").removeSuffix("pt").trim().toIntOrNull() ?: def)
+            else -> def
+        }
+    }
 
     fun str(context: Context, key: String, def: String): String =
         prefs(context).getString(key, null) ?: def

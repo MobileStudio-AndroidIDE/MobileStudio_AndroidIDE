@@ -67,5 +67,8 @@
     "Warning": "Cảnh báo",
     "Recent Projects": "Dự án gần đây",
     "Recent Files": "Tệp gần đây"
+  },
+  "keys": {
+    "splash_skip": "Bỏ qua"
   }
 }

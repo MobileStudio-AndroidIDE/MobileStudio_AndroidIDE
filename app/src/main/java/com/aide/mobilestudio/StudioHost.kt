@@ -165,6 +165,9 @@ object EditorPaneState {
     /** Monotonic revision bumped whenever the active project is (re)opened. */
     val projectRevision = androidx.compose.runtime.mutableStateOf(0)
 
+    /** Bumped when Settings commits, so Compose panes re-read live prefs. */
+    val settingsRevision = androidx.compose.runtime.mutableStateOf(0)
+
     /** Current editor text. */
     var content: String = ""
 

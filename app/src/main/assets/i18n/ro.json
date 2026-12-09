@@ -67,5 +67,8 @@
     "Warning": "Avertizare",
     "Recent Projects": "Proiecte recente",
     "Recent Files": "Fișiere recente"
+  },
+  "keys": {
+    "splash_skip": "Treceți"
   }
 }

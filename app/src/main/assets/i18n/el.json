@@ -67,5 +67,8 @@
     "Warning": "Προειδοποίηση",
     "Recent Projects": "Πρόσφατα έργα",
     "Recent Files": "Πρόσφατα αρχεία"
+  },
+  "keys": {
+    "splash_skip": "Παράλειψη"
   }
 }

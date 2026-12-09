@@ -46,21 +46,28 @@ object AppLanguage {
                     "python_buildozer_template" to "Python Buildozer 템플릿",
                     "update_check" to "업데이트 확인",
                     "check_update_now" to "업데이트 확인",
-                    "no_update" to "최신 버전입니다"
+                    "no_update" to "최신 버전입니다",
+                    "splash_skip" to "건너뛰기"
                 ),
                 literals = koreanLiterals
             ),
-            "en" to LanguagePack(language = Language("en", "English")),
+            "en" to LanguagePack(
+                language = Language("en", "English"),
+                keys = mapOf("splash_skip" to "Skip")
+            ),
             "ja" to LanguagePack(
                 language = Language("ja", "日本語"),
+                keys = mapOf("splash_skip" to "スキップ"),
                 literals = japaneseLiterals
             ),
             "zh" to LanguagePack(
                 language = Language("zh", "中文"),
+                keys = mapOf("splash_skip" to "跳过"),
                 literals = chineseLiterals
             ),
             "es" to LanguagePack(
                 language = Language("es", "Espanol"),
+                keys = mapOf("splash_skip" to "Omitir"),
                 literals = spanishLiterals
             )
         ).apply {
@@ -79,6 +86,18 @@ object AppLanguage {
             val o = JSONObject(json)
             val lang = o.optJSONObject("language")
             val nativeName = lang?.optString("nativeName").orEmpty().ifBlank { code }
+            // Keyed translations (e.g. splash_skip) live beside the literal
+            // table so every shipped language can translate a string without
+            // an on-the-fly network request.
+            val keys = HashMap<String, String>()
+            o.optJSONObject("keys")?.let { keyObj ->
+                val kit = keyObj.keys()
+                while (kit.hasNext()) {
+                    val k = kit.next()
+                    val v = keyObj.optString(k, "")
+                    if (v.isNotBlank()) keys[k] = v
+                }
+            }
             val litObj = o.optJSONObject("literals") ?: return null
             val literals = HashMap<String, String>()
             val it = litObj.keys()
@@ -88,7 +107,7 @@ object AppLanguage {
                 if (v.isNotBlank()) literals[k] = v
             }
             if (literals.isEmpty()) return null
-            LanguagePack(Language(code, nativeName), literals = literals)
+            LanguagePack(Language(code, nativeName), keys = keys, literals = literals)
         } catch (e: Exception) {
             null
         }

@@ -67,5 +67,8 @@
     "Warning": "Попередження",
     "Recent Projects": "Недавні проєкти",
     "Recent Files": "Недавні файли"
+  },
+  "keys": {
+    "splash_skip": "Пропустити"
   }
 }

@@ -67,5 +67,8 @@
     "Warning": "Varování",
     "Recent Projects": "Nedávné projekty",
     "Recent Files": "Nedávné soubory"
+  },
+  "keys": {
+    "splash_skip": "Přeskočit"
   }
 }

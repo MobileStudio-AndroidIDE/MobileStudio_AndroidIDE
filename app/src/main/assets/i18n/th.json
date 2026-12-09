@@ -67,5 +67,8 @@
     "Warning": "คำเตือน",
     "Recent Projects": "โปรเจกต์ล่าสุด",
     "Recent Files": "ไฟล์ล่าสุด"
+  },
+  "keys": {
+    "splash_skip": "ข้าม"
   }
 }

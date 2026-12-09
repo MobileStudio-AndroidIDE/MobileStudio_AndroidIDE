@@ -67,5 +67,8 @@
     "Warning": "هشدار",
     "Recent Projects": "پروژه‌های اخیر",
     "Recent Files": "فایل‌های اخیر"
+  },
+  "keys": {
+    "splash_skip": "رد شدن"
   }
 }

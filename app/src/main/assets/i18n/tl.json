@@ -67,5 +67,8 @@
     "Warning": "Babala",
     "Recent Projects": "Mga kamakailang proyekto",
     "Recent Files": "Mga kamakailang file"
+  },
+  "keys": {
+    "splash_skip": "Laktawan"
   }
 }

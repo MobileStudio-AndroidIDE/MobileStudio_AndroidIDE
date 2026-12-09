@@ -67,5 +67,8 @@
     "Warning": "Advarsel",
     "Recent Projects": "Nylige prosjekter",
     "Recent Files": "Nylige filer"
+  },
+  "keys": {
+    "splash_skip": "Hopp over"
   }
 }

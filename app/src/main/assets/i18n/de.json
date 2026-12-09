@@ -67,5 +67,8 @@
     "Warning": "Warnung",
     "Recent Projects": "Zuletzt geöffnete Projekte",
     "Recent Files": "Zuletzt geöffnete Dateien"
+  },
+  "keys": {
+    "splash_skip": "Überspringen"
   }
 }

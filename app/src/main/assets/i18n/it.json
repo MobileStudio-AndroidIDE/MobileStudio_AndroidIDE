@@ -67,5 +67,8 @@
     "Warning": "Avviso",
     "Recent Projects": "Progetti recenti",
     "Recent Files": "File recenti"
+  },
+  "keys": {
+    "splash_skip": "Salta"
   }
 }

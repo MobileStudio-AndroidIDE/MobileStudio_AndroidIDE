@@ -67,5 +67,8 @@
     "Warning": "Peringatan",
     "Recent Projects": "Proyek terbaru",
     "Recent Files": "File terbaru"
+  },
+  "keys": {
+    "splash_skip": "Lewati"
   }
 }

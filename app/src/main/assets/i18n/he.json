@@ -67,5 +67,8 @@
     "Warning": "אזהרה",
     "Recent Projects": "פרויקטים אחרונים",
     "Recent Files": "קבצים אחרונים"
+  },
+  "keys": {
+    "splash_skip": "דלג"
   }
 }

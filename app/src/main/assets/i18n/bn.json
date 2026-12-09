@@ -67,5 +67,8 @@
     "Warning": "সতর্কতা",
     "Recent Projects": "সাম্প্রতিক প্রজেক্ট",
     "Recent Files": "সাম্প্রতিক ফাইল"
+  },
+  "keys": {
+    "splash_skip": "এড়িয়ে যান"
   }
 }

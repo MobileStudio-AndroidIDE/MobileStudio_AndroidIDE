@@ -67,5 +67,8 @@
     "Warning": "Figyelmeztetés",
     "Recent Projects": "Legutóbbi projektek",
     "Recent Files": "Legutóbbi fájlok"
+  },
+  "keys": {
+    "splash_skip": "Kihagyás"
   }
 }

@@ -67,5 +67,8 @@
     "Warning": "Advarsel",
     "Recent Projects": "Seneste projekter",
     "Recent Files": "Seneste filer"
+  },
+  "keys": {
+    "splash_skip": "Spring over"
   }
 }

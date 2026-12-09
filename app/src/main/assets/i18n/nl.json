@@ -67,5 +67,8 @@
     "Warning": "Waarschuwing",
     "Recent Projects": "Recente projecten",
     "Recent Files": "Recente bestanden"
+  },
+  "keys": {
+    "splash_skip": "Overslaan"
   }
 }

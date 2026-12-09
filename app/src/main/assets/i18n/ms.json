@@ -67,5 +67,8 @@
     "Warning": "Amaran",
     "Recent Projects": "Projek terkini",
     "Recent Files": "Fail terkini"
+  },
+  "keys": {
+    "splash_skip": "Langkau"
   }
 }

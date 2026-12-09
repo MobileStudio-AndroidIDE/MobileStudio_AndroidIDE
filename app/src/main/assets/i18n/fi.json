@@ -67,5 +67,8 @@
     "Warning": "Varoitus",
     "Recent Projects": "Viimeisimmät projektit",
     "Recent Files": "Viimeisimmät tiedostot"
+  },
+  "keys": {
+    "splash_skip": "Ohita"
   }
 }

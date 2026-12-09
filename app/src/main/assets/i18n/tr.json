@@ -67,5 +67,8 @@
     "Warning": "Uyarı",
     "Recent Projects": "Son projeler",
     "Recent Files": "Son dosyalar"
+  },
+  "keys": {
+    "splash_skip": "Atla"
   }
 }

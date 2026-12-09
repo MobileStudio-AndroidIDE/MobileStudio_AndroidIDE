@@ -35,6 +35,9 @@ class SplashVideoActivity : AppCompatActivity() {
     @SuppressLint("MissingInflatedId")
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        // The splash starts before MainActivity, which normally binds the
+        // JSON language packs. Bind here too so all 35 languages are ready.
+        AppLanguage.bindAssets(applicationContext)
         window.addFlags(WindowManager.LayoutParams.FLAG_FULLSCREEN)
         supportActionBar?.hide()
 
@@ -113,8 +116,10 @@ class SplashVideoActivity : AppCompatActivity() {
         super.onDestroy()
     }
 
-    /** Resource translation first; AppLanguage's 30+ packs cover the rest. */
+    /** 35 shipped language packs first, then resources, then live translation. */
     private fun localizedSkip(): String {
+        val keyed = AppLanguage.text(this, "splash_skip")
+        if (keyed != "Skip" || AppLanguage.current(this).code == "en") return keyed
         val fromResources = AppLanguage.string(this, R.string.splash_skip)
         if (fromResources != "Skip") return fromResources
         return AppLanguage.literal(this, "Skip")

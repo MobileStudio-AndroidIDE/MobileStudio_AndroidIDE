@@ -67,5 +67,8 @@
     "Warning": "Aviso",
     "Recent Projects": "Projetos recentes",
     "Recent Files": "Arquivos recentes"
+  },
+  "keys": {
+    "splash_skip": "Pular"
   }
 }

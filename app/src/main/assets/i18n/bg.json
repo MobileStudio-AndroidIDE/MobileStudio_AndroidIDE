@@ -67,5 +67,8 @@
     "Warning": "Предупреждение",
     "Recent Projects": "Последни проекти",
     "Recent Files": "Последни файлове"
+  },
+  "keys": {
+    "splash_skip": "Прескочи"
   }
 }

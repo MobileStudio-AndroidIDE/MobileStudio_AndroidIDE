@@ -236,11 +236,15 @@ internal class SettingsController(
         // 4. Sync to terminal_options (terminal font size)
         val termOpts = host.getSharedPreferences("terminal_options", Context.MODE_PRIVATE).edit()
         for ((k, v) in draft) {
-            if (k == "font_size" && v is String) {
+            if ((k == "font_size" || k == "term_font_size") && v is String) {
                 termOpts.putFloat(k, v.removeSuffix("sp").toFloatOrNull() ?: 14f)
             }
         }
         termOpts.apply()
+
+        // Let Compose panes (terminal font/colours, etc.) re-read live prefs
+        // without waiting for an activity restart.
+        EditorPaneState.settingsRevision.value++
 
         draft.clear()
 

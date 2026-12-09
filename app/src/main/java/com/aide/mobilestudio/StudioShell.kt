@@ -1377,7 +1377,10 @@ private fun BottomPanel(
     val density = LocalDensity.current
     val view = LocalView.current
     var dragging by remember { mutableStateOf(false) }
-    var startHeightPx by remember { mutableStateOf(0f) }
+    // Accumulate the drag delta: detectDragGestures reports the movement since
+    // the PREVIOUS event, so subtracting each delta from the original height
+    // made the panel spring back on every frame (effectively unresizable).
+    var dragHeightPx by remember { mutableStateOf(0f) }
     // pointerInput을 height에 키잉하면 드래그 도중 제스처가 재시작되어
     // 끊긴다 — 최신 높이는 rememberUpdatedState로 읽고 제스처는 Unit 키.
     val currentHeight by rememberUpdatedState(height)
@@ -1395,7 +1398,7 @@ private fun BottomPanel(
                     detectDragGestures(
                         onDragStart = {
                             dragging = true
-                            startHeightPx = currentHeight.value * density.density
+                            dragHeightPx = currentHeight.value * density.density
                             view.performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS)
                         },
                         onDragEnd = { dragging = false },
@@ -1404,18 +1407,19 @@ private fun BottomPanel(
                         change.consume()
                         val minPx = 120f * density.density
                         val maxPx = 720f * density.density
-                        val newPx = (startHeightPx - dragAmount.y).coerceIn(minPx, maxPx)
-                        onHeightChange(Dp(newPx / density.density))
+                        // dragAmount is a delta, not a distance from the start.
+                        dragHeightPx = (dragHeightPx - dragAmount.y).coerceIn(minPx, maxPx)
+                        onHeightChange(Dp(dragHeightPx / density.density))
                     }
                 }
-                .padding(vertical = 6.dp),
+                .padding(vertical = 8.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            // 드래그 핸들 — 더 크고 명확하게 (터치 영역 24dp)
+            // 드래그 핸들 — 터치 영역 24dp
             Box(
                 modifier = Modifier
-                    .width(56.dp)
-                    .height(6.dp)
+                    .width(72.dp)
+                    .height(8.dp)
                     .background(
                         if (dragging) ide.accent else Color(ide.p.divider),
                         RoundedCornerShape(3.dp),
@@ -1653,7 +1657,11 @@ private fun TerminalPane(activity: MainActivity) {
     var ptyStarted by remember { mutableStateOf(false) }
     var shellError by remember { mutableStateOf<String?>(null) }
     var retryKey by remember { mutableStateOf(0L) }
-    // Settings → Terminal: font size and colour scheme.
+    // Settings → Terminal: font size and colour scheme. Reading the revision
+    // makes the pane recompose as soon as Settings commits, so the new size
+    // is visible immediately instead of after an activity restart.
+    @Suppress("UNUSED_VARIABLE")
+    val settingsRev = EditorPaneState.settingsRevision.value
     val termFontSizeSp = EditorSettings.terminalFontSize(activity)
     val (schemeBg, schemeFg) = EditorSettings.terminalColors(activity)
     val termBg = if (schemeBg.isEmpty()) {
