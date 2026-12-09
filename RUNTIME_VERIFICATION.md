@@ -16,6 +16,7 @@ Method: APK install → `am start` / UI taps → `uiautomator dump` → `logcat`
 | Problems tab | Tap `Problems` tab | `No problems detected` renders in the pane. No crash. |
 
 No `FATAL EXCEPTION` / `AndroidRuntime` crash was observed during these flows.
+Final follow-up after the failed project-open attempt: logcat stayed clean (no crash/ANR), `topResumedActivity` was still `MainActivity`, and a screencap showed the normal welcome screen — so the `null root node` from `uiautomator` is an accessibility/tooling hiccup, not an app crash.
 
 ## Not fully verified (and why)
 
