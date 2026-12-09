@@ -6362,7 +6362,7 @@ Long press: Toggle Shell panel"""
         )
     }
 
-    private fun showBuildTaskDialog() {
+    internal fun showBuildTaskDialog() {
         val currentTask = projectBuildPref("task") ?: defaultBuildTaskForProject()
         val currentFlag = projectBuildPref("flag") ?: "none"
 

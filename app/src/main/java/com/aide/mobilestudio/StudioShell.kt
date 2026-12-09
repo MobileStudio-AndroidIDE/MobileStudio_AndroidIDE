@@ -2483,6 +2483,7 @@ private fun installJdkVersionsSequentially(activity: MainActivity, versions: Lis
 private data class StudioMenuItem(val label: String, val action: String = "", val shortcut: String = "", val divider: Boolean = false, val subItems: List<StudioMenuItem> = emptyList())
 private data class StudioMenu(val label: String, val items: List<StudioMenuItem>)
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun TopMenuBar(
     activity: Activity,
@@ -2660,7 +2661,14 @@ private fun TopMenuBar(
                 ) { IdeIcon(iconRes = R.drawable.ic_ide_stop, color = ide.error, modifier = Modifier.size(19.dp)) }
             } else {
                 Box(
-                    modifier = Modifier.size(40.dp).background(ide.success.copy(alpha = 0.14f), RoundedCornerShape(4.dp)).clickable(onClick = onRun).semantics { contentDescription = "Run build" },
+                    modifier = Modifier
+                        .size(40.dp)
+                        .background(ide.success.copy(alpha = 0.14f), RoundedCornerShape(4.dp))
+                        .combinedClickable(
+                            onClick = onRun,
+                            onLongClick = { (activity as? MainActivity)?.showBuildTaskDialog() },
+                        )
+                        .semantics { contentDescription = "Run build" },
                     contentAlignment = Alignment.Center,
                 ) { IdeIcon(iconRes = R.drawable.ic_ide_run, color = ide.success, modifier = Modifier.size(19.dp)) }
             }

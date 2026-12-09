@@ -408,9 +408,9 @@ object BuildToolsConfig {
         if (buildCache(context)) add("--build-cache")
         add("--max-workers=${maxWorkers(context)}")
         add("--console=${console(context)}")
-        // Surface the real cause of daemon-start failures (noexec/exec_redirect)
-        // instead of the opaque "A problem occurred starting process" message.
-        add("--stacktrace")
+        // --stacktrace is intentionally NOT added by default: it floods the
+        // build log with Gradle internals. Long-press the build button and
+        // pick the Stack flag when a full trace is actually needed.
     }
 
     fun buildKotlinDaemonArgs(context: Context): String {
