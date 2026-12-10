@@ -4,6 +4,8 @@
     "nativeName": "Українська"
   },
   "literals": {
+    "Choose your language.": "Виберіть свою мову.",
+    "Start": "Почати",
     "Back": "Назад",
     "Build": "Збірка",
     "Build Output": "Вивід збірки",

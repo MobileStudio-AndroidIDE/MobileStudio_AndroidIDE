@@ -4,6 +4,8 @@
     "nativeName": "বাংলা"
   },
   "literals": {
+    "Choose your language.": "আপনার ভাষা চয়ন করুন।",
+    "Start": "শুরু করুন",
     "Back": "পিছনে",
     "Build": "বিল্ড",
     "Build Output": "বিল্ড আউটপুট",

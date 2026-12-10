@@ -41,7 +41,33 @@ Final follow-up after the failed project-open attempt: logcat stayed clean (no c
    project, Gradle got past script compilation and failed later on an unrelated
    AGP/JAXB SDK-repository issue (`UnmarshalException: TypeDetails`).
 
+7. **Drawer `No drawer view found with gravity LEFT`** — project selection from the
+   Projects list called the legacy `DrawerLayout.closeDrawer/openDrawer` while the
+   Compose shell owns the UI and the legacy `DrawerLayout` has no drawer children.
+   All imperative open/close calls now go through `openDrawerSafe`/`closeDrawerSafe`,
+   which guard `isInitialized`, `childCount > 0` and wrap the call in `runCatching`.
+8. **AI tool execution froze the UI** — `OcEngine` runs tools on `Dispatchers.Main`,
+   and `bash`, `gradle_build`, `gradle_wrapper`, `python`, logcat, git and the
+   uiautomator/input tools called the blocking `ShellRunner.runSh`/`PyBridge.exec`
+   directly on that thread. Every blocking call now runs in `withContext(Dispatchers.IO)`.
+   Tool cards also show an explicit `⠋ running command…` / `실행 중…` label while active.
+9. **Nested vertical scroll** — `SettingsActivity.AnalyticsPrivacyPage` had its own
+   `verticalScroll` inside the already-scrollable detail pane, which can throw
+   `Vertically scrollable component was measured with an infinity maximum height
+   constraints`; the inner scroll was removed.
+10. **Shell hardcoded strings** — shell labels, placeholders, dialogs and toasts were
+    moved from Korean/English literals to `shellLoc()` (EN source + KO inline +
+    offline `AppLanguage` pack lookup, English fallback). The AI Workspace header was
+    reduced to the Ollama-style title/model/actions row; agent, reasoning-effort,
+    llama.cpp runtime and compaction remain in the ⋯ menu.
+
 ## Not fully verified (and why)
+
+- **2026-12-10 batch on-device smoke test:** the APK builds cleanly
+  (`:app:assembleEditorDebug`), but the test device (`R3CX90JCHBX`) was
+  disconnected for this batch, so the drawer/AI/running-label flows above are
+  verified at code level only (guards, coroutine dispatch, compile). Install the
+  next APK and repeat the rail taps below before closing the batch.
 
 - **First-run language picker (35 rows):** the device already has `setup_wizard.completed=true`, and Android 17 makes the app's private prefs read-only to `run-as` shell. Forcing the wizard would require `pm clear` (destroys the user's projects/settings), which was intentionally not done without consent. Static check confirms `AppLanguage.supported` returns 35 languages and `LanguageSetupScreen` now builds rows from that list.
 - **Realtime compiler → Problems end-to-end:** the "New File" UI dialog closed without mounting an editor, and opening a recent project produced a transient `null root node` from uiautomator while the project was loading. The data path is verified in code (`BuildScheduler.onProblemsUpdated` / analysis listener → `refreshProblems()` → `renderProblems()` → `editorProblems` → `ProblemsPane`), but injecting an actual syntax error on-device is still pending.

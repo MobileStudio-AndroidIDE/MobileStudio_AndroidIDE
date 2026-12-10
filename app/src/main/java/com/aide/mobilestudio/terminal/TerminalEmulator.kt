@@ -5,6 +5,15 @@ import android.graphics.Paint
 import android.graphics.Typeface
 
 /**
+ * Clamps the number of backspaces an IME delta may send to the number of
+ * characters the shell line actually holds. After Enter/Clear the line is
+ * empty, so a stale IME model must not emit delete bytes; a negative request
+ * erases nothing.
+ */
+internal fun boundedBackspaces(requested: Int, shellLineLength: Int): Int =
+    requested.coerceIn(0, shellLineLength.coerceAtLeast(0))
+
+/**
  * VT100/xterm terminal emulator with screen buffer, cursor, and ANSI color support.
  * Handles escape sequences for proper terminal behavior.
  */

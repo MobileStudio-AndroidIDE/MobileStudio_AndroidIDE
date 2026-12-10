@@ -156,6 +156,25 @@ private val CompilerCheckedExtensions = setOf("kt", "kts", "java", "c", "cc", "c
 data class StudioLogLine(val text: String, val color: Int)
 
 /**
+ * Localizes a shell UI literal: English source, hand-written Korean, and the
+ * AppLanguage literal table for every other shipped language. Used for strings
+ * that were previously hardcoded in one language. Results are cached per
+ * language+phrase so recomposition never triggers repeat lookups.
+ */
+private val shellLocCache = HashMap<String, String>()
+
+private fun shellLoc(context: Context, en: String, ko: String): String {
+    val code = AppLanguage.current(context).code
+    if (code == "en") return en
+    if (code == "ko") return ko
+    val key = "$code\u0000$en"
+    shellLocCache[key]?.let { return it }
+    val value = AppLanguage.literalOffline(context, en)
+    shellLocCache[key] = value
+    return value
+}
+
+/**
  * The complete MobileStudio IDE shell, rendered with Jetpack Compose.
  */
 @Composable
@@ -320,33 +339,33 @@ fun StudioApp(host: StudioHost) {
     fun saveCurrent() {
         host.studioSaveCurrentFile()
         EditorPaneState.unsaved = false
-        Toast.makeText(context, "Saved: ${host.studioCurrentFile?.name ?: "file"}", Toast.LENGTH_SHORT).show()
+        Toast.makeText(context, shellLoc(context, "Saved: ${host.studioCurrentFile?.name ?: "file"}", "저장됨: ${host.studioCurrentFile?.name ?: "파일"}"), Toast.LENGTH_SHORT).show()
     }
 
     fun showFindDialog() {
         val editor = EditorPaneState.editor ?: return
-        val input = EditText(context).apply { hint = "Find text"; setSingleLine(true) }
+        val input = EditText(context).apply { hint = shellLoc(context, "Find text", "찾을 텍스트"); setSingleLine(true) }
         AlertDialog.Builder(context, R.style.Theme_MobileStudio_Dialog)
-            .setTitle("Find")
+            .setTitle(shellLoc(context, "Find", "찾기"))
             .setView(input)
-            .setPositiveButton("Find") { _, _ ->
+            .setPositiveButton(shellLoc(context, "Find", "찾기")) { _, _ ->
                 val query = input.text.toString()
                 val text = editor.text?.toString() ?: ""
                 val idx = if (query.isEmpty()) -1 else text.indexOf(query)
                 if (idx >= 0) { editor.setSelection(idx, idx + query.length); editor.requestFocus() }
-                else Toast.makeText(context, "Not found: $query", Toast.LENGTH_SHORT).show()
+                else Toast.makeText(context, shellLoc(context, "Not found: $query", "찾을 수 없음: $query"), Toast.LENGTH_SHORT).show()
             }
-            .setNegativeButton("Cancel", null)
+            .setNegativeButton(shellLoc(context, "Cancel", "취소"), null)
             .show()
     }
 
     fun showGoToLineDialog() {
         val editor = EditorPaneState.editor ?: return
-        val input = EditText(context).apply { hint = "Line number"; setSingleLine(true) }
+        val input = EditText(context).apply { hint = shellLoc(context, "Line number", "줄 번호"); setSingleLine(true) }
         AlertDialog.Builder(context, R.style.Theme_MobileStudio_Dialog)
-            .setTitle("Go to Line")
+            .setTitle(shellLoc(context, "Go to Line", "줄로 이동"))
             .setView(input)
-            .setPositiveButton("Go") { _, _ ->
+            .setPositiveButton(shellLoc(context, "Go", "이동")) { _, _ ->
                 val line = input.text.toString().toIntOrNull()
                 val layout = editor.layout
                 if (line != null && layout != null && line in 1..layout.lineCount) {
@@ -355,7 +374,7 @@ fun StudioApp(host: StudioHost) {
                     editor.requestFocus()
                 }
             }
-            .setNegativeButton("Cancel", null)
+            .setNegativeButton(shellLoc(context, "Cancel", "취소"), null)
             .show()
     }
 
@@ -379,16 +398,16 @@ fun StudioApp(host: StudioHost) {
     }
 
     fun newFileDialog() {
-        val input = EditText(context).apply { hint = "File name (e.g. Screen.kt)"; setSingleLine(true) }
+        val input = EditText(context).apply { hint = shellLoc(context, "File name (e.g. Screen.kt)", "파일 이름 (예: Screen.kt)"); setSingleLine(true) }
         AlertDialog.Builder(context)
-            .setTitle("New File")
+            .setTitle(shellLoc(context, "New File", "새 파일"))
             .setView(input)
-            .setPositiveButton("Create") { _, _ ->
+            .setPositiveButton(shellLoc(context, "Create", "만들기")) { _, _ ->
                 val name = input.text.toString().trim().ifBlank { "Untitled.kt" }
                 host.studioNewEditorTab(name)
                 centerPane = "editor"
             }
-            .setNegativeButton("Cancel", null)
+            .setNegativeButton(shellLoc(context, "Cancel", "취소"), null)
             .show()
     }
 
@@ -409,9 +428,9 @@ fun StudioApp(host: StudioHost) {
                 if (host.studioTabDirty) {
                     AlertDialog.Builder(context)
                         .setTitle(AppLanguage.string(activity, R.string.close))
-                        .setMessage("This file has unsaved changes. Save before closing?")
+                        .setMessage(shellLoc(context, "This file has unsaved changes. Save before closing?", "이 파일에 저장하지 않은 변경 사항이 있습니다. 닫기 전에 저장할까요?"))
                         .setPositiveButton(AppLanguage.string(activity, R.string.action_save)) { _, _ -> saveCurrent(); host.studioCloseEditorTab(host.studioSelectedTab); centerPane = "editor" }
-                        .setNegativeButton("Discard") { _, _ -> host.studioCloseEditorTab(host.studioSelectedTab); centerPane = "editor" }
+                        .setNegativeButton(shellLoc(context, "Discard", "저장 안 함")) { _, _ -> host.studioCloseEditorTab(host.studioSelectedTab); centerPane = "editor" }
                         .setNeutralButton(AppLanguage.string(activity, R.string.action_cancel), null)
                         .show()
                 } else { host.studioCloseEditorTab(host.studioSelectedTab); centerPane = "editor" }
@@ -420,7 +439,7 @@ fun StudioApp(host: StudioHost) {
                 if (host.studioTabDirty) saveCurrent()
                 host.studioTabs.clear()
                 centerPane = "editor"
-                Toast.makeText(context, "All tabs closed", Toast.LENGTH_SHORT).show()
+                Toast.makeText(context, shellLoc(context, "All tabs closed", "모든 탭을 닫았습니다"), Toast.LENGTH_SHORT).show()
             }
             "exit" -> activity.finish()
             "undo" -> EditorPaneState.editor?.undo()
@@ -460,7 +479,7 @@ fun StudioApp(host: StudioHost) {
                         ?: host.studioTabs.getOrNull(host.studioSelectedTab)?.substringAfterLast('.')
                         ?: ""
                     if (!CodeFormatter.isFormattable(ext)) {
-                        Toast.makeText(context, "No formatter for .$ext files", Toast.LENGTH_SHORT).show()
+                        Toast.makeText(context, shellLoc(context, "No formatter for .$ext files", ".$ext 파일용 포매터가 없습니다"), Toast.LENGTH_SHORT).show()
                         return@let
                     }
                     val formatted = CodeFormatter.format(src, ext)
@@ -469,8 +488,8 @@ fun StudioApp(host: StudioHost) {
                         host.studioFileContent = formatted
                         EditorPaneState.content = formatted
                         EditorPaneState.unsaved = true
-                        Toast.makeText(context, "Reformatted ${host.studioCurrentFile?.name ?: "file"}", Toast.LENGTH_SHORT).show()
-                    } else Toast.makeText(context, "Already formatted", Toast.LENGTH_SHORT).show()
+                        Toast.makeText(context, shellLoc(context, "Reformatted ${host.studioCurrentFile?.name ?: "file"}", "재정렬됨: ${host.studioCurrentFile?.name ?: "파일"}"), Toast.LENGTH_SHORT).show()
+                    } else Toast.makeText(context, shellLoc(context, "Already formatted", "이미 정렬됨"), Toast.LENGTH_SHORT).show()
                 }
             }
             "optimize" -> {
@@ -480,7 +499,7 @@ fun StudioApp(host: StudioHost) {
                         ?: host.studioTabs.getOrNull(host.studioSelectedTab)?.substringAfterLast('.')
                         ?: ""
                     if (!CodeFormatter.isImportOptimizable(ext)) {
-                        Toast.makeText(context, "Optimize Imports not supported for .$ext files", Toast.LENGTH_SHORT).show()
+                        Toast.makeText(context, shellLoc(context, "Optimize Imports not supported for .$ext files", ".$ext 파일은 Import 최적화를 지원하지 않습니다"), Toast.LENGTH_SHORT).show()
                         return@let
                     }
                     val result = CodeFormatter.optimizeImports(src)
@@ -489,8 +508,8 @@ fun StudioApp(host: StudioHost) {
                         host.studioFileContent = result
                         EditorPaneState.content = result
                         EditorPaneState.unsaved = true
-                        Toast.makeText(context, "Optimized imports", Toast.LENGTH_SHORT).show()
-                    } else Toast.makeText(context, "No unused imports", Toast.LENGTH_SHORT).show()
+                        Toast.makeText(context, shellLoc(context, "Optimized imports", "Import를 최적화했습니다"), Toast.LENGTH_SHORT).show()
+                    } else Toast.makeText(context, shellLoc(context, "No unused imports", "사용하지 않는 Import가 없습니다"), Toast.LENGTH_SHORT).show()
                 }
             }
             "run" -> startBuild(installAndRun = true)
@@ -508,7 +527,7 @@ fun StudioApp(host: StudioHost) {
                 // ql_enabled (Settings → Quick Lists): quick lists are the
                 // shortcut-driven command popups; off disables the palette.
                 if (EditorSettings.quickListsEnabled(activity)) showCommandPalette = true
-                else Toast.makeText(activity, "Quick lists are disabled in Settings", Toast.LENGTH_SHORT).show()
+                else Toast.makeText(activity, shellLoc(activity, "Quick lists are disabled in Settings", "빠른 목록이 설정에서 비활성화되어 있습니다"), Toast.LENGTH_SHORT).show()
             }
             "quick_open" -> showQuickOpenDialog(activity)
             "project_stats" -> showProjectStatsDialog(activity)
@@ -522,11 +541,11 @@ fun StudioApp(host: StudioHost) {
                 val sdk = BuildToolchain.sdkDir(activity)
                 val emulatorBin = sdk?.let { File(it, "emulator/emulator") }
                 if (emulatorBin == null || !emulatorBin.isFile) {
-                    Toast.makeText(activity, "emulator not found — install SDK Tools first", Toast.LENGTH_LONG).show()
+                    Toast.makeText(activity, shellLoc(activity, "emulator not found — install SDK Tools first", "에뮬레이터를 찾을 수 없습니다 — 먼저 SDK 도구를 설치하세요"), Toast.LENGTH_LONG).show()
                 } else {
                     val avd = EditorSettings.emulatorAvd(activity)
                     if (avd.isBlank()) {
-                        Toast.makeText(activity, "Set Default AVD in Settings → Emulator first", Toast.LENGTH_LONG).show()
+                        Toast.makeText(activity, shellLoc(activity, "Set Default AVD in Settings → Emulator first", "먼저 설정 → 에뮬레이터에서 기본 AVD를 지정하세요"), Toast.LENGTH_LONG).show()
                     } else {
                         val args = buildList {
                             add("emulator"); add("-avd"); add(avd)
@@ -539,7 +558,7 @@ fun StudioApp(host: StudioHost) {
                         activity.studioScope.launch(Dispatchers.IO) {
                             ShellRunner.runSh(activity, args.joinToString(" "), activity.filesDir, emptyMap(), 0L) { }
                         }
-                        Toast.makeText(activity, "Launching AVD $avd…", Toast.LENGTH_SHORT).show()
+                        Toast.makeText(activity, shellLoc(activity, "Launching AVD $avd…", "AVD $avd 실행 중…"), Toast.LENGTH_SHORT).show()
                     }
                 }
             }
@@ -570,11 +589,11 @@ fun StudioApp(host: StudioHost) {
                 val tabName = host.studioTabs.getOrNull(host.studioSelectedTab) ?: return@performAction
                 val ext = tabName.substringAfterLast('.').lowercase()
                 if (ext != "xml" && ext != "kt") {
-                    Toast.makeText(context, "Design Preview is available for XML and Kotlin (Compose) files", Toast.LENGTH_SHORT).show()
+                    Toast.makeText(context, shellLoc(context, "Design Preview is available for XML and Kotlin (Compose) files", "디자인 미리보기는 XML 및 Kotlin(Compose) 파일에서 사용할 수 있습니다"), Toast.LENGTH_SHORT).show()
                     return@performAction
                 }
                 val file = File(host.studioProjectDir ?: activity.filesDir, tabName)
-                if (!file.exists()) { Toast.makeText(context, "File not found: $tabName", Toast.LENGTH_SHORT).show(); return@performAction }
+                if (!file.exists()) { Toast.makeText(context, shellLoc(context, "File not found: $tabName", "파일을 찾을 수 없음: $tabName"), Toast.LENGTH_SHORT).show(); return@performAction }
                 LayoutPreviewActivity.start(activity, file)
             }
             "generate_javadoc" -> openTool("generate_javadoc")
@@ -589,7 +608,7 @@ fun StudioApp(host: StudioHost) {
             "git" -> {
                 val projDir = host.studioProjectDir?.absolutePath
                 if (projDir != null) GitActivity.start(context, projDir)
-                else Toast.makeText(context, "Open a project first", Toast.LENGTH_SHORT).show()
+                else Toast.makeText(context, shellLoc(context, "Open a project first", "먼저 프로젝트를 여세요"), Toast.LENGTH_SHORT).show()
             }
             "recent_projects" -> showRecentProjectsDialog(activity)
             "recent_files" -> showRecentFilesDialog(activity)
@@ -614,7 +633,7 @@ fun StudioApp(host: StudioHost) {
                     .setPositiveButton("Copy") { _, _ ->
                         val clipboard = activity.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
                         clipboard.setPrimaryClip(android.content.ClipData.newPlainText("crash_report", latestText))
-                        android.widget.Toast.makeText(activity, "Crash report copied", android.widget.Toast.LENGTH_SHORT).show()
+                        android.widget.Toast.makeText(activity, shellLoc(activity, "Crash report copied", "크래시 리포트를 복사했습니다"), android.widget.Toast.LENGTH_SHORT).show()
                     }
                     .setNegativeButton("Close", null)
                     .show()
@@ -952,7 +971,7 @@ private fun EditorPane(
         if (q.isEmpty()) return
         val newText = text.toString().replace(q, r, ignoreCase = !matchCase)
         editor.setText(newText) // TextWatcher publishes content + autosave
-        Toast.makeText(activity, "Replaced all occurrences", Toast.LENGTH_SHORT).show()
+        Toast.makeText(activity, shellLoc(activity, "Replaced all occurrences", "모든 항목을 바꿨습니다"), Toast.LENGTH_SHORT).show()
     }
 
     Column(modifier = modifier.fillMaxSize().background(ide.window)) {
@@ -1077,7 +1096,7 @@ private fun EditorPane(
                         val matches = if (matchCase) selected == q else selected.equals(q, ignoreCase = true)
                         if (matches) {
                             (editor.text as android.text.Editable).replace(s, e, r)
-                            Toast.makeText(activity, "Replaced", Toast.LENGTH_SHORT).show()
+                            Toast.makeText(activity, shellLoc(activity, "Replaced", "바꿨습니다"), Toast.LENGTH_SHORT).show()
                         } else {
                             findNext(true) // jump to next match instead of replacing wrong range
                         }
@@ -1129,8 +1148,8 @@ private fun EditorPane(
                     Spacer(modifier = Modifier.height(18.dp))
                     // Quick-start suggestion chips under the hero.
                     Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        IdeAction(text = "Recent Projects", onClick = { showRecentProjectsDialog(activity) })
-                        IdeAction(text = "Recent Files", onClick = { showRecentFilesDialog(activity) })
+                        IdeAction(text = shellLoc(activity, "Recent Projects", "최근 프로젝트"), onClick = { showRecentProjectsDialog(activity) })
+                        IdeAction(text = shellLoc(activity, "Recent Files", "최근 파일"), onClick = { showRecentFilesDialog(activity) })
                     }
                     Spacer(modifier = Modifier.height(16.dp))
                 }
@@ -1223,6 +1242,7 @@ private fun FindReplaceToolbar(
     onToggleMatchCase: () -> Unit = {},
 ) {
     val ide = LocalIdeColors.current
+    val context = LocalContext.current
     Column(
         modifier = Modifier
             .fillMaxWidth()
@@ -1237,7 +1257,7 @@ private fun FindReplaceToolbar(
                 Text("Aa", color = if (matchCase) ide.accent else ide.muted, fontSize = 11.sp, fontWeight = FontWeight.Bold,
                     modifier = Modifier.clickable(onClick = onToggleMatchCase).padding(4.dp))
                 Spacer(modifier = Modifier.width(4.dp))
-                Text("Find", color = ide.textSoft, fontSize = 11.sp)
+                Text(shellLoc(context, "Find", "찾기"), color = ide.textSoft, fontSize = 11.sp)
                 Spacer(modifier = Modifier.width(6.dp))
                 BasicTextField(
                     value = searchQuery,
@@ -1267,7 +1287,7 @@ private fun FindReplaceToolbar(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Text("Replace", color = ide.textSoft, fontSize = 11.sp)
+                Text(shellLoc(context, "Replace", "바꾸기"), color = ide.textSoft, fontSize = 11.sp)
                 Spacer(modifier = Modifier.width(6.dp))
                 BasicTextField(
                     value = searchQuery,
@@ -1278,7 +1298,7 @@ private fun FindReplaceToolbar(
                     modifier = Modifier.background(Color(ide.p.editorBg)).weight(1f),
                 )
                 Spacer(modifier = Modifier.width(6.dp))
-                Text("with", color = ide.textSoft, fontSize = 11.sp)
+                Text(shellLoc(context, "with", "다음으로"), color = ide.textSoft, fontSize = 11.sp)
                 Spacer(modifier = Modifier.width(6.dp))
                 BasicTextField(
                     value = replaceQuery,
@@ -1579,22 +1599,22 @@ private fun BuildLogPane(lines: List<StudioLogLine>, activity: MainActivity, hos
             if (host.studioIsBuildRunning) {
                 Box(modifier = Modifier.size(8.dp).clip(RoundedCornerShape(4.dp)).background(ide.warning))
                 Spacer(Modifier.width(6.dp))
-                Text("Building…", color = ide.warning, fontSize = 10.sp)
+                Text(shellLoc(activity, "Building…", "빌드 중…"), color = ide.warning, fontSize = 10.sp)
             } else {
-                Text("Idle", color = ide.muted, fontSize = 10.sp)
+                Text(shellLoc(activity, "Idle", "대기"), color = ide.muted, fontSize = 10.sp)
             }
             Spacer(modifier = Modifier.weight(1f))
-            Text("Errors only", color = if (errorsOnly) ide.error else ide.textSoft, fontSize = 10.sp,
+            Text(shellLoc(activity, "Errors only", "오류만"), color = if (errorsOnly) ide.error else ide.textSoft, fontSize = 10.sp,
                 modifier = Modifier.clickable { errorsOnly = !errorsOnly }.padding(6.dp))
-            Text("Copy", color = ide.textSoft, fontSize = 10.sp, modifier = Modifier.clickable {
+            Text(shellLoc(activity, "Copy", "복사"), color = ide.textSoft, fontSize = 10.sp, modifier = Modifier.clickable {
                 val text = visible.joinToString("\n") { it.text }
                 val clipboard = activity.getSystemService(Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
                 clipboard.setPrimaryClip(android.content.ClipData.newPlainText("build_log", text))
-                Toast.makeText(activity, "Build log copied", Toast.LENGTH_SHORT).show()
+                Toast.makeText(activity, shellLoc(activity, "Build log copied", "빌드 로그를 복사했습니다"), Toast.LENGTH_SHORT).show()
             }.padding(6.dp))
-            Text("Clear", color = ide.textSoft, fontSize = 10.sp, modifier = Modifier.clickable(onClick = onClear).padding(6.dp))
+            Text(shellLoc(activity, "Clear", "지우기"), color = ide.textSoft, fontSize = 10.sp, modifier = Modifier.clickable(onClick = onClear).padding(6.dp))
             if (host.studioIsBuildRunning) {
-                Text("Stop", color = ide.error, fontSize = 10.sp, fontWeight = FontWeight.Bold,
+                Text(shellLoc(activity, "Stop", "중지"), color = ide.error, fontSize = 10.sp, fontWeight = FontWeight.Bold,
                     modifier = Modifier.clickable { host.studioStopBuild() }.padding(6.dp))
             }
         }
@@ -1687,11 +1707,15 @@ private fun TerminalPane(activity: MainActivity) {
     var screenFrame by remember { androidx.compose.runtime.mutableIntStateOf(0) }
     var cursorOn by remember { androidx.compose.runtime.mutableStateOf(true) }
     var scrollBack by remember { androidx.compose.runtime.mutableIntStateOf(0) }
+    // True while a command has been sent to the PTY and we're waiting for
+    // its output — shows a "running…" indicator so the UI never looks frozen.
+    var commandPending by remember { mutableStateOf(false) }
 
     fun appendOutput(raw: String) {
         // Feed the VT100 emulator directly — it parses ANSI/CSI natively
         // (colors, cursor moves, clear screen), so readline redraws and
         // progress bars render exactly like a real terminal.
+        commandPending = false
         screen?.emulator?.processString(raw)
         screenFrame++
     }
@@ -1893,6 +1917,7 @@ private fun TerminalPane(activity: MainActivity) {
 
     fun sendQuickCommand(cmd: String) {
         if (handleBuiltinCommand(cmd)) return
+        commandPending = true
         appendOutput("$ $cmd\n")
         writeToShell(cmd + "\n")
     }
@@ -1949,7 +1974,7 @@ private fun TerminalPane(activity: MainActivity) {
                             .background(Color(ide.p.surface2), RoundedCornerShape(4.dp))
                             .padding(horizontal = 12.dp, vertical = 6.dp),
                     ) {
-                        Text("Retry", color = ide.accent, fontSize = 12.sp)
+                        Text(shellLoc(activity, "Retry", "다시 시도"), color = ide.accent, fontSize = 12.sp)
                     }
                 }
             } else {
@@ -1987,7 +2012,7 @@ private fun TerminalPane(activity: MainActivity) {
                                         val cm = activity.getSystemService(Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
                                         val text = screen?.textSnapshot().orEmpty()
                                         cm.setPrimaryClip(android.content.ClipData.newPlainText("terminal", text))
-                                        Toast.makeText(activity, "Terminal copied", Toast.LENGTH_SHORT).show()
+                                        Toast.makeText(activity, shellLoc(activity, "Terminal copied", "터미널 내용을 복사했습니다"), Toast.LENGTH_SHORT).show()
                                     }
                                 } else null,
                                 onDoubleTap = if (pasteOnMiddle) {
@@ -2050,13 +2075,32 @@ private fun TerminalPane(activity: MainActivity) {
                             y += linePx
                         }
                     }
+                    if (commandPending) {
+                        Box(
+                            modifier = Modifier.fillMaxSize().background(Color(ide.p.surface).copy(alpha = 0.35f)),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Column(
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.Center,
+                            ) {
+                                CircularProgressIndicator(color = ide.accent)
+                                Text(
+                                    text = shellLoc(activity, "Running command…", "명령 실행 중…"),
+                                    color = ide.text,
+                                    fontSize = 13.sp,
+                                    style = IdeMono.terminal,
+                                )
+                            }
+                        }
+                    }
                 }
                 if (!ptyStarted) {
                     Box(
                         modifier = Modifier.fillMaxSize(),
                         contentAlignment = Alignment.Center,
                     ) {
-                        Text("Loading shell…", color = ide.textSoft, fontSize = 12.sp, style = IdeMono.terminal)
+                        Text(shellLoc(activity, "Loading shell…", "셸 불러오는 중…"), color = ide.textSoft, fontSize = 12.sp, style = IdeMono.terminal)
                     }
                 }
             }
@@ -2070,12 +2114,13 @@ private fun TerminalPane(activity: MainActivity) {
                 BasicTextField(
                     value = typedSoFar,
                     onValueChange = { next ->
-                        if (next.length > typedSoFar.length) {
-                            writeToShell(next.substring(typedSoFar.length))
-                        } else if (next.length < typedSoFar.length) {
-                            repeat(typedSoFar.length - next.length) { writeToShell("\u007F") }
-                        }
-                        typedSoFar = ""
+                        // Keep the IME composing session alive so the same
+                        // character can be typed repeatedly and backspace works.
+                        val added = next.substring(typedSoFar.length.coerceAtMost(next.length))
+                        if (added.isNotEmpty()) writeToShell(added)
+                        val deleted = typedSoFar.length - next.length
+                        if (deleted > 0) repeat(deleted) { writeToShell("\u007F") }
+                        typedSoFar = next
                     },
                     textStyle = IdeMono.terminal.copy(color = Color.Transparent),
                     cursorBrush = SolidColor(Color.Transparent),
@@ -2261,9 +2306,9 @@ private fun DownloadManagerWindow(
                 if (task == null) {
                     // ─── JDK 빠른 설치 섹션 ───
                     Column(modifier = Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
-                        Text(text = "JDK 빠른 설치", color = ide.text, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                        Text(text = shellLoc(activity, "Quick JDK install", "JDK 빠른 설치"), color = ide.text, fontSize = 14.sp, fontWeight = FontWeight.Bold)
                         Spacer(modifier = Modifier.height(8.dp))
-                        Text(text = "설치할 JDK 버전을 선택하세요.", color = ide.textSoft, fontSize = 11.sp)
+                        Text(text = shellLoc(activity, "Select the JDK version(s) to install.", "설치할 JDK 버전을 선택하세요."), color = ide.textSoft, fontSize = 11.sp)
                         Spacer(modifier = Modifier.height(12.dp))
 
                         val jdkVersions = listOf("17", "21")
@@ -2291,7 +2336,7 @@ private fun DownloadManagerWindow(
                                 onClick = {
                                     if (selectedJdkVersions.isEmpty()) {
                                         activity.runOnUiThread {
-                                            android.widget.Toast.makeText(activity, AppLanguage.string(activity, R.string.projects_create_failed).replace("%s", "Select at least one JDK version"), android.widget.Toast.LENGTH_SHORT).show()
+                                            android.widget.Toast.makeText(activity, shellLoc(activity, "Select at least one JDK version", "JDK 버전을 하나 이상 선택하세요."), android.widget.Toast.LENGTH_SHORT).show()
                                         }
                                     } else {
                                         val toInstall = selectedJdkVersions.toList()
@@ -2308,7 +2353,7 @@ private fun DownloadManagerWindow(
                                 onClick = { selectedJdkVersions.clear() },
                                 modifier = Modifier.weight(1f),
                                 colors = ButtonDefaults.buttonColors(containerColor = ide.error)
-                            ) { Text("Clear", color = Color.White, fontWeight = FontWeight.Bold) }
+                            ) { Text(shellLoc(activity, "Clear", "지우기"), color = Color.White, fontWeight = FontWeight.Bold) }
                         }
                     }
                 } else {
@@ -2316,7 +2361,7 @@ private fun DownloadManagerWindow(
                     when (t.status) {
                         DownloadCenter.Status.CONFIRM -> {
                             Column(modifier = Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
-                                val totalMB = if (t.totalBytes > 0) "${(t.totalBytes / (1024 * 1024)).toString()} MB" else "Unknown size"
+                                val totalMB = if (t.totalBytes > 0) "${(t.totalBytes / (1024 * 1024)).toString()} MB" else shellLoc(activity, "Unknown size", "크기 알 수 없음")
                                 Text(text = AppLanguage.string(activity, R.string.downloader_file_size).replace("%s", totalMB), color = ide.text, fontSize = 14.sp)
                                 Spacer(modifier = Modifier.height(8.dp))
                                 Text(text = AppLanguage.string(activity, R.string.downloader_confirm_title), color = ide.textSoft, fontSize = 13.sp)
@@ -2324,7 +2369,7 @@ private fun DownloadManagerWindow(
 
                                 // JDK 버전 선택 체크박스 (빌드 시 JDK 누락 시 표시)
                                 if (t.jdkVersionChoices != null && t.jdkVersionChoices.isNotEmpty()) {
-                                    Text(text = "설치할 JDK 버전을 선택하세요.", color = ide.textSoft, fontSize = 11.sp)
+                                    Text(text = shellLoc(activity, "Select the JDK version(s) to install.", "설치할 JDK 버전을 선택하세요."), color = ide.textSoft, fontSize = 11.sp)
                                     Spacer(modifier = Modifier.height(8.dp))
                                     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                                         t.jdkVersionChoices.forEach { ver ->
@@ -2352,7 +2397,7 @@ private fun DownloadManagerWindow(
                                         onClick = {
                                             if (t.jdkVersionChoices != null && t.jdkVersionChoices.isNotEmpty() && selectedConfirmJdkVersions.isEmpty()) {
                                                 activity.runOnUiThread {
-                                                    android.widget.Toast.makeText(activity, "Select at least one JDK version", android.widget.Toast.LENGTH_SHORT).show()
+                                                    android.widget.Toast.makeText(activity, shellLoc(activity, "Select at least one JDK version", "JDK 버전을 하나 이상 선택하세요."), android.widget.Toast.LENGTH_SHORT).show()
                                                 }
                                             } else {
                                                 DownloadCenter.approve(selectedConfirmJdkVersions.toList())
@@ -2429,9 +2474,9 @@ private fun DownloadManagerWindow(
                             val iconColor: Color
                             val title: String
                             when (t.status) {
-                                DownloadCenter.Status.DONE -> { iconText = "✓"; iconColor = ide.success; title = "Download Complete" }
-                                DownloadCenter.Status.FAILED -> { iconText = "✗"; iconColor = ide.error; title = "Download Failed" }
-                                else -> { iconText = "⊘"; iconColor = ide.muted; title = "Download Cancelled" }
+                                DownloadCenter.Status.DONE -> { iconText = "✓"; iconColor = ide.success; title = shellLoc(activity, "Download Complete", "다운로드 완료") }
+                                DownloadCenter.Status.FAILED -> { iconText = "✗"; iconColor = ide.error; title = shellLoc(activity, "Download Failed", "다운로드 실패") }
+                                else -> { iconText = "⊘"; iconColor = ide.muted; title = shellLoc(activity, "Download Cancelled", "다운로드 취소됨") }
                             }
                             Column(modifier = Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
                                 Text(text = iconText, color = iconColor, fontSize = 48.sp, fontWeight = FontWeight.Bold)
@@ -2463,13 +2508,13 @@ private fun installJdkVersionsSequentially(activity: MainActivity, versions: Lis
     val ver = versions[index]
     val toolchain = ToolchainManager(activity)
     val url = toolchain.downloadUrl(ToolchainManager.Kind.JDK, ver) ?: run {
-        activity.runOnUiThread { android.widget.Toast.makeText(activity, "No download URL for JDK $ver", android.widget.Toast.LENGTH_SHORT).show() }
+        activity.runOnUiThread { android.widget.Toast.makeText(activity, shellLoc(activity, "No download URL for JDK $ver", "JDK $ver 다운로드 URL이 없습니다"), android.widget.Toast.LENGTH_SHORT).show() }
         installJdkVersionsSequentially(activity, versions, index + 1)
         return
     }
     val targetDir = File(toolchain.kindDir(ToolchainManager.Kind.JDK), ver)
     if (targetDir.exists()) {
-        activity.runOnUiThread { android.widget.Toast.makeText(activity, "JDK $ver already installed", android.widget.Toast.LENGTH_SHORT).show() }
+        activity.runOnUiThread { android.widget.Toast.makeText(activity, shellLoc(activity, "JDK $ver already installed", "JDK ${ver}이(가) 이미 설치되어 있습니다"), android.widget.Toast.LENGTH_SHORT).show() }
         installJdkVersionsSequentially(activity, versions, index + 1)
         return
     }
@@ -2861,7 +2906,7 @@ private fun ProjectsView(
         Column(modifier = Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState())) {
             val knownProjects = getKnownProjects(activity)
             if (knownProjects.isEmpty()) {
-                Text(text = "No projects yet. Tap 'Open Project' to add one.", color = ide.muted, fontSize = 13.sp, modifier = Modifier.padding(16.dp))
+                Text(text = shellLoc(activity, "No projects yet. Tap 'Open Project' to add one.", "아직 프로젝트가 없습니다. '프로젝트 열기'를 눌러 추가하세요."), color = ide.muted, fontSize = 13.sp, modifier = Modifier.padding(16.dp))
             } else {
                 knownProjects.forEach { projectDir ->
                     val isCurrent = currentProjectDir != null && projectDir.absolutePath == currentProjectDir.absolutePath
@@ -2880,8 +2925,8 @@ private fun ProjectsView(
         }
 
         Row(modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            DrawerButton("Open Project", onOpenProject, primary = true)
-            DrawerButton("Close", onClose)
+            DrawerButton(shellLoc(activity, "Open Project", "프로젝트 열기"), onOpenProject, primary = true)
+            DrawerButton(shellLoc(activity, "Close", "닫기"), onClose)
         }
     }
 }
@@ -2902,20 +2947,20 @@ private fun FilesView(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text("‹", color = ide.textSoft, fontSize = 19.sp, modifier = Modifier.size(40.dp).clickable { onSwitchToProjects() }.semantics { contentDescription = "Back to projects" })
-            Text("Files", color = ide.text, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+            Text(shellLoc(activity, "Files", "파일"), color = ide.text, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
             Spacer(modifier = Modifier.weight(1f))
             Text("×", color = ide.textSoft, fontSize = 16.sp, modifier = Modifier.size(40.dp).clickable { onClose() }.semantics { contentDescription = "Close drawer" })
         }
         Row(modifier = Modifier.fillMaxWidth().clickable { onRefresh() }.padding(horizontal = 14.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
             FolderIcon(modifier = Modifier.size(15.dp))
             Spacer(modifier = Modifier.width(7.dp))
-            Text(text = activity.studioProjectDir?.name ?: "No project", color = ide.text, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+            Text(text = activity.studioProjectDir?.name ?: shellLoc(activity, "No project", "프로젝트 없음"), color = ide.text, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
             Text("↻", color = ide.muted, fontSize = 15.sp)
         }
         Divider(color = ide.divider)
         Column(modifier = Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState())) {
             if (activity.studioTreeItems.isEmpty()) {
-                Text(text = "No files in this project.\nUse Open Project to pick a folder.", color = ide.muted, fontSize = 13.sp, modifier = Modifier.padding(16.dp))
+                Text(text = shellLoc(activity, "No files in this project.\nUse Open Project to pick a folder.", "이 프로젝트에 파일이 없습니다.\n'프로젝트 열기'로 폴더를 선택하세요."), color = ide.muted, fontSize = 13.sp, modifier = Modifier.padding(16.dp))
             }
             activity.studioTreeItems.forEach { item ->
                 key(item.file.absolutePath, item.isExpanded) {
@@ -2933,8 +2978,8 @@ private fun FilesView(
         }
         Divider(color = ide.divider)
         Row(modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            DrawerButton("Open Project", onOpenProject, primary = true)
-            DrawerButton("Close", onClose)
+            DrawerButton(shellLoc(activity, "Open Project", "프로젝트 열기"), onOpenProject, primary = true)
+            DrawerButton(shellLoc(activity, "Close", "닫기"), onClose)
         }
     }
 }
@@ -3067,7 +3112,7 @@ private fun StudioStatusBar(host: StudioHost, projectName: String, problems: Int
         // Caret position — tapping opens Go-to-Line (win_show_line_col)
         if (caretLine > 0 && EditorSettings.winShowLineCol(activity)) {
             Text(
-                text = "Ln $caretLine, Col $caretColumn",
+                text = shellLoc(activity, "Ln $caretLine, Col $caretColumn", "줄 $caretLine, 열 $caretColumn"),
                 color = ide.accent,
                 fontSize = 9.sp,
                 maxLines = 1,
@@ -3558,7 +3603,7 @@ private fun NewProjectDialog(
                             .clickable { host.studioPickNewProjectDir.launch(null) }
                             .padding(horizontal = 12.dp),
                         contentAlignment = Alignment.Center,
-                    ) { Text("Browse", color = ide.accent, fontSize = 12.sp, fontWeight = FontWeight.Medium) }
+                    ) { Text(shellLoc(activity, "Browse", "찾아보기"), color = ide.accent, fontSize = 12.sp, fontWeight = FontWeight.Medium) }
                 }
                 if (previewPath.isNotEmpty()) {
                     Spacer(Modifier.height(6.dp))
@@ -3825,7 +3870,7 @@ fun showNewFileDialog(activity: MainActivity) {
         .setView(input)
         .setPositiveButton("Create") { _, _ ->
             val name = input.text.toString().trim()
-            if (name.isEmpty()) { Toast.makeText(activity, "Enter a file name", Toast.LENGTH_SHORT).show(); return@setPositiveButton }
+            if (name.isEmpty()) { Toast.makeText(activity, shellLoc(activity, "Enter a file name", "파일 이름을 입력하세요"), Toast.LENGTH_SHORT).show(); return@setPositiveButton }
             val projectDir = activity.studioProjectDir ?: return@setPositiveButton
             val newFile = File(projectDir, name)
             try {
@@ -3845,8 +3890,8 @@ fun showNewFileDialog(activity: MainActivity) {
                 }
                 host.studioLoadFileTree(projectDir)
                 activity.studioOpenFileInEditor(newFile)
-                Toast.makeText(activity, "Created: $name", Toast.LENGTH_SHORT).show()
-            } catch (e: Exception) { Toast.makeText(activity, "Failed: ${e.message}", Toast.LENGTH_SHORT).show() }
+                Toast.makeText(activity, shellLoc(activity, "Created: $name", "생성됨: $name"), Toast.LENGTH_SHORT).show()
+            } catch (e: Exception) { Toast.makeText(activity, shellLoc(activity, "Failed: ${e.message}", "실패: ${e.message}"), Toast.LENGTH_SHORT).show() }
         }
         .setNegativeButton("Cancel", null)
         .show()
@@ -3885,11 +3930,11 @@ fun showNewFolderDialog(activity: MainActivity) {
         .setView(input)
         .setPositiveButton("Create") { _, _ ->
             val name = input.text.toString().trim()
-            if (name.isEmpty()) { Toast.makeText(activity, "Enter a folder name", Toast.LENGTH_SHORT).show(); return@setPositiveButton }
+            if (name.isEmpty()) { Toast.makeText(activity, shellLoc(activity, "Enter a folder name", "폴더 이름을 입력하세요"), Toast.LENGTH_SHORT).show(); return@setPositiveButton }
             val projectDir = activity.studioProjectDir ?: return@setPositiveButton
             val newDir = File(projectDir, name)
-            if (newDir.mkdirs()) { host.studioLoadFileTree(projectDir); Toast.makeText(activity, "Created: $name", Toast.LENGTH_SHORT).show() }
-            else Toast.makeText(activity, "Failed to create folder", Toast.LENGTH_SHORT).show()
+            if (newDir.mkdirs()) { host.studioLoadFileTree(projectDir); Toast.makeText(activity, shellLoc(activity, "Created: $name", "생성됨: $name"), Toast.LENGTH_SHORT).show() }
+            else Toast.makeText(activity, shellLoc(activity, "Failed to create folder", "폴더를 만들지 못했습니다"), Toast.LENGTH_SHORT).show()
         }
         .setNegativeButton("Cancel", null)
         .show()
@@ -3897,16 +3942,17 @@ fun showNewFolderDialog(activity: MainActivity) {
 
 fun showRecentProjectsDialog(activity: MainActivity) {
     val recent = activity.studioGetRecentProjects()
-    if (recent.isEmpty()) { Toast.makeText(activity, "No recent projects", Toast.LENGTH_SHORT).show(); return }
+    if (recent.isEmpty()) { Toast.makeText(activity, shellLoc(activity, "No recent projects", "최근 프로젝트가 없습니다"), Toast.LENGTH_SHORT).show(); return }
     val items = recent.map { it.takeLast(30).toString() }.toTypedArray()
     val adapter = ArrayAdapter<String>(activity, android.R.layout.simple_list_item_1, items)
     val fullPaths = recent.toTypedArray()
     AlertDialog.Builder(activity)
         .setTitle("Recent Projects")
         .setAdapter(adapter, { dialog: DialogInterface?, which: Int ->
+            dialog?.dismiss()
             val dir = File(fullPaths[which])
             if (dir.exists()) { activity.studioOpenProject(dir); activity.studioPutLastProject(dir.absolutePath) }
-            else Toast.makeText(activity, "Project not found: ${dir.name}", Toast.LENGTH_SHORT).show()
+            else Toast.makeText(activity, shellLoc(activity, "Project not found: ${dir.name}", "프로젝트를 찾을 수 없음: ${dir.name}"), Toast.LENGTH_SHORT).show()
         })
         .setNegativeButton("Cancel", null)
         .show()
@@ -3921,7 +3967,7 @@ fun showRecentProjectsDialog(activity: MainActivity) {
  */
 fun showQuickOpenDialog(activity: MainActivity) {
     val projectDir = activity.studioProjectDir ?: run {
-        Toast.makeText(activity, "No project open", Toast.LENGTH_SHORT).show()
+        Toast.makeText(activity, shellLoc(activity, "No project open", "열린 프로젝트가 없습니다"), Toast.LENGTH_SHORT).show()
         return
     }
     val density = activity.resources.displayMetrics.density
@@ -4055,14 +4101,14 @@ fun showQuickOpenDialog(activity: MainActivity) {
             all.clear()
             all.addAll(found)
             refresh()
-            if (found.isEmpty()) Toast.makeText(activity, "No files found", Toast.LENGTH_SHORT).show()
+            if (found.isEmpty()) Toast.makeText(activity, shellLoc(activity, "No files found", "파일을 찾을 수 없습니다"), Toast.LENGTH_SHORT).show()
         }
     }
 }
 
 fun showRecentFilesDialog(activity: MainActivity) {
     val recent = activity.studioGetRecentFiles()
-    if (recent.isEmpty()) { Toast.makeText(activity, "No recent files", Toast.LENGTH_SHORT).show(); return }
+    if (recent.isEmpty()) { Toast.makeText(activity, shellLoc(activity, "No recent files", "최근 파일이 없습니다"), Toast.LENGTH_SHORT).show(); return }
     val items = recent.map { it.takeLast(40).toString() }.toTypedArray()
     val adapter = ArrayAdapter<String>(activity, android.R.layout.simple_list_item_1, items)
     val fullPaths = recent.toTypedArray()
@@ -4071,7 +4117,7 @@ fun showRecentFilesDialog(activity: MainActivity) {
         .setAdapter(adapter, { dialog: DialogInterface?, which: Int ->
             val file = File(fullPaths[which])
             if (file.exists()) activity.studioOpenFileInEditor(file)
-            else Toast.makeText(activity, "File not found: ${file.name}", Toast.LENGTH_SHORT).show()
+            else Toast.makeText(activity, shellLoc(activity, "File not found: ${file.name}", "파일을 찾을 수 없음: ${file.name}"), Toast.LENGTH_SHORT).show()
         })
         .setNegativeButton("Cancel", null)
         .show()
@@ -4179,7 +4225,7 @@ fun showFindInFilesDialog(activity: MainActivity) {
                 }
                 withContext(kotlinx.coroutines.Dispatchers.Main) {
                     runCatching { progress.dismiss() }
-                    if (results.isEmpty()) Toast.makeText(activity, "No results found", Toast.LENGTH_SHORT).show()
+                    if (results.isEmpty()) Toast.makeText(activity, shellLoc(activity, "No results found", "결과를 찾을 수 없습니다"), Toast.LENGTH_SHORT).show()
                     else AlertDialog.Builder(activity).setTitle("Results (${results.size})").setMessage(results.joinToString("\n")).setPositiveButton("OK", null).show()
                 }
             }
@@ -4272,7 +4318,7 @@ private fun LogcatPane(activity: MainActivity) {
                 val text = visible.joinToString("\n") { it.second }
                 val clipboard = activity.getSystemService(Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
                 clipboard.setPrimaryClip(android.content.ClipData.newPlainText("logcat", text))
-                Toast.makeText(activity, "Logcat copied", Toast.LENGTH_SHORT).show()
+                Toast.makeText(activity, shellLoc(activity, "Logcat copied", "로그캣을 복사했습니다"), Toast.LENGTH_SHORT).show()
             }.padding(6.dp))
         }
         // Live text filter row (logcat_filter_text / logcat_filter_app).
@@ -4291,7 +4337,7 @@ private fun LogcatPane(activity: MainActivity) {
                 cursorBrush = SolidColor(ide.accent),
                 decorationBox = { inner ->
                     Box {
-                        if (textFilter.isEmpty()) Text("filter text…", color = ide.muted, fontSize = 10.sp, fontFamily = FontFamily.Monospace)
+                        if (textFilter.isEmpty()) Text(shellLoc(activity, "filter text…", "필터 텍스트…"), color = ide.muted, fontSize = 10.sp, fontFamily = FontFamily.Monospace)
                         inner()
                     }
                 },
@@ -4309,7 +4355,7 @@ private fun LogcatPane(activity: MainActivity) {
                 cursorBrush = SolidColor(ide.accent),
                 decorationBox = { inner ->
                     Box {
-                        if (appFilter.isEmpty()) Text("app/tag…", color = ide.muted, fontSize = 10.sp, fontFamily = FontFamily.Monospace)
+                        if (appFilter.isEmpty()) Text(shellLoc(activity, "app/tag…", "앱/태그…"), color = ide.muted, fontSize = 10.sp, fontFamily = FontFamily.Monospace)
                         inner()
                     }
                 },
@@ -4321,7 +4367,7 @@ private fun LogcatPane(activity: MainActivity) {
         }
         Box(modifier = Modifier.fillMaxSize().verticalScroll(scrollState).padding(8.dp)) {
             if (visible.isEmpty()) {
-                Text("Waiting for logcat output…", color = ide.muted, style = IdeMono.log)
+                Text(shellLoc(activity, "Waiting for logcat output…", "로그캣 출력을 기다리는 중…"), color = ide.muted, style = IdeMono.log)
             } else {
                 Column {
                     visible.forEach { (level, raw) ->
@@ -4369,18 +4415,18 @@ private fun CommandPaletteOverlay(
             PaletteCommand(AppLanguage.string(activity, R.string.tab_problems), "pane_problems"),
             PaletteCommand(AppLanguage.string(activity, R.string.tab_shell), "pane_terminal"),
             PaletteCommand(AppLanguage.string(activity, R.string.tab_logcat), "pane_logcat"),
-            PaletteCommand("Run 'app'", "run"),
-            PaletteCommand("Build", "build"),
-            PaletteCommand("Stop Build", "stop_build"),
-            PaletteCommand("Find", "find"),
+            PaletteCommand(shellLoc(activity, "Run 'app'", "'app' 실행"), "run"),
+            PaletteCommand(shellLoc(activity, "Build", "빌드"), "build"),
+            PaletteCommand(shellLoc(activity, "Stop Build", "빌드 중지"), "stop_build"),
+            PaletteCommand(shellLoc(activity, "Find", "찾기"), "find"),
             PaletteCommand(AppLanguage.string(activity, R.string.find_in_files_title), "find_in_files"),
-            PaletteCommand("Git", "git"),
-            PaletteCommand("Device Manager", "device_manager"),
-            PaletteCommand("SDK Manager", "sdk_manager"),
-            PaletteCommand("File Manager", "file_manager"),
-            PaletteCommand("Terminal", "terminal"),
-            PaletteCommand("Recent Projects", "recent_projects"),
-            PaletteCommand("Go to File… (Quick Open)", "quick_open"),
+            PaletteCommand(shellLoc(activity, "Git", "Git"), "git"),
+            PaletteCommand(shellLoc(activity, "Device Manager", "기기 관리자"), "device_manager"),
+            PaletteCommand(shellLoc(activity, "SDK Manager", "SDK 관리자"), "sdk_manager"),
+            PaletteCommand(shellLoc(activity, "File Manager", "파일 관리자"), "file_manager"),
+            PaletteCommand(shellLoc(activity, "Terminal", "터미널"), "terminal"),
+            PaletteCommand(shellLoc(activity, "Recent Projects", "최근 프로젝트"), "recent_projects"),
+            PaletteCommand(shellLoc(activity, "Go to File… (Quick Open)", "파일로 이동… (빠른 열기)"), "quick_open"),
             PaletteCommand(AppLanguage.string(activity, R.string.stats_title), "project_stats"),
         )
     }
@@ -4420,7 +4466,7 @@ private fun CommandPaletteOverlay(
                     textStyle = TextStyle(color = ide.text, fontSize = 14.sp),
                     modifier = Modifier.weight(1f).focusRequester(focusRequester),
                     decorationBox = { inner ->
-                        if (query.isEmpty()) Text("Type a command…", color = ide.muted, fontSize = 14.sp)
+                        if (query.isEmpty()) Text(shellLoc(activity, "Type a command…", "명령을 입력하세요…"), color = ide.muted, fontSize = 14.sp)
                         inner()
                     },
                 )
@@ -4428,7 +4474,7 @@ private fun CommandPaletteOverlay(
             IdeDivider()
             Column(modifier = Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(8.dp)) {
                 if (results.isEmpty()) {
-                    Text("No matching commands", color = ide.muted, fontSize = 12.sp, modifier = Modifier.padding(12.dp))
+                    Text(shellLoc(activity, "No matching commands", "일치하는 명령 없음"), color = ide.muted, fontSize = 12.sp, modifier = Modifier.padding(12.dp))
                 } else {
                     results.forEach { cmd ->
                         Row(

@@ -4,6 +4,8 @@
     "nativeName": "Türkçe"
   },
   "literals": {
+    "Choose your language.": "Dilinizi seçin.",
+    "Start": "Başla",
     "Back": "Geri",
     "Build": "Derle",
     "Build Output": "Derleme çıktısı",

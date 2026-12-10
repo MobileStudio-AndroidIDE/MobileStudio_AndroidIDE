@@ -4,6 +4,8 @@
     "nativeName": "Română"
   },
   "literals": {
+    "Choose your language.": "Alegeți limba.",
+    "Start": "Începeți",
     "Back": "Înapoi",
     "Build": "Compilare",
     "Build Output": "Ieșire compilare",

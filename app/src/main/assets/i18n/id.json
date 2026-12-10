@@ -4,6 +4,8 @@
     "nativeName": "Bahasa Indonesia"
   },
   "literals": {
+    "Choose your language.": "Pilih bahasa Anda.",
+    "Start": "Mulai",
     "Back": "Kembali",
     "Build": "Bangun",
     "Build Output": "Keluaran build",

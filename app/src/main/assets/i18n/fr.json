@@ -4,6 +4,8 @@
     "nativeName": "Français"
   },
   "literals": {
+    "Choose your language.": "Choisissez votre langue.",
+    "Start": "Commencer",
     "Back": "Retour",
     "Build": "Compiler",
     "Build Output": "Sortie de compilation",

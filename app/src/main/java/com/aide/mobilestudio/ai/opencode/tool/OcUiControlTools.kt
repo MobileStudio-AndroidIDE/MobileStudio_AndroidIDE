@@ -1,6 +1,8 @@
 package com.aide.mobilestudio.ai.opencode.tool
 
 import com.aide.mobilestudio.ShellRunner
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
@@ -35,26 +37,32 @@ class UiInspectTool : OcTool {
 
     override suspend fun execute(args: JSONObject, ctx: ToolContext): ToolResult {
         val dumpFile = "/data/local/tmp/ms_ui_dump.xml"
-        val result = ShellRunner.runSh(
-            ctx.androidContext, "uiautomator dump $dumpFile", ctx.worktree,
-            shellEnv(ctx, ctx.worktree), 30_000,
-        ) { }
-        if (result?.exitCode != 0) {
-            return ToolResult("uiautomator dump failed: ${result?.error ?: "unknown"}", isError = true)
-        }
-        val xml = File(dumpFile).let { f ->
-            if (f.isFile) f.readText() else {
-                // Fallback: read via cat
-                val sb = StringBuilder()
-                ShellRunner.runSh(ctx.androidContext, "cat $dumpFile", ctx.worktree,
-                    shellEnv(ctx, ctx.worktree), 10_000) { line -> sb.appendLine(line) }
-                sb.toString()
+        var dumpError: String? = null
+        val dump = withContext(Dispatchers.IO) {
+            val result = ShellRunner.runSh(
+                ctx.androidContext, "uiautomator dump $dumpFile", ctx.worktree,
+                shellEnv(ctx, ctx.worktree), 30_000,
+            ) { }
+            if (result?.exitCode != 0) {
+                dumpError = result?.error ?: "exit ${result?.exitCode}"
+                ""
+            } else {
+                File(dumpFile).let { f ->
+                    if (f.isFile) f.readText() else {
+                        // Fallback: read via cat
+                        val sb = StringBuilder()
+                        ShellRunner.runSh(ctx.androidContext, "cat $dumpFile", ctx.worktree,
+                            shellEnv(ctx, ctx.worktree), 10_000) { line -> sb.appendLine(line) }
+                        sb.toString()
+                    }
+                }
             }
         }
-        if (xml.isBlank()) return ToolResult("UI dump is empty", isError = true)
+        dumpError?.let { return ToolResult("uiautomator dump failed: $it", isError = true) }
+        if (dump.isBlank()) return ToolResult("UI dump is empty", isError = true)
 
         val filter = args.optString("filter", "").trim()
-        val elements = parseUiElements(xml, filter)
+        val elements = parseUiElements(dump, filter)
         if (elements.isBlank()) {
             return ToolResult("No matching UI elements found" +
                 (if (filter.isNotBlank()) " for filter '$filter'" else "") + ".")
@@ -140,11 +148,13 @@ class UiTapTool : OcTool {
         return ToolResult("Error: provide x,y or text", isError = true)
     }
 
-    private fun tap(ctx: ToolContext, x: Int, y: Int): ToolResult {
-        val result = ShellRunner.runSh(
-            ctx.androidContext, "input tap $x $y", ctx.worktree,
-            shellEnv(ctx, ctx.worktree), 10_000,
-        ) { }
+    private suspend fun tap(ctx: ToolContext, x: Int, y: Int): ToolResult {
+        val result = withContext(Dispatchers.IO) {
+            ShellRunner.runSh(
+                ctx.androidContext, "input tap $x $y", ctx.worktree,
+                shellEnv(ctx, ctx.worktree), 10_000,
+            ) { }
+        }
         return if (result?.exitCode == 0) {
             ToolResult("Tapped ($x, $y)")
         } else {
@@ -179,10 +189,12 @@ class UiScrollTool : OcTool {
         } else {
             listOf(360, 1100, 360, 400)  // swipe up = see below
         }
-        val result = ShellRunner.runSh(
-            ctx.androidContext, "input swipe $x1 $y1 $x2 $y2 300", ctx.worktree,
-            shellEnv(ctx, ctx.worktree), 10_000,
-        ) { }
+        val result = withContext(Dispatchers.IO) {
+            ShellRunner.runSh(
+                ctx.androidContext, "input swipe $x1 $y1 $x2 $y2 300", ctx.worktree,
+                shellEnv(ctx, ctx.worktree), 10_000,
+            ) { }
+        }
         return if (result?.exitCode == 0) {
             ToolResult("Scrolled $direction")
         } else {
@@ -214,10 +226,12 @@ class UiTypeTool : OcTool {
         if (text.isBlank()) return ToolResult("Error: text is empty", isError = true)
         // input text doesn't handle spaces — replace with %s
         val escaped = text.replace(" ", "%s").replace("\"", "\\\"")
-        val result = ShellRunner.runSh(
-            ctx.androidContext, "input text \"$escaped\"", ctx.worktree,
-            shellEnv(ctx, ctx.worktree), 10_000,
-        ) { }
+        val result = withContext(Dispatchers.IO) {
+            ShellRunner.runSh(
+                ctx.androidContext, "input text \"$escaped\"", ctx.worktree,
+                shellEnv(ctx, ctx.worktree), 10_000,
+            ) { }
+        }
         // input text %s → literal space handled by the input command
         return if (result?.exitCode == 0) {
             ToolResult("Typed: $text")
@@ -241,10 +255,12 @@ class UiBackTool : OcTool {
     override fun riskHint(args: JSONObject, ctx: ToolContext): RiskHint = RiskHint.MODIFY
 
     override suspend fun execute(args: JSONObject, ctx: ToolContext): ToolResult {
-        val result = ShellRunner.runSh(
-            ctx.androidContext, "input keyevent KEYCODE_BACK", ctx.worktree,
-            shellEnv(ctx, ctx.worktree), 10_000,
-        ) { }
+        val result = withContext(Dispatchers.IO) {
+            ShellRunner.runSh(
+                ctx.androidContext, "input keyevent KEYCODE_BACK", ctx.worktree,
+                shellEnv(ctx, ctx.worktree), 10_000,
+            ) { }
+        }
         return if (result?.exitCode == 0) ToolResult("Back pressed")
         else ToolResult("input keyevent failed", isError = true)
     }

@@ -4,6 +4,8 @@
     "nativeName": "Български"
   },
   "literals": {
+    "Choose your language.": "Изберете вашия език.",
+    "Start": "Начало",
     "Back": "Назад",
     "Build": "Компилиране",
     "Build Output": "Изход на компилация",

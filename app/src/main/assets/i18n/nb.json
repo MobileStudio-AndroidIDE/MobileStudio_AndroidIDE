@@ -4,6 +4,8 @@
     "nativeName": "Norsk"
   },
   "literals": {
+    "Choose your language.": "Velg språket ditt.",
+    "Start": "Start",
     "Back": "Tilbake",
     "Build": "Bygg",
     "Build Output": "Byggeutdata",

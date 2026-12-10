@@ -4,6 +4,8 @@
     "nativeName": "Suomi"
   },
   "literals": {
+    "Choose your language.": "Valitse kieli.",
+    "Start": "Aloita",
     "Back": "Takaisin",
     "Build": "Rakenna",
     "Build Output": "Käännöksen tuloste",

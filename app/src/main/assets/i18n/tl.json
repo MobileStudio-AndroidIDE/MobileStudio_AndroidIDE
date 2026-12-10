@@ -4,6 +4,8 @@
     "nativeName": "Filipino"
   },
   "literals": {
+    "Choose your language.": "Piliin ang iyong wika.",
+    "Start": "Simulan",
     "Back": "Bumalik",
     "Build": "I-build",
     "Build Output": "Output ng build",

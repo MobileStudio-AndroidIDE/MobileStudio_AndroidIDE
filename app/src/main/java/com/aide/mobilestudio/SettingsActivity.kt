@@ -1064,7 +1064,10 @@ internal class SettingsController(
         Column(
             Modifier
                 .fillMaxWidth()
-                .verticalScroll(rememberScrollState())
+                // No inner verticalScroll here: the page already renders inside
+                // the detail pane's scrollable Column. A second scrollable with
+                // unbounded height crashed with "Vertically scrollable component
+                // was measured with an infinity maximum height constraints".
                 .padding(bottom = 12.dp),
         ) {
             Text(

@@ -4,6 +4,8 @@
     "nativeName": "Ελληνικά"
   },
   "literals": {
+    "Choose your language.": "Επιλέξτε τη γλώσσα σας.",
+    "Start": "Έναρξη",
     "Back": "Πίσω",
     "Build": "Μεταγλώττιση",
     "Build Output": "Έξοδος μεταγλώττισης",

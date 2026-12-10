@@ -1581,10 +1581,10 @@ Long press: Toggle Shell panel"""
                 openIdeMenuGroup != null -> closeIdeMenuDropdown()
                 findReplaceVisible -> hideFindReplaceSafely()
                 this::drawerLayout.isInitialized && drawerLayout.isDrawerOpen(GravityCompat.START) ->
-                    drawerLayout.closeDrawer(GravityCompat.START)
+                    closeDrawerSafe(GravityCompat.START)
 
                 this::drawerLayout.isInitialized && drawerLayout.isDrawerOpen(GravityCompat.END) ->
-                    drawerLayout.closeDrawer(GravityCompat.END)
+                    closeDrawerSafe(GravityCompat.END)
 
                 this::bottomPanel.isInitialized && bottomPanel.visibility == View.VISIBLE ->
                     hideBottomPanel()
@@ -1813,14 +1813,14 @@ Long press: Toggle Shell panel"""
 
     private fun toggleToolsDrawer() {
         if (drawerLayout.isDrawerOpen(GravityCompat.END))
-            drawerLayout.closeDrawer(GravityCompat.END)
-        else drawerLayout.openDrawer(GravityCompat.END)
+            closeDrawerSafe(GravityCompat.END)
+        else openDrawerSafe(GravityCompat.END)
     }
 
     private fun toggleExplorerDrawer() {
         if (drawerLayout.isDrawerOpen(GravityCompat.START))
-            drawerLayout.closeDrawer(GravityCompat.START)
-        else drawerLayout.openDrawer(GravityCompat.START)
+            closeDrawerSafe(GravityCompat.START)
+        else openDrawerSafe(GravityCompat.START)
     }
 
     private fun showDevicePicker() {
@@ -1863,7 +1863,7 @@ Long press: Toggle Shell panel"""
         }
         // Close button
         findViewById<View>(R.id.btn_close_tools)?.setOnClickListener {
-            drawerLayout.closeDrawer(GravityCompat.END)
+            closeDrawerSafe(GravityCompat.END)
         }
         // Tab switching
         val tabs = mapOf(
@@ -1983,9 +1983,9 @@ Long press: Toggle Shell panel"""
 
     /** Opens the explorer drawer - what the project name and the rail's project item mean. */
     fun openProjectDrawer() {
-        if (drawerLayout.isDrawerOpen(GravityCompat.END)) drawerLayout.closeDrawer(GravityCompat.END)
+        if (drawerLayout.isDrawerOpen(GravityCompat.END)) closeDrawerSafe(GravityCompat.END)
         if (drawerLayout.isDrawerOpen(GravityCompat.START)) return
-        drawerLayout.openDrawer(GravityCompat.START)
+        openDrawerSafe(GravityCompat.START)
     }
 
     /**
@@ -2504,9 +2504,9 @@ Long press: Toggle Shell panel"""
                     1 -> showOpenProjectPicker()
                     2 -> {
                         if (drawerLayout.isDrawerOpen(GravityCompat.START)) {
-                            drawerLayout.closeDrawer(GravityCompat.START)
+                            closeDrawerSafe(GravityCompat.START)
                         } else {
-                            drawerLayout.openDrawer(GravityCompat.START)
+                            openDrawerSafe(GravityCompat.START)
                         }
                     }
                     3 -> loadProjectExamples()
@@ -2662,19 +2662,19 @@ Long press: Toggle Shell panel"""
         refreshRecentFiles()
 
         findViewById<ImageButton>(R.id.btn_drawer_new_project).setOnClickListener {
-            drawerLayout.closeDrawer(GravityCompat.START)
+            closeDrawerSafe(GravityCompat.START)
             showNewProjectDialog()
         }
         findViewById<TextView>(R.id.btn_tutorial)?.setOnClickListener {
-            drawerLayout.closeDrawer(GravityCompat.START)
+            closeDrawerSafe(GravityCompat.START)
             showTutorial()
         }
         findViewById<TextView>(R.id.btn_settings)?.setOnClickListener {
-            drawerLayout.closeDrawer(GravityCompat.START)
+            closeDrawerSafe(GravityCompat.START)
             showSettingsDialog()
         }
         findViewById<TextView>(R.id.btn_theme)?.setOnClickListener {
-            drawerLayout.closeDrawer(GravityCompat.START)
+            closeDrawerSafe(GravityCompat.START)
             showThemeDialog()
         }
         findViewById<ImageButton>(R.id.btn_new_file).setOnClickListener { showNewFileDialog() }
@@ -4610,7 +4610,7 @@ Long press: Toggle Shell panel"""
                 updatePreviewButtonVisibility()
                 updateBreadcrumb()
                 setStatus("${file.name}  ${formatFileSize(file.length())}")
-                if (::drawerLayout.isInitialized) drawerLayout.closeDrawer(GravityCompat.START)
+                if (::drawerLayout.isInitialized) runCatching { closeDrawerSafe(GravityCompat.START) }
                 maybeShowExtensionBanner(file)
                 ExtensionHost.dispatchFileOpenForAll(file)
             }
@@ -6897,12 +6897,15 @@ Long press: Toggle Shell panel"""
                                 buildErrors = manualProblems.toList()
                                 refreshProblems()
                                 
-                                if (problem.severity == BuildProblem.Severity.ERROR) buildTreeView.addError(problem.message)
-                                else if (problem.severity == BuildProblem.Severity.WARNING) buildTreeView.addWarning(problem.message)
+                                if (problem.severity == BuildProblem.Severity.ERROR) {
+                                    if (::buildTreeView.isInitialized) buildTreeView.addError(problem.message)
+                                } else if (problem.severity == BuildProblem.Severity.WARNING) {
+                                    if (::buildTreeView.isInitialized) buildTreeView.addWarning(problem.message)
+                                }
                             }
                         }
                         buildOutput.appendLine(line, level)
-                        buildMonitor.onLine(line, level)
+                        if (::buildMonitor.isInitialized) buildMonitor.onLine(line, level)
                     },
                     onActionLine = { line, level, handler ->
                         buildOutput.appendActionLine(line, level, handler)
@@ -7643,13 +7646,13 @@ Long press: Toggle Shell panel"""
                     onLine = { line, level -> 
                         onLine(line)
                         buildOutput.appendLine(line, level)
-                        buildMonitor.onLine(line, level)
-                        if (line.startsWith("> Task :")) {
+                        if (::buildMonitor.isInitialized) buildMonitor.onLine(line, level)
+                        if (line.startsWith("> Task :") && ::buildTreeView.isInitialized) {
                             buildTreeView.beginTask(line.substringAfter("> Task "))
                         }
                     },
                     onDone = { result ->
-                        buildTreeView.endBuild(result.success, result.durationMs)
+                        if (::buildTreeView.isInitialized) buildTreeView.endBuild(result.success, result.durationMs)
                         runCatching { ExtensionHost.dispatchBuildFinishForAll(result.success) }
                     }
                 )
@@ -8201,7 +8204,7 @@ Long press: Toggle Shell panel"""
         // in the removed View-based bindViews(), so gating on it left the
         // drawer empty when a project was first opened.
         loadFileTree(targetDir)
-        if (::drawerLayout.isInitialized) drawerLayout.closeDrawer(GravityCompat.START)
+        if (::drawerLayout.isInitialized) runCatching { closeDrawerSafe(GravityCompat.START) }
         if (::autoComplete.isInitialized) autoComplete.setProjectDir(targetDir)
         gradleSyncNeeded = currentProjectKind != ProjectKind.GODOT
         checkProjectUpdates()
@@ -8587,7 +8590,7 @@ val hasAndroidManifest = File(root, "app/src/main/AndroidManifest.xml").isFile |
         if (::tvProjectName.isInitialized) tvProjectName.text = "App data"
         if (::tvDrawerTitle.isInitialized) tvDrawerTitle.text = root.absolutePath
         loadFileTree(root)
-        if (::drawerLayout.isInitialized) drawerLayout.openDrawer(GravityCompat.START)
+        if (::drawerLayout.isInitialized) runCatching { openDrawerSafe(GravityCompat.START) }
         setStatus("App data explorer: ${root.absolutePath}")
     }
 
@@ -10264,6 +10267,24 @@ val hasAndroidManifest = File(root, "app/src/main/AndroidManifest.xml").isFile |
      */
     private val legacyPanelViews: Boolean
         get() = ::bottomPanel.isInitialized && ::buildOutput.isInitialized && ::buildTreeView.isInitialized
+
+    /**
+     * DrawerLayout throws "No drawer view found with gravity LEFT" when the
+     * Compose shell is active: its drawers are Compose surfaces, so the legacy
+     * DrawerLayout has no children to open/close. Guard every imperative call
+     * instead of letting a UI callback crash the activity.
+     */
+    private fun closeDrawerSafe(gravity: Int) {
+        if (!::drawerLayout.isInitialized) return
+        if (drawerLayout.childCount == 0) return
+        runCatching { drawerLayout.closeDrawer(gravity) }
+    }
+
+    private fun openDrawerSafe(gravity: Int) {
+        if (!::drawerLayout.isInitialized) return
+        if (drawerLayout.childCount == 0) return
+        runCatching { drawerLayout.openDrawer(gravity) }
+    }
 
     private fun ensureImperativeViewFallbacks() {
         if (!::bottomPanel.isInitialized) runCatching {

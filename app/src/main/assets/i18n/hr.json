@@ -4,6 +4,8 @@
     "nativeName": "Hrvatski"
   },
   "literals": {
+    "Choose your language.": "Odaberite jezik.",
+    "Start": "Započni",
     "Back": "Natrag",
     "Build": "Izradi",
     "Build Output": "Izlaz izrade",

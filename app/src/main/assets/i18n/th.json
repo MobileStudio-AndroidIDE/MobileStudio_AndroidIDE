@@ -4,6 +4,8 @@
     "nativeName": "ไทย"
   },
   "literals": {
+    "Choose your language.": "เลือกภาษาของคุณ",
+    "Start": "เริ่ม",
     "Back": "ย้อนกลับ",
     "Build": "สร้าง",
     "Build Output": "ผลลัพธ์การสร้าง",

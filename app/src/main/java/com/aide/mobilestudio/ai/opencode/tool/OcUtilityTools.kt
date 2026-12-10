@@ -8,6 +8,8 @@ import android.net.NetworkCapabilities
 import android.os.Build
 import com.aide.mobilestudio.ShellRunner
 import com.aide.mobilestudio.ai.ui.AiDiff
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
@@ -471,13 +473,15 @@ class GitTool : OcTool {
         }
         val commandLine = argv.joinToString(" ") { shellQuote(it) }
         val lines = mutableListOf<String>()
-        val result = ShellRunner.runSh(
-            ctx.androidContext,
-            commandLine,
-            ctx.worktree,
-            shellEnv(ctx, ctx.worktree),
-            60_000,
-        ) { lines.add(it) }
+        val result = withContext(Dispatchers.IO) {
+            ShellRunner.runSh(
+                ctx.androidContext,
+                commandLine,
+                ctx.worktree,
+                shellEnv(ctx, ctx.worktree),
+                60_000,
+            ) { lines.add(it) }
+        }
         val maxLines = args.optInt("maxLines", DEFAULT_TOOL_OUTPUT_LINES).coerceIn(1, 2_000)
         val (body, truncated) = shapeOutput(lines, maxLines)
         val exit = result?.exitCode ?: -1

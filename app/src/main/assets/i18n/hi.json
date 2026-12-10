@@ -4,6 +4,8 @@
     "nativeName": "हिन्दी"
   },
   "literals": {
+    "Choose your language.": "अपनी भाषा चुनें।",
+    "Start": "शुरू करें",
     "Back": "वापस",
     "Build": "बिल्ड",
     "Build Output": "बिल्ड आउटपुट",

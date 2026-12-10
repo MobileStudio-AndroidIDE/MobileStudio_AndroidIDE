@@ -4,6 +4,8 @@ import com.aide.mobilestudio.BuildToolchain
 import com.aide.mobilestudio.BuildToolsConfig
 import com.aide.mobilestudio.ShellRunner
 import com.aide.mobilestudio.python.PyBridge
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import org.json.JSONObject
 import java.io.File
 
@@ -339,8 +341,10 @@ class PythonRunTool : OcTool {
             else -> return ToolResult("Error: provide `script` or `code`", isError = true)
         }
 
-        val result = runCatching { PyBridge.exec(ctx.androidContext, *argv.toTypedArray()) }
-            .getOrElse { return ToolResult("python failed: ${it.message}", isError = true) }
+        // PyBridge runs a real interpreter; it must not hold the UI thread.
+        val result = withContext(Dispatchers.IO) {
+            runCatching { PyBridge.exec(ctx.androidContext, *argv.toTypedArray()) }
+        }.getOrElse { return ToolResult("python failed: ${it.message}", isError = true) }
 
         val out = buildString {
             if (result.stdout.isNotBlank()) append(result.stdout)
@@ -419,9 +423,11 @@ class PipInstallTool : OcTool {
             NATIVE_PY_PACKAGES.any { n -> it.lowercase().contains(n) }
         }
         if (!uninstall && nativeTried != null) {
-            val probe = runCatching {
-                PyBridge.exec(ctx.androidContext, "-c", "import ${nativeTried.substringBefore("==").substringBefore(">=")}")
-            }.getOrNull()
+            val probe = withContext(Dispatchers.IO) {
+                runCatching {
+                    PyBridge.exec(ctx.androidContext, "-c", "import ${nativeTried.substringBefore("==").substringBefore(">=")}")
+                }.getOrNull()
+            }
             if (probe == null || !probe.ok()) {
                 guidance = "\n\n⚠ '$nativeTried' needs native binaries that the editor APK cannot load from app storage.\n" +
                     "Install the MobileStudio:Python APK (full native runtime) — pip packages that are " +
@@ -484,15 +490,18 @@ class GradleWrapperTool : OcTool {
         val version = gradleHome.name.removePrefix("gradle-")
         val timeout = args.optLong("timeout", DEFAULT_WRAPPER_TIMEOUT_MS).coerceIn(10_000L, 600_000L)
         val lines = mutableListOf<String>()
-        val result = ShellRunner.runSh(
-            ctx.androidContext,
-            "'${gradleBin.absolutePath}' wrapper --gradle-version $version",
-            cwd,
-            shellEnv(ctx, cwd),
-            timeout,
-        ) { line ->
-            lines.add(line)
-            ctx.onOutputLine?.invoke(line)
+        // Wrapper generation shells out to Gradle; keep the UI thread free.
+        val result = withContext(Dispatchers.IO) {
+            ShellRunner.runSh(
+                ctx.androidContext,
+                "'${gradleBin.absolutePath}' wrapper --gradle-version $version",
+                cwd,
+                shellEnv(ctx, cwd),
+                timeout,
+            ) { line ->
+                lines.add(line)
+                ctx.onOutputLine?.invoke(line)
+            }
         }
         val exit = result?.exitCode ?: -1
 

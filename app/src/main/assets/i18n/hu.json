@@ -4,6 +4,8 @@
     "nativeName": "Magyar"
   },
   "literals": {
+    "Choose your language.": "Válassza ki a nyelvét.",
+    "Start": "Indítás",
     "Back": "Vissza",
     "Build": "Építés",
     "Build Output": "Építési kimenet",

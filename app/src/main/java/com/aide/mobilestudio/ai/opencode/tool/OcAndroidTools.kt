@@ -9,6 +9,8 @@ import com.aide.mobilestudio.ShellEnvironment
 import com.aide.mobilestudio.ShellRunner
 import com.aide.mobilestudio.ai.GgufInfo
 import com.aide.mobilestudio.ai.build.GradleOutput
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
@@ -128,9 +130,13 @@ class GradleBuildTool : OcTool {
         val timeout = args.optLong("timeout", DEFAULT_TIMEOUT_MS).coerceIn(1L, MAX_TIMEOUT_MS)
         val lines = mutableListOf<String>()
         val started = System.currentTimeMillis()
-        val result = ShellRunner.runSh(ctx.androidContext, command, cwd, shellEnv(ctx, cwd), timeout) { line ->
-            lines.add(line)
-            ctx.onOutputLine?.invoke(line)
+        // Off the main thread: Gradle builds take minutes and the engine's
+        // coroutine scope is Main, so a direct call freezes the whole UI.
+        val result = withContext(Dispatchers.IO) {
+            ShellRunner.runSh(ctx.androidContext, command, cwd, shellEnv(ctx, cwd), timeout) { line ->
+                lines.add(line)
+                ctx.onOutputLine?.invoke(line)
+            }
         }
         val durationMs = System.currentTimeMillis() - started
         val exit = result?.exitCode ?: -1
@@ -314,8 +320,10 @@ class AndroidLogcatTool : OcTool {
         }
 
         val raw = mutableListOf<LogLine>()
-        ShellRunner.runSh(ctx.androidContext, "logcat -d -v brief -t $scan", ctx.worktree, shellEnv(ctx, ctx.worktree), 20_000) { line ->
-            parseBriefLogLine(line)?.let { raw.add(it) }
+        withContext(Dispatchers.IO) {
+            ShellRunner.runSh(ctx.androidContext, "logcat -d -v brief -t $scan", ctx.worktree, shellEnv(ctx, ctx.worktree), 20_000) { line ->
+                parseBriefLogLine(line)?.let { raw.add(it) }
+            }
         }
         if (raw.isEmpty()) {
             return ToolResult(
@@ -543,8 +551,10 @@ class LlamaRuntimeLogsTool : OcTool {
             "ggml", "vulkan", "llama_", "llama.", "jni",
         )
         val lines = mutableListOf<String>()
-        val timed = ShellRunner.runSh(ctx.androidContext, "logcat -d -t $scan", ctx.worktree, shellEnv(ctx, ctx.worktree), 20_000) {
-            lines.add(it)
+        val timed = withContext(Dispatchers.IO) {
+            ShellRunner.runSh(ctx.androidContext, "logcat -d -t $scan", ctx.worktree, shellEnv(ctx, ctx.worktree), 20_000) {
+                lines.add(it)
+            }
         }
         if (lines.isEmpty()) {
             return ToolResult(

@@ -4,6 +4,8 @@
     "nativeName": "فارسی"
   },
   "literals": {
+    "Choose your language.": "زبان خود را انتخاب کنید.",
+    "Start": "شروع",
     "Back": "بازگشت",
     "Build": "ساخت",
     "Build Output": "خروجی ساخت",

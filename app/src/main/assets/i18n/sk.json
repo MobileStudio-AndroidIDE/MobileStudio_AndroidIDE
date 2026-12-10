@@ -4,6 +4,8 @@
     "nativeName": "Slovenčina"
   },
   "literals": {
+    "Choose your language.": "Vyberte si jazyk.",
+    "Start": "Začať",
     "Back": "Späť",
     "Build": "Postaviť",
     "Build Output": "Výstup zostavenia",

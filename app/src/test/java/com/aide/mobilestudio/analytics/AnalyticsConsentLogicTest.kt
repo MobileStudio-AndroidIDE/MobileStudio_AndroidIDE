@@ -2,6 +2,7 @@ package com.aide.mobilestudio.analytics
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -12,7 +13,7 @@ class AnalyticsConsentLogicTest {
     fun allCategoriesDefaultOff() {
         val consent = AnalyticsCategory.values().associate { it to false }
         AnalyticsCategory.values().forEach { category ->
-            assertFalse(consent[category] ?: true, "Category ${category.name} should default to OFF")
+            assertFalse("Category ${category.name} should default to OFF", consent[category] ?: true)
         }
     }
 

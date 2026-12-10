@@ -271,6 +271,18 @@ object AppLanguage {
         return if (code == "ko") translateKoreanDynamic(value) else value
     }
 
+    /**
+     * Literal-table lookup with no network fallback. Safe to call from
+     * composition/recomposition on the UI thread: it only reads the shipped
+     * pack and returns the English source when the phrase is not translated.
+     */
+    fun literalOffline(context: Context, value: String): String {
+        val code = current(context).code
+        if (code == "en") return value
+        val pack = packs[code] ?: return value
+        return pack.literals[value] ?: value
+    }
+
     fun translateBuildLog(context: Context, line: String): String {
         val code = current(context).code
         return when (code) {
@@ -607,6 +619,7 @@ object AppLanguage {
     )
 
     private val japaneseLiterals = mapOf(
+        "Choose your language." to "言語を選択してください。", "Start" to "開始",
         "File" to "ファイル", "Edit" to "編集", "View" to "表示", "Navigate" to "ナビゲート",
         "Code" to "コード", "Refactor" to "リファクタリング", "Build" to "ビルド", "Run" to "実行",
         "Tools" to "ツール", "IDE" to "IDE", "Saved" to "保存済み", "Build Output" to "ビルド出力",
@@ -661,6 +674,7 @@ object AppLanguage {
     )
 
     private val chineseLiterals = mapOf(
+        "Choose your language." to "请选择您的语言。", "Start" to "开始",
         "File" to "文件", "Edit" to "编辑", "View" to "视图", "Navigate" to "导航",
         "Code" to "代码", "Refactor" to "重构", "Build" to "构建", "Run" to "运行",
         "Tools" to "工具", "IDE" to "IDE", "Saved" to "已保存", "Build Output" to "构建输出",
@@ -709,6 +723,7 @@ object AppLanguage {
     )
 
     private val spanishLiterals = mapOf(
+        "Choose your language." to "Elige tu idioma.", "Start" to "Empezar",
         "File" to "Archivo", "Edit" to "Editar", "View" to "Ver", "Navigate" to "Navegar",
         "Code" to "Codigo", "Refactor" to "Refactorizar", "Build" to "Construir", "Run" to "Ejecutar",
         "Tools" to "Herramientas", "IDE" to "IDE", "Saved" to "Guardado", "Build Output" to "Salida de compilacion",

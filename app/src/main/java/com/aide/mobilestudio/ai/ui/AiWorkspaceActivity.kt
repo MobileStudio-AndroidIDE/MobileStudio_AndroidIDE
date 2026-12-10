@@ -692,11 +692,10 @@ class AiWorkspaceActivity : AppCompatActivity() {
             setPadding(dp(6), 0, dp(8), 0)
         }
         statusPill = AiUiKit.pill(this, t("Ready", "대기"), p.surface2, p.textSoft)
-        strip.addView(View(this), LinearLayout.LayoutParams(0, 0, 1f))
-        strip.addView(tokenCounter)
-        strip.addView(statusPill)
-        column.addView(strip)
-
+        // Ollama-style minimal header: the agent/runtime/compact/status chips
+        // are deliberately NOT attached here. They stay alive for engine state
+        // updates, and every one of them is reachable from the ⋯ menu with a
+        // proper label, so no feature is lost — the chat is just cleaner.
         statusText = TextView(this).apply { visibility = View.GONE }
         column.addView(statusText)
         updateProjectChip()
@@ -748,11 +747,44 @@ class AiWorkspaceActivity : AppCompatActivity() {
             Tab.TOOLS, Tab.BUILD, Tab.RESOURCES, Tab.TERMINAL,
             Tab.SESSIONS, Tab.MODELS, Tab.SETTINGS,
         )
-        val labels = tabs.map { t(it.label, it.labelKo) }.toTypedArray()
+        // Panels plus the controls the simplified header no longer shows as
+        // chips: agent, reasoning effort, llama.cpp runtime and compaction.
+        val entries = tabs.map { t(it.label, it.labelKo) } + listOf(
+            t("Agent: ${engine.currentAgentName()}", "에이전트: ${engine.currentAgentName()}"),
+            t("Reasoning effort", "추론 강도"),
+            t("llama.cpp runtime", "llama.cpp 런타임"),
+            t("Compact conversation", "대화 압축"),
+        )
         themedDialog()
             .setTitle(t("Panels", "패널"))
-            .setItems(labels) { _, which -> showTab(tabs[which]) }
-            .setNeutralButton(t("⚙ Reasoning effort", "⚙ 추론 강도")) { _, _ -> showReasoningEffortPicker() }
+            .setItems(entries.toTypedArray()) { _, which ->
+                when {
+                    which < tabs.size -> showTab(tabs[which])
+                    which == tabs.size -> showAgentPicker()
+                    which == tabs.size + 1 -> showReasoningEffortPicker()
+                    which == tabs.size + 2 -> showLlamaRuntimeDialog()
+                    else -> {
+                        scope.launch {
+                            val tokens = runCatching { engine.estimateTokens() }.getOrDefault(0)
+                            val threshold = 460_000
+                            if (tokens < threshold) {
+                                val pct = tokens * 100 / threshold
+                                Toast.makeText(this@AiWorkspaceActivity,
+                                    t("Context at ~${pct}% — compacts automatically at ≥90%",
+                                      "컨텍스트 약 ${pct}% — 90% 이상에서 자동 압축됩니다"),
+                                    Toast.LENGTH_SHORT).show()
+                                return@launch
+                            }
+                            val ok = runCatching { engine.compactNow() }.getOrDefault(false)
+                            Toast.makeText(
+                                this@AiWorkspaceActivity,
+                                if (ok) t("Conversation compacted", "대화를 압축했습니다") else t("Compaction unavailable", "압축을 사용할 수 없습니다"),
+                                Toast.LENGTH_SHORT,
+                            ).show()
+                        }
+                    }
+                }
+            }
             .setNegativeButton(t("Cancel", "취소"), null)
             .show()
     }
@@ -2426,6 +2458,19 @@ class AiWorkspaceActivity : AppCompatActivity() {
         return buildString {
             append(icon).append(' ').append(holder.name)
             if (summary.isNotBlank()) append(" · ").append(summary)
+            if (running) {
+                // Explicit live state: a long command used to look like a
+                // frozen workspace. The label plus the braille spinner makes
+                // it obvious the agent is still working.
+                val label = if (holder.name == "bash" || holder.name == "gradle_build" ||
+                    holder.name == "gradle_wrapper"
+                ) {
+                    t("running command…", "명령 실행 중…")
+                } else {
+                    t("running…", "실행 중…")
+                }
+                append("  · ").append(label)
+            }
             if (!running && lines != null) append("  · ").append(t("$lines lines", "${lines}줄"))
             append("  ›")
         }

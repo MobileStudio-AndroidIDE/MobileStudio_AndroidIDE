@@ -3,6 +3,8 @@ package com.aide.mobilestudio.ai.opencode.tool
 import android.content.Context
 import com.aide.mobilestudio.ShellEnvironment
 import com.aide.mobilestudio.ShellRunner
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
@@ -88,10 +90,15 @@ class BashTool : OcTool {
         // Full toolchain environment: without it the shell inherits the bare
         // app PATH and cannot find java/gradle/cmake/python/lua at all.
         val env = ShellEnvironment.buildToolEnvironment(ctx.androidContext, cwd)
-        val result = ShellRunner.runSh(ctx.androidContext, command, cwd, env, timeout) { line ->
-            outputLines.add(line)
-            // Stream live: the engine wired ctx.onOutputLine before execute.
-            ctx.onOutputLine?.invoke(line)
+        // The agent loop runs on Dispatchers.Main. Executing the process here
+        // would block the UI thread for the whole command (minutes for a
+        // build) and the workspace would look frozen. Stream lines from IO.
+        val result = withContext(Dispatchers.IO) {
+            ShellRunner.runSh(ctx.androidContext, command, cwd, env, timeout) { line ->
+                outputLines.add(line)
+                // Stream live: the engine wired ctx.onOutputLine before execute.
+                ctx.onOutputLine?.invoke(line)
+            }
         }
         val joined = outputLines.joinToString("\n")
         // 50 lines by default, not the 2000 the config allows: a build log that

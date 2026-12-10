@@ -4,6 +4,8 @@
     "nativeName": "Čeština"
   },
   "literals": {
+    "Choose your language.": "Vyberte svůj jazyk.",
+    "Start": "Začít",
     "Back": "Zpět",
     "Build": "Sestavit",
     "Build Output": "Výstup sestavení",

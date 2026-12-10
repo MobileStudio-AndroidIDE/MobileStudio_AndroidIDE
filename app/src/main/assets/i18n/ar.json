@@ -4,6 +4,8 @@
     "nativeName": "العربية"
   },
   "literals": {
+    "Choose your language.": "اختر لغتك.",
+    "Start": "ابدأ",
     "Back": "رجوع",
     "Build": "بناء",
     "Build Output": "مخرجات البناء",

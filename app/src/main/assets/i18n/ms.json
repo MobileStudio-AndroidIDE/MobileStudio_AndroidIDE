@@ -4,6 +4,8 @@
     "nativeName": "Bahasa Melayu"
   },
   "literals": {
+    "Choose your language.": "Pilih bahasa anda.",
+    "Start": "Mula",
     "Back": "Kembali",
     "Build": "Bina",
     "Build Output": "Output binaan",

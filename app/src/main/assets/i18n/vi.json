@@ -4,6 +4,8 @@
     "nativeName": "Tiếng Việt"
   },
   "literals": {
+    "Choose your language.": "Chọn ngôn ngữ của bạn.",
+    "Start": "Bắt đầu",
     "Back": "Quay lại",
     "Build": "Biên dịch",
     "Build Output": "Đầu ra biên dịch",

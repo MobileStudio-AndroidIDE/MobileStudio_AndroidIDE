@@ -4,6 +4,8 @@
     "nativeName": "Русский"
   },
   "literals": {
+    "Choose your language.": "Выберите язык.",
+    "Start": "Начать",
     "Back": "Назад",
     "Build": "Сборка",
     "Build Output": "Вывод сборки",

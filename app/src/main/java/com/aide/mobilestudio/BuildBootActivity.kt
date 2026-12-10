@@ -225,7 +225,7 @@ private fun LanguageSetupScreen(
             Spacer(Modifier.height(4.dp))
             Text(
                 text = if (selected == "ko") "언어를 선택해 주세요."
-                       else AppLanguage.literal(context, "Choose your language."),
+                       else AppLanguage.literalOffline(context, "Choose your language."),
                 color = ide.textSoft,
                 fontSize = 13.sp,
             )
@@ -237,8 +237,8 @@ private fun LanguageSetupScreen(
                 LanguageRow(
                     title = language.nativeName,
                     subtitle = when (language.code) {
-                        "ko" -> "Korean language interface"
-                        "en" -> "영어 인터페이스"
+                        "ko" -> "한국어 인터페이스"
+                        "en" -> "English interface"
                         else -> language.code.uppercase()
                     },
                     selected = selected == language.code,
@@ -261,7 +261,7 @@ private fun LanguageSetupScreen(
             ) {
                 Text(
                     text = if (selected == "ko") "시작하기"
-                           else AppLanguage.literal(context, "Start"),
+                           else AppLanguage.literalOffline(context, "Start"),
                     color = ide.onAccent,
                     fontSize = 13.sp,
                     fontWeight = FontWeight.Medium,

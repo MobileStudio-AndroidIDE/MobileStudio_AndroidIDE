@@ -4,6 +4,8 @@
     "nativeName": "Nederlands"
   },
   "literals": {
+    "Choose your language.": "Kies uw taal.",
+    "Start": "Starten",
     "Back": "Terug",
     "Build": "Build",
     "Build Output": "Build-uitvoer",

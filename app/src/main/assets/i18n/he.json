@@ -4,6 +4,8 @@
     "nativeName": "עברית"
   },
   "literals": {
+    "Choose your language.": "בחר את השפה שלך.",
+    "Start": "התחל",
     "Back": "חזרה",
     "Build": "בנייה",
     "Build Output": "פלט בנייה",

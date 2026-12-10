@@ -4,6 +4,8 @@
     "nativeName": "Dansk"
   },
   "literals": {
+    "Choose your language.": "Vælg dit sprog.",
+    "Start": "Start",
     "Back": "Tilbage",
     "Build": "Byg",
     "Build Output": "Byggeoutput",
