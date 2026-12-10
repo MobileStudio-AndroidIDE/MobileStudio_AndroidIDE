@@ -60,6 +60,15 @@ Final follow-up after the failed project-open attempt: logcat stayed clean (no c
     offline `AppLanguage` pack lookup, English fallback). The AI Workspace header was
     reduced to the Ollama-style title/model/actions row; agent, reasoning-effort,
     llama.cpp runtime and compaction remain in the ⋯ menu.
+11. **Remaining hardcoded strings** — the legacy file-tree toasts in `MainActivity`
+    (`File already exists`, `Rename failed`, `Error: …`, AGP update) now go through a
+    local `loc()` helper; the Settings analytics page (title, description, category
+    labels, Save/Decline buttons, deletion status) and footer (`Cancel`/`Apply`) use
+    the same EN + KO + offline pack lookup. `Context.getStringIfKorean` now falls
+    back to `AppLanguage.literalOffline` instead of raw English, so every existing
+    `getStringIfKorean` caller benefits from the 30 shipped packs. Terminal Enter and
+    clipboard paste now raise the same `Running command…` overlay used by quick
+    commands.
 
 ## Not fully verified (and why)
 

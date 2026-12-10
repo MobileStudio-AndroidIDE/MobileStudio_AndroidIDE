@@ -1803,7 +1803,10 @@ private fun TerminalPane(activity: MainActivity) {
             ExtraKey.PASTE -> {
                 val cm = activity.getSystemService(Context.CLIPBOARD_SERVICE) as? android.content.ClipboardManager
                 val text = cm?.primaryClip?.getItemAt(0)?.text?.toString().orEmpty()
-                if (text.isNotEmpty()) writeToShell(text)
+                if (text.isNotEmpty()) {
+                    writeToShell(text)
+                    if (text.contains('\n') || text.contains('\r')) commandPending = true
+                }
                 return
             }
             else -> {
@@ -2117,7 +2120,12 @@ private fun TerminalPane(activity: MainActivity) {
                         // Keep the IME composing session alive so the same
                         // character can be typed repeatedly and backspace works.
                         val added = next.substring(typedSoFar.length.coerceAtMost(next.length))
-                        if (added.isNotEmpty()) writeToShell(added)
+                        if (added.isNotEmpty()) {
+                            writeToShell(added)
+                            // Enter arrives as a newline in the IME delta: show
+                            // the running overlay until the shell answers.
+                            if (added.contains('\n') || added.contains('\r')) commandPending = true
+                        }
                         val deleted = typedSoFar.length - next.length
                         if (deleted > 0) repeat(deleted) { writeToShell("\u007F") }
                         typedSoFar = next

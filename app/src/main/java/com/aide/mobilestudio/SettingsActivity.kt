@@ -114,6 +114,37 @@ internal class SettingsController(
         Toast.makeText(host, msg, Toast.LENGTH_SHORT).show()
     }
 
+    /**
+     * Localizes a settings literal with English source, inline Korean and the
+     * offline AppLanguage pack lookup for the other shipped languages.
+     */
+    private fun loc(en: String, ko: String): String =
+        if (AppLanguage.isKorean(host)) ko else AppLanguage.literalOffline(host, en)
+
+    private fun analyticsCategoryLabel(category: AnalyticsCategory): String = loc(
+        category.label,
+        when (category) {
+            AnalyticsCategory.BASIC -> "기본 분석"
+            AnalyticsCategory.USAGE -> "사용 분석"
+            AnalyticsCategory.FEATURE -> "기능 분석"
+            AnalyticsCategory.BUILD -> "빌드 분석"
+        },
+    )
+
+    private fun analyticsCategoryDescription(category: AnalyticsCategory): String = loc(
+        category.description,
+        when (category) {
+            AnalyticsCategory.BASIC ->
+                "일간·주간·월간 활성 사용자 수, 신규 사용자와 재방문 사용자 비율 같은 익명 앱 사용 통계입니다."
+            AnalyticsCategory.USAGE ->
+                "앱 사용 시간과 실행 빈도입니다. 일일 사용 시간, 평균 세션 길이, 실행 횟수를 수집합니다."
+            AnalyticsCategory.FEATURE ->
+                "사용하는 기능입니다. 프로젝트 생성과 XML / Kotlin / Java / C++ 에디터 사용 여부를 수집합니다."
+            AnalyticsCategory.BUILD ->
+                "빌드 활동입니다. 빌드 횟수, 평균 빌드 시간, 빌드 성공·실패율을 수집합니다."
+        },
+    )
+
     // ------------------------------------------------------------
     // Staged setting accessors (draft first, then committed prefs)
     // ------------------------------------------------------------
@@ -906,7 +937,7 @@ internal class SettingsController(
                 contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
                 shape = RoundedCornerShape(4.dp),
             ) {
-                Text("Cancel", fontSize = 13.sp, maxLines = 1, softWrap = false)
+                Text(loc("Cancel", "취소"), fontSize = 13.sp, maxLines = 1, softWrap = false)
             }
             Button(
                 onClick = onApply,
@@ -920,7 +951,7 @@ internal class SettingsController(
                 contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
                 shape = RoundedCornerShape(4.dp),
             ) {
-                Text("Apply", fontSize = 13.sp, maxLines = 1, softWrap = false)
+                Text(loc("Apply", "적용"), fontSize = 13.sp, maxLines = 1, softWrap = false)
             }
         }
     }
@@ -932,7 +963,7 @@ internal class SettingsController(
     private fun PageBody(path: List<String>, navTo: (List<String>) -> Unit) {
         val id = path.lastOrNull() ?: return
         val page = findPage(id) ?: run {
-            Text("Page not found.", color = Palette.dimText, fontSize = 14.sp)
+            Text(loc("Page not found.", "페이지를 찾을 수 없습니다."), color = Palette.dimText, fontSize = 14.sp)
             return
         }
         val go: (String) -> Unit = { target -> findPath(target)?.let { navTo(it) } }
@@ -1071,16 +1102,25 @@ internal class SettingsController(
                 .padding(bottom = 12.dp),
         ) {
             Text(
-                "MobileStudio Analytics",
+                loc("MobileStudio Analytics", "MobileStudio 분석"),
                 color = Color.White,
                 fontSize = 20.sp,
                 fontWeight = FontWeight.Bold,
                 modifier = Modifier.padding(top = 8.dp, bottom = 6.dp),
             )
             Text(
-                "MobileStudio can send anonymous usage statistics to our analytics backend (PostHog). " +
-                    "You can allow or decline each category individually. All categories are OFF by default, " +
-                    "and declining analytics never disables any app feature.",
+                if (AppLanguage.isKorean(host)) {
+                    "MobileStudio는 익명 사용 통계를 분석 백엔드(PostHog)로 보낼 수 있습니다. " +
+                        "각 항목을 개별적으로 허용하거나 거부할 수 있습니다. 모든 항목은 기본적으로 꺼져 있으며, " +
+                        "분석을 거부해도 앱 기능이 제한되지 않습니다."
+                } else {
+                    AppLanguage.literalOffline(
+                        host,
+                        "MobileStudio can send anonymous usage statistics to our analytics backend (PostHog). " +
+                            "You can allow or decline each category individually. All categories are OFF by default, " +
+                            "and declining analytics never disables any app feature.",
+                    )
+                },
                 color = Palette.dimText,
                 fontSize = 13.sp,
                 lineHeight = 18.sp,
@@ -1108,13 +1148,13 @@ internal class SettingsController(
                     )
                     Column(Modifier.padding(start = 8.dp)) {
                         Text(
-                            category.label,
+                            analyticsCategoryLabel(category),
                             color = Palette.text,
                             fontSize = 14.sp,
                             lineHeight = 18.sp,
                         )
                         Text(
-                            category.description,
+                            analyticsCategoryDescription(category),
                             color = Palette.dimText,
                             fontSize = 12.sp,
                             lineHeight = 16.sp,
@@ -1131,11 +1171,11 @@ internal class SettingsController(
                         consent.setEnabled(category, enabled[category] ?: false)
                     }
                     consent.markAccepted()
-                    toast("Analytics preferences saved")
+                    toast(loc("Analytics preferences saved", "분석 설정을 저장했습니다"))
                 },
                 modifier = Modifier.fillMaxWidth(),
             ) {
-                Text("Save Preferences & Continue")
+                Text(loc("Save Preferences & Continue", "환경설정 저장 후 계속"))
             }
 
             Spacer(Modifier.height(8.dp))
@@ -1146,11 +1186,11 @@ internal class SettingsController(
                         consent.setEnabled(category, false)
                     }
                     consent.markAccepted()
-                    toast("Analytics preferences declined")
+                    toast(loc("Analytics preferences declined", "분석 설정을 거부했습니다"))
                 },
                 modifier = Modifier.fillMaxWidth(),
             ) {
-                Text("Decline All")
+                Text(loc("Decline All", "모두 거부"))
             }
 
             Spacer(Modifier.height(8.dp))
@@ -1174,14 +1214,17 @@ internal class SettingsController(
                 if (deleting) {
                     CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
                 } else {
-                    Text("Delete Analytics Data")
+                    Text(loc("Delete Analytics Data", "분석 데이터 삭제"))
                 }
             }
 
             val dr = deleteResult ?: ""
             if (dr == "deleted_success") {
                 Text(
-                    "Analytics data deletion requested on the server.",
+                    loc(
+                        "Analytics data deletion requested on the server.",
+                        "서버에 분석 데이터 삭제를 요청했습니다.",
+                    ),
                     color = Palette.success,
                     fontSize = 12.sp,
                     modifier = Modifier.padding(top = 8.dp),
@@ -1189,7 +1232,7 @@ internal class SettingsController(
             } else if (dr.isNotEmpty()) {
                 val msg = dr.removePrefix("delete_failed:")
                 Text(
-                    "Delete failed: $msg",
+                    loc("Delete failed: $msg", "삭제 실패: $msg"),
                     color = Palette.error,
                     fontSize = 12.sp,
                     modifier = Modifier.padding(top = 8.dp),

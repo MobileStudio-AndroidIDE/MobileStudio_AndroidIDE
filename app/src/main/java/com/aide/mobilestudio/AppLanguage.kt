@@ -783,7 +783,7 @@ object AppLanguage {
 }
 
 fun Context.getStringIfKorean(korean: String, english: String): String =
-    if (AppLanguage.isKorean(this)) korean else english
+    if (AppLanguage.isKorean(this)) korean else AppLanguage.literalOffline(this, english)
 
 fun java.io.File.nameWithoutArchiveExtension(): String {
     val n = name

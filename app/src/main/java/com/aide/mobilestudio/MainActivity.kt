@@ -2956,7 +2956,7 @@ Long press: Toggle Shell panel"""
                     try {
                         val file = File(parent, name)
                         if (file.exists()) {
-                            android.widget.Toast.makeText(ctx, "File already exists", android.widget.Toast.LENGTH_SHORT).show()
+                            android.widget.Toast.makeText(ctx, loc(ctx, "File already exists", "파일이 이미 존재합니다"), android.widget.Toast.LENGTH_SHORT).show()
                         } else {
                             file.createNewFile()
                             expandedFileTreePaths.add(canonicalPath(parent))
@@ -2964,7 +2964,7 @@ Long press: Toggle Shell panel"""
                             openFile(file)
                         }
                     } catch (e: Exception) {
-                        android.widget.Toast.makeText(ctx, "Error: ${e.message}", android.widget.Toast.LENGTH_SHORT).show()
+                        android.widget.Toast.makeText(ctx, loc(ctx, "Error: ${e.message}", "오류: ${e.message}"), android.widget.Toast.LENGTH_SHORT).show()
                     }
                 }
             }
@@ -2990,14 +2990,14 @@ Long press: Toggle Shell panel"""
                     try {
                         val dir = File(parent, name)
                         if (dir.exists()) {
-                            android.widget.Toast.makeText(ctx, "Folder already exists", android.widget.Toast.LENGTH_SHORT).show()
+                            android.widget.Toast.makeText(ctx, loc(ctx, "Folder already exists", "폴더가 이미 존재합니다"), android.widget.Toast.LENGTH_SHORT).show()
                         } else {
                             dir.mkdirs()
                             expandedFileTreePaths.add(canonicalPath(parent))
                             refreshFileTree()
                         }
                     } catch (e: Exception) {
-                        android.widget.Toast.makeText(ctx, "Error: ${e.message}", android.widget.Toast.LENGTH_SHORT).show()
+                        android.widget.Toast.makeText(ctx, loc(ctx, "Error: ${e.message}", "오류: ${e.message}"), android.widget.Toast.LENGTH_SHORT).show()
                     }
                 }
             }
@@ -3024,7 +3024,7 @@ Long press: Toggle Shell panel"""
                     try {
                         val newFile = File(file.parentFile, newName)
                         if (newFile.exists()) {
-                            android.widget.Toast.makeText(ctx, "Name already exists", android.widget.Toast.LENGTH_SHORT).show()
+                            android.widget.Toast.makeText(ctx, loc(ctx, "Name already exists", "이름이 이미 존재합니다"), android.widget.Toast.LENGTH_SHORT).show()
                         } else {
                             val success = file.renameTo(newFile)
                             if (success) {
@@ -3034,11 +3034,11 @@ Long press: Toggle Shell panel"""
                                 }
                                 refreshFileTree()
                             } else {
-                                android.widget.Toast.makeText(ctx, "Rename failed", android.widget.Toast.LENGTH_SHORT).show()
+                                android.widget.Toast.makeText(ctx, loc(ctx, "Rename failed", "이름 변경에 실패했습니다"), android.widget.Toast.LENGTH_SHORT).show()
                             }
                         }
                     } catch (e: Exception) {
-                        android.widget.Toast.makeText(ctx, "Error: ${e.message}", android.widget.Toast.LENGTH_SHORT).show()
+                        android.widget.Toast.makeText(ctx, loc(ctx, "Error: ${e.message}", "오류: ${e.message}"), android.widget.Toast.LENGTH_SHORT).show()
                     }
                 }
             }
@@ -3060,10 +3060,10 @@ Long press: Toggle Shell panel"""
                         }
                         refreshFileTree()
                     } else {
-                        android.widget.Toast.makeText(ctx, "Delete failed", android.widget.Toast.LENGTH_SHORT).show()
+                        android.widget.Toast.makeText(ctx, loc(ctx, "Delete failed", "삭제에 실패했습니다"), android.widget.Toast.LENGTH_SHORT).show()
                     }
                 } catch (e: Exception) {
-                    android.widget.Toast.makeText(ctx, "Error: ${e.message}", android.widget.Toast.LENGTH_SHORT).show()
+                    android.widget.Toast.makeText(ctx, loc(ctx, "Error: ${e.message}", "오류: ${e.message}"), android.widget.Toast.LENGTH_SHORT).show()
                 }
             }
             .setNegativeButton("Cancel", null)
@@ -11286,6 +11286,13 @@ AlertDialog.Builder(this)
         bannerContainer.addView(banner)
     }
 
+    /**
+     * Localizes a UI literal with English source, inline Korean and the
+     * offline AppLanguage pack lookup for the other shipped languages.
+     */
+    private fun loc(context: Context, en: String, ko: String): String =
+        if (AppLanguage.isKorean(context)) ko else AppLanguage.literalOffline(context, en)
+
     private fun runAgpUpgrade(targetVersion: String) {
         val root = currentProjectDir ?: return
         val buildFile = File(root, "build.gradle.kts")
@@ -11294,7 +11301,7 @@ AlertDialog.Builder(this)
             content = content.replace(Regex("""(id\("com.android.application"\)\s*version\s*")([^"]+)(")"""), "$1$targetVersion$3")
             content = content.replace(Regex("""(id\("com.android.library"\)\s*version\s*")([^"]+)(")"""), "$1$targetVersion$3")
             buildFile.writeText(content)
-            Toast.makeText(this, "Project updated to AGP $targetVersion. Please Sync Gradle.", Toast.LENGTH_LONG).show()
+            Toast.makeText(this, loc(this, "Project updated to AGP $targetVersion. Please Sync Gradle.", "프로젝트가 AGP $targetVersion(으)로 업데이트되었습니다. Gradle을 동기화하세요."), Toast.LENGTH_LONG).show()
             gradleSyncNeeded = true
         }
     }
