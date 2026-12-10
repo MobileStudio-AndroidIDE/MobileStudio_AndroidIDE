@@ -108,7 +108,7 @@ class ProjectSettingsActivity : AppCompatActivity() {
             studioButton(StudioUi.ButtonNormal, StudioUi.TextSoft)
             setOnClickListener { 
                 syncProjectBuildFiles()
-                Toast.makeText(this@ProjectSettingsActivity, "Sync complete", Toast.LENGTH_SHORT).show()
+                Toast.makeText(this@ProjectSettingsActivity, getStringIfKorean("동기화 완료", "Sync complete"), Toast.LENGTH_SHORT).show()
             }
         }
         container.addView(btnSync)
@@ -285,7 +285,7 @@ class ProjectSettingsActivity : AppCompatActivity() {
                                 .setPositiveButton("OK", null)
                                 .show()
                         } else {
-                            Toast.makeText(this@ProjectSettingsActivity, "Project tools updated successfully", Toast.LENGTH_SHORT).show()
+                            Toast.makeText(this@ProjectSettingsActivity, getStringIfKorean("프로젝트 도구가 성공적으로 업데이트되었습니다", "Project tools updated successfully"), Toast.LENGTH_SHORT).show()
                         }
                     }
                 }.start()

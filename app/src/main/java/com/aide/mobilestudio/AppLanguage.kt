@@ -615,7 +615,39 @@ object AppLanguage {
         "Gradle build memory (more heap for large projects)" to "Gradle 빌드 메모리(대형 프로젝트에 더 많은 힙)",
         "Auto" to "자동",
         "Performance mode: Gradle uses 2 workers when possible" to "성능 모드: Gradle는 가능한 경우 워커 2개 사용",
-        "Verbose build logs: keep Gradle debug output visible" to "상세 빌드 로그: Gradle 디버그 출력을 계속 표시합니다"
+        "Verbose build logs: keep Gradle debug output visible" to "상세 빌드 로그: Gradle 디버그 출력을 계속 표시합니다",
+        // Runtime IDE messages surfaced via MainActivity.showToast / literalOffline.
+        "Open a file first" to "먼저 파일을 여세요",
+        "Open a project first" to "먼저 프로젝트를 여세요",
+        "Open an XML file first" to "먼저 XML 파일을 여세요",
+        "Syncing project..." to "프로젝트 동기화 중...",
+        "Preview is available for XML layouts, HTML pages and Kotlin @Preview files" to
+            "미리보기는 XML 레이아웃, HTML 페이지, Kotlin @Preview 파일에서 사용할 수 있습니다",
+        "Deleted" to "삭제했습니다",
+        "No symbol under cursor" to "커서 위치에 심볼이 없습니다",
+        "Reference copied" to "참조를 복사했습니다",
+        "No function call before cursor" to "커서 앞에 함수 호출이 없습니다",
+        "Formatted" to "서식을 정리했습니다",
+        "Already formatted" to "이미 서식이 정리되어 있습니다",
+        "Word Wrap: ON" to "줄 바꿈: 켜짐",
+        "Word Wrap: OFF" to "줄 바꿈: 꺼짐",
+        "Fullscreen: ON" to "전체 화면: 켜짐",
+        "Fullscreen: OFF" to "전체 화면: 꺼짐",
+        "Invalid symbol name" to "잘못된 심볼 이름입니다",
+        "No usages found" to "사용 위치를 찾을 수 없습니다",
+        "Binary file cannot be opened" to "바이너리 파일은 열 수 없습니다",
+        "No APK found. Build first." to "APK를 찾을 수 없습니다. 먼저 빌드하세요.",
+        "Path copied" to "경로를 복사했습니다",
+        "Binary content cannot be copied" to "바이너리 내용은 복사할 수 없습니다",
+        "No source location for this problem" to "이 문제의 소스 위치가 없습니다",
+        "Problem copied" to "문제를 복사했습니다",
+        "No errors on this line" to "이 줄에는 오류가 없습니다",
+        "No problems to copy" to "복사할 문제가 없습니다",
+        "No quick fix available for this line" to "이 줄에 사용할 수 있는 빠른 수정이 없습니다",
+        "Save a snapshot first (View > Save Snapshot)" to "먼저 스냅샷을 저장하세요 (보기 > 스냅샷 저장)",
+        "No project open" to "열린 프로젝트가 없습니다",
+        "Error message copied" to "오류 메시지를 복사했습니다",
+        "Output copied" to "출력을 복사했습니다"
     )
 
     private val japaneseLiterals = mapOf(

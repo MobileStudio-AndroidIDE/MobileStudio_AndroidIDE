@@ -517,16 +517,16 @@ class MainActivity : AppCompatActivity(), ContextMenuUtils.FileContextMenuHandle
         }
         val input = android.widget.EditText(this).apply {
             inputType = android.text.InputType.TYPE_CLASS_NUMBER
-            hint = "Line number"
+            hint = getStringIfKorean("줄 번호", "Line number")
         }
         AlertDialog.Builder(this)
-            .setTitle("Go to Line")
+            .setTitle(getStringIfKorean("줄로 이동", "Go to Line"))
             .setView(input)
-            .setPositiveButton("Go") { _, _ ->
+            .setPositiveButton(getStringIfKorean("이동", "Go")) { _, _ ->
                 val line = input.text.toString().toIntOrNull() ?: return@setPositiveButton
                 studioSelectEditorLine(line)
             }
-            .setNegativeButton("Cancel", null)
+            .setNegativeButton(getStringIfKorean("취소", "Cancel"), null)
             .show()
     }
 
@@ -2497,8 +2497,8 @@ Long press: Toggle Shell panel"""
 
     private fun showProjectTextMenu() {
         AlertDialog.Builder(this)
-            .setTitle("Projects")
-            .setItems(arrayOf("New Project", "Open Project", "Explorer", "Load Examples", "Inspect Project")) { _, which ->
+            .setTitle(getStringIfKorean("프로젝트", "Projects"))
+            .setItems(arrayOf(getStringIfKorean("새 프로젝트", "New Project"), getStringIfKorean("프로젝트 열기", "Open Project"), getStringIfKorean("탐색기", "Explorer"), getStringIfKorean("예제 불러오기", "Load Examples"), getStringIfKorean("프로젝트 검사", "Inspect Project"))) { _, which ->
                 when (which) {
                     0 -> showNewProjectDialog()
                     1 -> showOpenProjectPicker()
@@ -2781,7 +2781,7 @@ Long press: Toggle Shell panel"""
                 row.setOnClickListener { openFile(f) }
                 row.setOnLongClickListener {
                     AlertDialog.Builder(this@MainActivity)
-                        .setItems(arrayOf("Remove from Recents", "Open")) { _, i ->
+                        .setItems(arrayOf(getStringIfKorean("최근 목록에서 제거", "Remove from Recents"), getStringIfKorean("열기", "Open"))) { _, i ->
                             when (i) {
                                 0 -> {
                                     StorageHelper.removeRecentFile(this@MainActivity, f.absolutePath)
@@ -2798,29 +2798,29 @@ Long press: Toggle Shell panel"""
 
     private fun showProjectContextMenu(dir: File) {
         AlertDialog.Builder(this).setTitle(dir.name)
-            .setItems(arrayOf("Open", "Delete", "Rename")) { _, i ->
+            .setItems(arrayOf(getStringIfKorean("열기", "Open"), getStringIfKorean("삭제", "Delete"), getStringIfKorean("이름 바꾸기", "Rename"))) { _, i ->
                 when (i) {
                     0 -> openProject(dir)
                     1 -> {
                         AlertDialog.Builder(this)
-                            .setMessage("Delete project \"${dir.name}\"?")
-                            .setPositiveButton("Delete") { _, _ ->
+                            .setMessage(getStringIfKorean("프로젝트 \"${dir.name}\"을(를) 삭제할까요?", "Delete project \"${dir.name}\"?"))
+                            .setPositiveButton(getStringIfKorean("삭제", "Delete")) { _, _ ->
                                 dir.deleteRecursively()
                                 StorageHelper.removeRecentProject(this, dir.absolutePath)
                                 refreshRecentProjects(findViewById(R.id.rv_recent_projects))
                                 showToast("Deleted")
-                            }.setNegativeButton("Cancel", null).show()
+                            }.setNegativeButton(getStringIfKorean("취소", "Cancel"), null).show()
                     }
 
                     2 -> {
                         val input = EditText(this).apply { setText(dir.name) }
-                        AlertDialog.Builder(this).setTitle("Rename").setView(input)
-                            .setPositiveButton("OK") { _, _ ->
+                        AlertDialog.Builder(this).setTitle(getStringIfKorean("이름 바꾸기", "Rename")).setView(input)
+                            .setPositiveButton(getStringIfKorean("확인", "OK")) { _, _ ->
                                 val newDir = File(dir.parent, input.text.toString().trim())
                                 dir.renameTo(newDir)
                                 if (currentProjectDir == dir) openProject(newDir)
                                 refreshRecentProjects(findViewById(R.id.rv_recent_projects))
-                            }.setNegativeButton("Cancel", null).show()
+                            }.setNegativeButton(getStringIfKorean("취소", "Cancel"), null).show()
                     }
                 }
             }.show()
@@ -2941,16 +2941,16 @@ Long press: Toggle Shell panel"""
     override fun createNewFile(parent: File) {
         val ctx = this
         val input = EditText(ctx).apply {
-            hint = "filename (e.g. MyClass.kt)"
+            hint = getStringIfKorean("파일 이름 (예: MyClass.kt)", "filename (e.g. MyClass.kt)")
             setPadding(StudioUi.dp(ctx, 16), StudioUi.dp(ctx, 12), StudioUi.dp(ctx, 16), StudioUi.dp(ctx, 12))
             setTextColor(StudioUi.color(StudioUi.Text))
             setHintTextColor(StudioUi.color(StudioUi.Muted))
             setBackgroundColor(StudioUi.color(StudioUi.Surface2))
         }
         android.app.AlertDialog.Builder(ctx)
-            .setTitle("New File")
+            .setTitle(getStringIfKorean("새 파일", "New File"))
             .setView(input)
-            .setPositiveButton("Create") { _, _ ->
+            .setPositiveButton(getStringIfKorean("만들기", "Create")) { _, _ ->
                 val name = input.text.toString().trim()
                 if (name.isNotEmpty()) {
                     try {
@@ -2968,23 +2968,23 @@ Long press: Toggle Shell panel"""
                     }
                 }
             }
-            .setNegativeButton("Cancel", null)
+            .setNegativeButton(getStringIfKorean("취소", "Cancel"), null)
             .show()
     }
 
     override fun createNewFolder(parent: File) {
         val ctx = this
         val input = EditText(ctx).apply {
-            hint = "folder name"
+            hint = getStringIfKorean("폴더 이름", "folder name")
             setPadding(StudioUi.dp(ctx, 16), StudioUi.dp(ctx, 12), StudioUi.dp(ctx, 16), StudioUi.dp(ctx, 12))
             setTextColor(StudioUi.color(StudioUi.Text))
             setHintTextColor(StudioUi.color(StudioUi.Muted))
             setBackgroundColor(StudioUi.color(StudioUi.Surface2))
         }
         android.app.AlertDialog.Builder(ctx)
-            .setTitle("New Folder")
+            .setTitle(getStringIfKorean("새 폴더", "New Folder"))
             .setView(input)
-            .setPositiveButton("Create") { _, _ ->
+            .setPositiveButton(getStringIfKorean("만들기", "Create")) { _, _ ->
                 val name = input.text.toString().trim()
                 if (name.isNotEmpty()) {
                     try {
@@ -3001,7 +3001,7 @@ Long press: Toggle Shell panel"""
                     }
                 }
             }
-            .setNegativeButton("Cancel", null)
+            .setNegativeButton(getStringIfKorean("취소", "Cancel"), null)
             .show()
     }
 
@@ -3016,9 +3016,9 @@ Long press: Toggle Shell panel"""
             selectAll()
         }
         android.app.AlertDialog.Builder(ctx)
-            .setTitle("Rename")
+            .setTitle(getStringIfKorean("이름 바꾸기", "Rename"))
             .setView(input)
-            .setPositiveButton("Rename") { _, _ ->
+            .setPositiveButton(getStringIfKorean("이름 바꾸기", "Rename")) { _, _ ->
                 val newName = input.text.toString().trim()
                 if (newName.isNotEmpty() && newName != file.name) {
                     try {
@@ -3042,16 +3042,16 @@ Long press: Toggle Shell panel"""
                     }
                 }
             }
-            .setNegativeButton("Cancel", null)
+            .setNegativeButton(getStringIfKorean("취소", "Cancel"), null)
             .show()
     }
 
     override fun deleteFile(file: File) {
         val ctx = this
         android.app.AlertDialog.Builder(ctx)
-            .setTitle("Delete")
-            .setMessage("Delete '${file.name}'?")
-            .setPositiveButton("Delete") { _, _ ->
+            .setTitle(getStringIfKorean("삭제", "Delete"))
+            .setMessage(getStringIfKorean("'${file.name}'을(를) 삭제할까요?", "Delete '${file.name}'?"))
+            .setPositiveButton(getStringIfKorean("삭제", "Delete")) { _, _ ->
                 try {
                     val deleted = file.deleteRecursively()
                     if (deleted) {
@@ -3066,7 +3066,7 @@ Long press: Toggle Shell panel"""
                     android.widget.Toast.makeText(ctx, loc(ctx, "Error: ${e.message}", "오류: ${e.message}"), android.widget.Toast.LENGTH_SHORT).show()
                 }
             }
-            .setNegativeButton("Cancel", null)
+            .setNegativeButton(getStringIfKorean("취소", "Cancel"), null)
             .show()
     }
 
@@ -3489,31 +3489,31 @@ Long press: Toggle Shell panel"""
         val targets = findSymbolTargets(symbol)
         val usages = findSymbolUsages(symbol)
         val dialog = android.app.AlertDialog.Builder(this)
-            .setTitle("Symbol: $symbol")
+            .setTitle(getStringIfKorean("심볼: $symbol", "Symbol: $symbol"))
             .setMessage(buildString {
                 if (targets.isNotEmpty()) {
-                    appendLine("Declarations (${targets.size}):")
+                    appendLine(getStringIfKorean("선언 (${targets.size}):", "Declarations (${targets.size}):"))
                     for (t in targets.take(5)) {
                         appendLine("  ${t.file.name}:${t.line} ${t.preview}")
                     }
                 } else {
-                    appendLine("No declarations found")
+                    appendLine(getStringIfKorean("선언을 찾을 수 없습니다", "No declarations found"))
                 }
                 if (usages.isNotEmpty()) {
                     appendLine()
-                    appendLine("Usages (${usages.size}):")
+                    appendLine(getStringIfKorean("사용 (${usages.size}):", "Usages (${usages.size}):"))
                     for (u in usages.take(5)) {
                         appendLine("  ${u.file.name}:${u.line}")
                     }
                 }
             })
-            .setPositiveButton("Go to Definition") { _, _ ->
+            .setPositiveButton(getStringIfKorean("정의로 이동", "Go to Definition")) { _, _ ->
                 if (targets.isNotEmpty()) openSymbolTarget(targets.first())
             }
-            .setNeutralButton("Find Usages") { _, _ ->
+            .setNeutralButton(getStringIfKorean("사용 위치 찾기", "Find Usages")) { _, _ ->
                 showSymbolTargetsDialog(symbol, usages)
             }
-            .setNegativeButton("Close", null)
+            .setNegativeButton(getStringIfKorean("닫기", "Close"), null)
             .create()
         dialog.show()
     }
@@ -3707,7 +3707,7 @@ Long press: Toggle Shell panel"""
             AlertDialog.Builder(this)
                 .setTitle("$symbol · ${targets.size} usages")
                 .setView(scrollView)
-                .setNegativeButton("Cancel", null)
+                .setNegativeButton(getStringIfKorean("취소", "Cancel"), null)
                 .show()
         } else {
             val labels = targets.map {
@@ -3764,19 +3764,19 @@ Long press: Toggle Shell panel"""
         }.trim()
         if (rows.isEmpty()) {
             AlertDialog.Builder(this)
-                .setTitle("Quick Documentation")
+                .setTitle(getStringIfKorean("빠른 문서 보기", "Quick Documentation"))
                 .setMessage(message)
-                .setPositiveButton("OK", null)
+                .setPositiveButton(getStringIfKorean("확인", "OK"), null)
                 .show()
             return
         }
         AlertDialog.Builder(this)
-            .setTitle("Quick Documentation")
+            .setTitle(getStringIfKorean("빠른 문서 보기", "Quick Documentation"))
             .setMessage(message)
             .setItems(rows.map { it.first }.toTypedArray()) { _, which ->
                 openSymbolTarget(rows[which].second)
             }
-            .setPositiveButton("OK", null)
+            .setPositiveButton(getStringIfKorean("확인", "OK"), null)
             .show()
     }
 
@@ -3794,14 +3794,14 @@ Long press: Toggle Shell panel"""
             setHintTextColor(StudioUi.color(StudioUi.TextSoft))
         }
         AlertDialog.Builder(this)
-            .setTitle("Rename Symbol")
-            .setMessage("Rename '$symbol' across project Java/Kotlin files.")
+            .setTitle(getStringIfKorean("심볼 이름 변경", "Rename Symbol"))
+            .setMessage(getStringIfKorean("프로젝트의 Java/Kotlin 파일에서 '$symbol' 이름을 변경합니다.", "Rename '$symbol' across project Java/Kotlin files."))
             .setView(input)
-            .setPositiveButton("Preview") { _, _ ->
+            .setPositiveButton(getStringIfKorean("미리보기", "Preview")) { _, _ ->
                 val newName = input.text.toString().trim()
                 previewRenameSymbol(symbol, newName)
             }
-            .setNegativeButton("Cancel", null)
+            .setNegativeButton(getStringIfKorean("취소", "Cancel"), null)
             .show()
     }
 
@@ -3900,9 +3900,9 @@ Long press: Toggle Shell panel"""
         }
         val params = parameterHintFor(call)
         AlertDialog.Builder(this)
-            .setTitle("Parameter Hint: $call")
-            .setMessage(params ?: "No parameter info found. Try opening declaration with Ctrl+tap.")
-            .setPositiveButton("OK", null)
+            .setTitle(getStringIfKorean("매개변수 힌트: $call", "Parameter Hint: $call"))
+            .setMessage(params ?: getStringIfKorean("매개변수 정보가 없습니다. Ctrl+탭으로 선언을 열어 보세요.", "No parameter info found. Try opening declaration with Ctrl+tap."))
+            .setPositiveButton(getStringIfKorean("확인", "OK"), null)
             .show()
     }
 
@@ -3934,14 +3934,14 @@ Long press: Toggle Shell panel"""
         val totalLines = text.lines().size
         val input = EditText(this).apply {
             inputType = android.text.InputType.TYPE_CLASS_NUMBER
-            hint = "Line (1-$totalLines)"
+            hint = getStringIfKorean("줄 (1-$totalLines)", "Line (1-$totalLines)")
             setPadding(32.dp(), 16.dp(), 32.dp(), 16.dp())
             textSize = 14f
         }
         AlertDialog.Builder(this)
-            .setTitle("Go to Line")
+            .setTitle(getStringIfKorean("줄로 이동", "Go to Line"))
             .setView(input)
-            .setPositiveButton("Go") { _, _ ->
+            .setPositiveButton(getStringIfKorean("이동", "Go")) { _, _ ->
                 val line = input.text.toString().toIntOrNull() ?: return@setPositiveButton
                 if (line in 1..totalLines) {
                     val layout = codeEditor.layout ?: return@setPositiveButton
@@ -3950,7 +3950,7 @@ Long press: Toggle Shell panel"""
                     codeEditor.requestFocus()
                 }
             }
-            .setNegativeButton("Cancel", null)
+            .setNegativeButton(getStringIfKorean("취소", "Cancel"), null)
             .show()
     }
 
@@ -4152,10 +4152,10 @@ Long press: Toggle Shell panel"""
             .take(30)
             .joinToString("\n") { (file, count) -> "${file.relativePathFor(root)}  $count occurrence(s)" }
         AlertDialog.Builder(this)
-            .setTitle("Rename '$oldName' → '$newName'")
-            .setMessage("$total occurrence(s) in ${changes.size} file(s).\n\n$preview")
-            .setPositiveButton("Apply") { _, _ -> applyRenameSymbol(oldName, newName, changes.keys.toList()) }
-            .setNegativeButton("Cancel", null)
+            .setTitle(getStringIfKorean("'$oldName' → '$newName' 이름 변경", "Rename '$oldName' → '$newName'"))
+            .setMessage(getStringIfKorean("${changes.size}개 파일의 ${total}곳.\n\n$preview", "$total occurrence(s) in ${changes.size} file(s).\n\n$preview"))
+            .setPositiveButton(getStringIfKorean("적용", "Apply")) { _, _ -> applyRenameSymbol(oldName, newName, changes.keys.toList()) }
+            .setNegativeButton(getStringIfKorean("취소", "Cancel"), null)
             .show()
     }
 
@@ -4863,7 +4863,7 @@ Long press: Toggle Shell panel"""
                     5 -> runChainTestUi()
                 }
             }
-            .setNegativeButton("Cancel", null)
+            .setNegativeButton(getStringIfKorean("취소", "Cancel"), null)
             .show()
     }
 
@@ -4928,14 +4928,14 @@ Long press: Toggle Shell panel"""
         AlertDialog.Builder(this)
             .setTitle(file.name)
             .setMessage("${formatFileSize(file.length())} \u00B7 APK")
-            .setItems(arrayOf("Install APK", "APK Info", "Extract (unzip)")) { _, which ->
+            .setItems(arrayOf(getStringIfKorean("APK 설치", "Install APK"), getStringIfKorean("APK 정보", "APK Info"), getStringIfKorean("압축 풀기", "Extract (unzip)"))) { _, which ->
                 when (which) {
                     0 -> installApkFile(file)
                     1 -> showApkInfo(file)
                     2 -> extractApkZip(file)
                 }
             }
-            .setNegativeButton("Cancel", null)
+            .setNegativeButton(getStringIfKorean("취소", "Cancel"), null)
             .show()
     }
 
@@ -4979,12 +4979,12 @@ Long press: Toggle Shell panel"""
         AlertDialog.Builder(this)
             .setTitle(file.name)
             .setMessage(sb.toString())
-            .setPositiveButton("Copy") { _, _ ->
+            .setPositiveButton(getStringIfKorean("복사", "Copy")) { _, _ ->
                 val cm = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
                 cm.setPrimaryClip(ClipData.newPlainText(file.name, sb.toString()))
                 showToast("Copied")
             }
-            .setNegativeButton("Close", null)
+            .setNegativeButton(getStringIfKorean("닫기", "Close"), null)
             .show()
     }
 
@@ -5039,7 +5039,7 @@ Long press: Toggle Shell panel"""
     private fun showEncodingDialog() {
         val encodings = listOf("UTF-8", "UTF-16LE", "UTF-16BE", "EUC-KR", "windows-1252", "ISO-8859-1", "Shift-JIS", "GB2312", "Big5")
         AlertDialog.Builder(this)
-            .setTitle("File Encoding: $currentFileEncoding")
+            .setTitle(getStringIfKorean("파일 인코딩: $currentFileEncoding", "File Encoding: $currentFileEncoding"))
             .setItems(encodings.toTypedArray()) { _, which -> applyFileEncoding(encodings[which]) }
             .show()
     }
@@ -8158,18 +8158,17 @@ Long press: Toggle Shell panel"""
         if (EditorSettings.trustDefaultOff(this) && !isTrustedProject(targetDir)) {
             val prefs = EditorSettings.prefs(this)
             val dialog = androidx.appcompat.app.AlertDialog.Builder(this)
-                .setTitle("Trust this project?")
+                .setTitle(getStringIfKorean("이 프로젝트를 신뢰할까요?", "Trust this project?"))
                 .setMessage(
-                    "'${targetDir.name}' comes from outside the trusted locations.\n" +
-                        "Its build scripts can execute arbitrary code."
+                    getStringIfKorean("'${targetDir.name}'은(는) 신뢰된 위치 외부에서 온 프로젝트입니다.\n빌드 스크립트가 임의의 코드를 실행할 수 있습니다.", "'${targetDir.name}' comes from outside the trusted locations.\nIts build scripts can execute arbitrary code.")
                 )
-                .setPositiveButton("Trust and open") { _, _ ->
+                .setPositiveButton(getStringIfKorean("신뢰하고 열기", "Trust and open")) { _, _ ->
                     if (EditorSettings.trustRemember(this)) {
                         prefs.edit().putBoolean("trust:" + targetDir.absolutePath, true).apply()
                     }
                     openProjectInternal(targetDir)
                 }
-                .setNegativeButton("Cancel", null)
+                .setNegativeButton(getStringIfKorean("취소", "Cancel"), null)
                 .show()
             dialog.getButton(androidx.appcompat.app.AlertDialog.BUTTON_POSITIVE)
                 ?.isAllCaps = false
@@ -8554,10 +8553,10 @@ val hasAndroidManifest = File(root, "app/src/main/AndroidManifest.xml").isFile |
     private fun showOpenProjectPicker() {
         val projects = StorageHelper.listProjects(this)
         val labels = projects.map { it.name } + listOf(
-            "App data file explorer",
-            "Import project from /sdcard..."
+            getStringIfKorean("앱 데이터 파일 탐색기", "App data file explorer"),
+            getStringIfKorean("/sdcard에서 프로젝트 가져오기...", "Import project from /sdcard...")
         )
-        AlertDialog.Builder(this).setTitle("Open project")
+        AlertDialog.Builder(this).setTitle(getStringIfKorean("프로젝트 열기", "Open project"))
             .setItems(labels.toTypedArray()) { _, i ->
                 when {
                     i < projects.size -> openProject(projects[i])
@@ -8574,9 +8573,9 @@ val hasAndroidManifest = File(root, "app/src/main/AndroidManifest.xml").isFile |
         val current = currentProjectDir
         if (current != null && !sameFile(current, root)) {
             AlertDialog.Builder(this)
-                .setMessage("The project that is currently open will be closed. Do you want to continue?")
-                .setPositiveButton("Yes") { _, _ -> openAppDataExplorerInternal(root) }
-                .setNegativeButton("No", null)
+                .setMessage(getStringIfKorean("현재 열린 프로젝트가 닫힙니다. 계속할까요?", "The project that is currently open will be closed. Do you want to continue?"))
+                .setPositiveButton(getStringIfKorean("예", "Yes")) { _, _ -> openAppDataExplorerInternal(root) }
+                .setNegativeButton(getStringIfKorean("아니요", "No"), null)
                 .show()
             return
         }
@@ -8640,11 +8639,11 @@ val hasAndroidManifest = File(root, "app/src/main/AndroidManifest.xml").isFile |
 
         if (currentProjectDir != null && !sameFile(currentProjectDir!!, targetDir)) {
             AlertDialog.Builder(this)
-                .setMessage("The project that is currently open will be closed. Do you want to continue?")
-                .setPositiveButton("Yes") { _, _ ->
+                .setMessage(getStringIfKorean("현재 열린 프로젝트가 닫힙니다. 계속할까요?", "The project that is currently open will be closed. Do you want to continue?"))
+                .setPositiveButton(getStringIfKorean("예", "Yes")) { _, _ ->
                     confirmReplaceImportedProject(targetDir, importAction)
                 }
-                .setNegativeButton("No", null)
+                .setNegativeButton(getStringIfKorean("아니요", "No"), null)
                 .show()
         } else {
             confirmReplaceImportedProject(targetDir, importAction)
@@ -8657,10 +8656,10 @@ val hasAndroidManifest = File(root, "app/src/main/AndroidManifest.xml").isFile |
             return
         }
         AlertDialog.Builder(this)
-            .setTitle("Replace project?")
-            .setMessage("MobileStudio/${targetDir.name} already exists. Replace it with the selected /sdcard project?")
-            .setPositiveButton("Replace") { _, _ -> importAction() }
-            .setNegativeButton("Cancel", null)
+            .setTitle(getStringIfKorean("프로젝트를 교체할까요?", "Replace project?"))
+            .setMessage(getStringIfKorean("MobileStudio/${targetDir.name}이(가) 이미 있습니다. 선택한 /sdcard 프로젝트로 교체할까요?", "MobileStudio/${targetDir.name} already exists. Replace it with the selected /sdcard project?"))
+            .setPositiveButton(getStringIfKorean("교체", "Replace")) { _, _ -> importAction() }
+            .setNegativeButton(getStringIfKorean("취소", "Cancel"), null)
             .show()
     }
 
@@ -8781,7 +8780,7 @@ val hasAndroidManifest = File(root, "app/src/main/AndroidManifest.xml").isFile |
         }
         val preferredIndex = fileTemplateOptions.indexOfFirst { it.kind == preferredKind }.takeIf { it >= 0 } ?: 0
         val etName = EditText(this).apply {
-            hint = "File name"
+            hint = getStringIfKorean("파일 이름", "File name")
             setText(fileTemplateOptions[preferredIndex].defaultName)
             setTextColor(Color.WHITE)
             setHintTextColor(StudioUi.color("#4B5263"))
@@ -8809,14 +8808,14 @@ val hasAndroidManifest = File(root, "app/src/main/AndroidManifest.xml").isFile |
         })
         root.addView(etName)
         root.addView(TextView(this).apply {
-            text = "Template"
+            text = getStringIfKorean("템플릿", "Template")
             setTextColor(StudioUi.color(StudioUi.TextSoft))
             setPadding(0, 12, 0, 4)
         })
         root.addView(spinner)
 
-        AlertDialog.Builder(this).setTitle("New file").setView(root)
-            .setPositiveButton("Create") { _, _ ->
+        AlertDialog.Builder(this).setTitle(getStringIfKorean("새 파일", "New file")).setView(root)
+            .setPositiveButton(getStringIfKorean("만들기", "Create")) { _, _ ->
                 val name = etName.text.toString().trim().ifEmpty { return@setPositiveButton }
                 val option = fileTemplateOptions[spinner.selectedItemPosition]
                 val file = createRichTemplateFiles(dir, name, option)
@@ -8824,7 +8823,7 @@ val hasAndroidManifest = File(root, "app/src/main/AndroidManifest.xml").isFile |
                 loadFileTree(currentProjectDir ?: dir)
                 openFile(file)
             }
-            .setNegativeButton("Cancel", null)
+            .setNegativeButton(getStringIfKorean("취소", "Cancel"), null)
             .show()
     }
 
@@ -8913,9 +8912,9 @@ val hasAndroidManifest = File(root, "app/src/main/AndroidManifest.xml").isFile |
 
     private fun showNewFolderDialog() {
         val dir = currentProjectDir ?: return
-        val input = EditText(this).apply { hint = "Folder name" }
-        AlertDialog.Builder(this).setTitle("New folder").setView(input)
-            .setPositiveButton("Create") { _, _ ->
+        val input = EditText(this).apply { hint = getStringIfKorean("폴더 이름", "Folder name") }
+        AlertDialog.Builder(this).setTitle(getStringIfKorean("새 폴더", "New folder")).setView(input)
+            .setPositiveButton(getStringIfKorean("만들기", "Create")) { _, _ ->
                 val created = File(dir, input.text.toString().trim())
                 created.mkdirs()
                 expandedFileTreePaths.add(canonicalPath(dir))
@@ -9009,9 +9008,9 @@ val hasAndroidManifest = File(root, "app/src/main/AndroidManifest.xml").isFile |
     }
 
     private fun showNewFolderInDir(dir: File) {
-        val input = EditText(this).apply { hint = "Folder name" }
-        AlertDialog.Builder(this).setTitle("New folder").setView(input)
-            .setPositiveButton("Create") { _, _ ->
+        val input = EditText(this).apply { hint = getStringIfKorean("폴더 이름", "Folder name") }
+        AlertDialog.Builder(this).setTitle(getStringIfKorean("새 폴더", "New folder")).setView(input)
+            .setPositiveButton(getStringIfKorean("만들기", "Create")) { _, _ ->
                 val created = File(dir, input.text.toString().trim())
                 created.mkdirs()
                 expandedFileTreePaths.add(canonicalPath(dir))
@@ -9167,8 +9166,8 @@ val hasAndroidManifest = File(root, "app/src/main/AndroidManifest.xml").isFile |
 
     private fun showProblemActions(problem: BuildProblem) {
         AlertDialog.Builder(this)
-            .setTitle("Problem")
-            .setItems(arrayOf("Copy problem", "Copy all problems")) { _, which ->
+            .setTitle(getStringIfKorean("문제", "Problem"))
+            .setItems(arrayOf(getStringIfKorean("문제 복사", "Copy problem"), getStringIfKorean("모든 문제 복사", "Copy all problems"))) { _, which ->
                 when (which) {
                     0 -> copyProblemToClipboard(problem)
                     1 -> copyProblemsToClipboard()
@@ -9615,9 +9614,9 @@ val hasAndroidManifest = File(root, "app/src/main/AndroidManifest.xml").isFile |
         if (!looksKotlinInJava && !looksJavaInKotlin) return
 
         AlertDialog.Builder(this)
-            .setTitle("Language mismatch detected")
-            .setMessage("This .$extension file looks like Kotlin syntax but has a .java extension (or vice versa).")
-            .setPositiveButton("OK", null)
+            .setTitle(getStringIfKorean("언어 불일치 감지됨", "Language mismatch detected"))
+            .setMessage(getStringIfKorean("이 .$extension 파일은 Kotlin 문법처럼 보이지만 .java 확장자를 사용합니다(또는 그 반대).", "This .$extension file looks like Kotlin syntax but has a .java extension (or vice versa)."))
+            .setPositiveButton(getStringIfKorean("확인", "OK"), null)
             .show()
     }
 
@@ -9844,7 +9843,7 @@ val hasAndroidManifest = File(root, "app/src/main/AndroidManifest.xml").isFile |
             return
         }
         AlertDialog.Builder(this)
-            .setTitle("Quick fixes")
+            .setTitle(getStringIfKorean("빠른 수정", "Quick fixes"))
             .setItems(fixes.map { it.first }.toTypedArray()) { _, index -> fixes[index].second.invoke() }
             .show()
     }
@@ -10108,29 +10107,37 @@ val hasAndroidManifest = File(root, "app/src/main/AndroidManifest.xml").isFile |
 
     private fun showMemoryDialog(snapshot: MemoryMonitor.MemorySnapshot) {
         val dialog = android.app.AlertDialog.Builder(this)
-            .setTitle("Memory Monitor")
+            .setTitle(getStringIfKorean("메모리 모니터", "Memory Monitor"))
             .setMessage(buildString {
-                appendLine("Device RAM: ${snapshot.usedRamMB}MB / ${snapshot.totalRamMB}MB (${snapshot.freePercent.toInt()}% free)")
-                appendLine("App Heap: ${snapshot.appHeapUsedMB}MB / ${snapshot.appHeapMaxMB}MB")
-                appendLine("Native: ${snapshot.appNativeUsedMB}MB")
-                appendLine("Pressure: ${snapshot.pressureLevel.name}")
+                appendLine(getStringIfKorean(
+                    "기기 RAM: ${snapshot.usedRamMB}MB / ${snapshot.totalRamMB}MB (${snapshot.freePercent.toInt()}% 여유)",
+                    "Device RAM: ${snapshot.usedRamMB}MB / ${snapshot.totalRamMB}MB (${snapshot.freePercent.toInt()}% free)"))
+                appendLine(getStringIfKorean(
+                    "앱 힙: ${snapshot.appHeapUsedMB}MB / ${snapshot.appHeapMaxMB}MB",
+                    "App Heap: ${snapshot.appHeapUsedMB}MB / ${snapshot.appHeapMaxMB}MB"))
+                appendLine(getStringIfKorean(
+                    "네이티브: ${snapshot.appNativeUsedMB}MB",
+                    "Native: ${snapshot.appNativeUsedMB}MB"))
+                appendLine(getStringIfKorean(
+                    "메모리 압박: ${snapshot.pressureLevel.name}",
+                    "Pressure: ${snapshot.pressureLevel.name}"))
                 appendLine()
-                appendLine("Actions available:")
+                appendLine(getStringIfKorean("사용 가능한 작업:", "Actions available:"))
                 for (action in MemoryMonitor.CleanupAction.entries) {
                     appendLine("  - ${action.description}")
                 }
             })
-            .setPositiveButton("Run Cleanup") { _, _ ->
+            .setPositiveButton(getStringIfKorean("정리 실행", "Run Cleanup")) { _, _ ->
                 val actions = memoryMonitor.recommendActions(snapshot)
                 if (actions.isNotEmpty()) {
                     memoryMonitor.executeCleanup(actions)
                     setStatus("Cleanup executed: ${actions.size} actions")
                 }
             }
-            .setNeutralButton("Task Manager") { _, _ ->
+            .setNeutralButton(getStringIfKorean("작업 관리자", "Task Manager")) { _, _ ->
                 TaskManagerActivity.start(this)
             }
-            .setNegativeButton("Close", null)
+            .setNegativeButton(getStringIfKorean("닫기", "Close"), null)
             .create()
         dialog.show()
     }
@@ -10730,19 +10737,22 @@ if (name == "logcat") {
     }
 
     private fun confirmDiscard(onConfirm: () -> Unit) {
-        AlertDialog.Builder(this).setTitle("Unsaved changes")
-            .setMessage("Save changes?")
-            .setPositiveButton("Save") { _, _ -> saveCurrentFile(); onConfirm() }
-            .setNeutralButton("Discard") { _, _ -> unsavedChanges = false; onConfirm() }
-            .setNegativeButton("Cancel", null).show()
+        AlertDialog.Builder(this).setTitle(getStringIfKorean("저장하지 않은 변경 사항", "Unsaved changes"))
+            .setMessage(getStringIfKorean("변경 사항을 저장할까요?", "Save changes?"))
+            .setPositiveButton(getStringIfKorean("저장", "Save")) { _, _ -> saveCurrentFile(); onConfirm() }
+            .setNeutralButton(getStringIfKorean("저장 안 함", "Discard")) { _, _ -> unsavedChanges = false; onConfirm() }
+            .setNegativeButton(getStringIfKorean("취소", "Cancel"), null).show()
     }
 
     private fun showToast(msg: String) {
+        // Route runtime messages through the offline language packs: static
+        // phrases get translated, dynamic interpolations fall back to English.
+        val text = AppLanguage.literalOffline(this, msg)
         val view = findViewById<View>(android.R.id.content)
         if (view != null) {
-            com.google.android.material.snackbar.Snackbar.make(view, msg, com.google.android.material.snackbar.Snackbar.LENGTH_SHORT).show()
+            com.google.android.material.snackbar.Snackbar.make(view, text, com.google.android.material.snackbar.Snackbar.LENGTH_SHORT).show()
         } else {
-            Toast.makeText(this, msg, Toast.LENGTH_SHORT).show()
+            Toast.makeText(this, text, Toast.LENGTH_SHORT).show()
         }
     }
 
@@ -10801,9 +10811,9 @@ if (name == "logcat") {
         }
 
         AlertDialog.Builder(this)
-            .setTitle("Build Problem")
+            .setTitle(getStringIfKorean("빌드 문제", "Build Problem"))
             .setItems(items.toTypedArray()) { _, which -> actions[which]() }
-            .setNegativeButton("Cancel", null)
+            .setNegativeButton(getStringIfKorean("취소", "Cancel"), null)
             .show()
     }
 
@@ -10913,7 +10923,7 @@ if (name == "logcat") {
             .setMessage(if (isKo) "이 프로젝트의 C/C++ 컴파일에는 Android NDK가 필요합니다.\nNDK 버전을 선택하세요 (arm64 = GitHub 직접 다운로드, 그 외 = Google SDK 저장소)" else "This project requires the Android NDK for native C/C++ compilation.\nSelect NDK version (arm64 = GitHub download, others = Google SDK repository):")
             .setSingleChoiceItems(versions, checkedItem, null)
             .setPositiveButton(if (isKo) "설치" else "Install", listener)
-            .setNegativeButton("Cancel", null as android.content.DialogInterface.OnClickListener?)
+            .setNegativeButton(getStringIfKorean("취소", "Cancel"), null as android.content.DialogInterface.OnClickListener?)
             .show()
     }
 
@@ -10921,7 +10931,7 @@ if (name == "logcat") {
         val isKo = AppLanguage.isKorean(this)
         val progress = AlertDialog.Builder(this)
             .setTitle(if (isKo) "NDK $version 설치 중" else "Installing NDK $version")
-            .setMessage("Preparing...")
+            .setMessage(getStringIfKorean("준비 중...", "Preparing..."))
             .setCancelable(false)
             .create()
         progress.show()
@@ -11004,7 +11014,7 @@ AlertDialog.Builder(this)
     private fun downloadAndInstallUpdate(info: AppUpdateManager.UpdateInfo) {
         val isKo = AppLanguage.isKorean(this)
         val progress = AlertDialog.Builder(this)
-            .setTitle("Downloading ${info.latestTag}")
+            .setTitle(getStringIfKorean("다운로드 중: ${info.latestTag}", "Downloading ${info.latestTag}"))
             .setMessage(if (isKo) "\ub2e4\uc6b4\ub85c\ub4dc \uc911.." else "Downloading...")
             .setCancelable(false)
             .show()
@@ -11020,9 +11030,9 @@ AlertDialog.Builder(this)
                     progress.dismiss()
                     if (!success) {
                         AlertDialog.Builder(this)
-                            .setTitle("Update Failed")
-                            .setMessage(error ?: "Unknown error")
-                            .setPositiveButton("OK") { d, _ -> d.dismiss() }
+                            .setTitle(getStringIfKorean("업데이트 실패", "Update Failed"))
+                            .setMessage(error ?: getStringIfKorean("알 수 없는 오류", "Unknown error"))
+                            .setPositiveButton(getStringIfKorean("확인", "OK")) { d, _ -> d.dismiss() }
                             .show()
                     }
                 }
@@ -11033,7 +11043,7 @@ AlertDialog.Builder(this)
     private fun installNdkAndRetry(toolchain: ToolchainManager, sdkVersion: String, ndkVersion: String, retry: () -> Unit) {
         val isKo = AppLanguage.isKorean(this)
         val progress = AlertDialog.Builder(this)
-            .setTitle("Installing NDK $ndkVersion")
+            .setTitle(getStringIfKorean("NDK $ndkVersion 설치 중", "Installing NDK $ndkVersion"))
             .setMessage(if (isKo) "\uc900\ube44\uc911.." else "Preparing...")
             .setCancelable(false)
             .create()

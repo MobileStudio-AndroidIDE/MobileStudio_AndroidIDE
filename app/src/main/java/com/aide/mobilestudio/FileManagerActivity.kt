@@ -85,17 +85,17 @@ class FileManagerActivity : AppCompatActivity() {
         val backBtn = makeButton("◀") { goBack() }
         val fwdBtn = makeButton("▶") { goForward() }
         val upBtn = makeButton("↑") { goUp() }
-        val homeBtn = makeButton("🏠 Home") {
+        val homeBtn = makeButton("🏠 " + loc("홈", "Home")) {
             navigateTo(Environment.getExternalStorageDirectory())
         }
-        val dlBtn = makeButton("⬇ Downloads") {
+        val dlBtn = makeButton("⬇ " + loc("다운로드", "Downloads")) {
             navigateTo(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS))
         }
         listOf(backBtn, fwdBtn, upBtn, homeBtn, dlBtn).forEach { topBar.addView(it) }
 
         // Project mode: add "Open as Project" button
         if (projectMode) {
-            topBar.addView(makeButton("📂 Open as Project") {
+            topBar.addView(makeButton("📂 " + loc("프로젝트로 열기", "Open as Project")) {
                 confirmOpenAsProject(currentDir)
             })
         }
@@ -113,13 +113,13 @@ class FileManagerActivity : AppCompatActivity() {
         val actionRow = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
         }
-        actionRow.addView(makeButton("+ Folder") { promptNewFolder() })
-        actionRow.addView(makeButton("+ File") { promptNewFile() })
+        actionRow.addView(makeButton("+ " + loc("폴더", "Folder")) { promptNewFolder() })
+        actionRow.addView(makeButton("+ " + loc("파일", "File")) { promptNewFile() })
         rootContainer.addView(actionRow)
 
         // Live filename filter.
         val searchBox = EditText(this).apply {
-            hint = "Filter files by name…"
+            hint = loc("이름으로 파일 필터링…", "Filter files by name…")
             setSingleLine(true)
             setPadding(dp(8), dp(8), dp(8), dp(8))
         }
@@ -151,6 +151,10 @@ class FileManagerActivity : AppCompatActivity() {
 
     private fun dp(v: Int): Int = (v * resources.displayMetrics.density).toInt()
 
+    /** English source + inline Korean + offline pack lookup for other languages. */
+    private fun loc(korean: String, english: String): String =
+        getStringIfKorean(korean, english)
+
     private fun makeButton(text: String, onClick: () -> Unit): AppCompatButton {
         return AppCompatButton(this).apply {
             this.text = text
@@ -166,7 +170,7 @@ class FileManagerActivity : AppCompatActivity() {
 
         val parent = currentDir.parentFile
         if (parent != null) {
-            fileList.addView(makeRow(".. (Parent)", parent, true))
+            fileList.addView(makeRow(loc(".. (상위 폴더)", ".. (Parent)"), parent, true))
         }
 
         val files = currentDir.listFiles() ?: emptyArray()
@@ -178,7 +182,7 @@ class FileManagerActivity : AppCompatActivity() {
         }
         if (fileList.childCount == 0) {
             val empty = TextView(this).apply {
-                text = if (nameFilter.isBlank()) "This folder is empty." else "No files match \"$nameFilter\"."
+                text = if (nameFilter.isBlank()) loc("이 폴더는 비어 있습니다.", "This folder is empty.") else loc("일치하는 파일이 없습니다: \"$nameFilter\"", "No files match \"$nameFilter\".")
                 setTextColor(StudioUi.color(StudioUi.TextSoft))
                 setPadding(dp(8), dp(16), dp(8), dp(16))
             }
@@ -217,7 +221,7 @@ class FileManagerActivity : AppCompatActivity() {
         }
         info.addView(nameTv)
         val detailTv = TextView(this).apply {
-            text = if (file.isDirectory) "folder" else "${humanSize(file.length())}  •  ${fmtDate(file.lastModified())}"
+            text = if (file.isDirectory) loc("폴더", "folder") else "${humanSize(file.length())}  •  ${fmtDate(file.lastModified())}"
             textSize = 11f
             setTextColor(StudioUi.color(StudioUi.TextSoft))
         }
@@ -314,9 +318,9 @@ class FileManagerActivity : AppCompatActivity() {
     /** Confirms opening the selected directory as a project (project mode only). */
     private fun confirmOpenAsProject(dir: File) {
         AlertDialog.Builder(this)
-            .setTitle("Open as Project")
-            .setMessage("Open '${dir.absolutePath}' as the MobileStudio project?")
-            .setPositiveButton("Open") { _, _ ->
+            .setTitle(loc("프로젝트로 열기", "Open as Project"))
+            .setMessage(loc("'${dir.absolutePath}' 폴더를 MobileStudio 프로젝트로 열까요?", "Open '${dir.absolutePath}' as the MobileStudio project?"))
+            .setPositiveButton(loc("열기", "Open")) { _, _ ->
                 // FileManagerActivity runs in its own task, so it cannot cast
                 // `this` to MainActivity. Return the chosen path via setResult
                 // and let the caller (MainActivity) open the project.
@@ -327,7 +331,7 @@ class FileManagerActivity : AppCompatActivity() {
                 setResult(RESULT_OK, result)
                 finish()
             }
-            .setNegativeButton("Cancel", null)
+            .setNegativeButton(loc("취소", "Cancel"), null)
             .show()
     }
 
@@ -367,32 +371,32 @@ class FileManagerActivity : AppCompatActivity() {
 
     private fun promptNewFolder() {
         val input = EditText(this).apply {
-            hint = "Folder name"
+            hint = loc("폴더 이름", "Folder name")
             setPadding(dp(8), dp(8), dp(8), dp(8))
         }
         AlertDialog.Builder(this)
-            .setTitle("New Folder")
+            .setTitle(loc("새 폴더", "New Folder"))
             .setView(input)
-            .setPositiveButton("Create") { _, _ ->
+            .setPositiveButton(loc("만들기", "Create")) { _, _ ->
                 val name = input.text.toString().trim()
                 if (name.isEmpty()) return@setPositiveButton
                 val newDir = File(currentDir, name)
                 if (newDir.mkdirs()) refresh()
-                else Toast.makeText(this@FileManagerActivity, "Failed", Toast.LENGTH_SHORT).show()
+                else Toast.makeText(this@FileManagerActivity, loc("실패", "Failed"), Toast.LENGTH_SHORT).show()
             }
-            .setNegativeButton("Cancel", null)
+            .setNegativeButton(loc("취소", "Cancel"), null)
             .show()
     }
 
     private fun promptNewFile() {
         val input = EditText(this).apply {
-            hint = "File name (e.g. notes.txt)"
+            hint = loc("파일 이름 (예: notes.txt)", "File name (e.g. notes.txt)")
             setPadding(dp(8), dp(8), dp(8), dp(8))
         }
         AlertDialog.Builder(this)
-            .setTitle("New File")
+            .setTitle(loc("새 파일", "New File"))
             .setView(input)
-            .setPositiveButton("Create") { _, _ ->
+            .setPositiveButton(loc("만들기", "Create")) { _, _ ->
                 val name = input.text.toString().trim()
                 if (name.isEmpty()) return@setPositiveButton
                 val newFile = File(currentDir, name)
@@ -400,10 +404,10 @@ class FileManagerActivity : AppCompatActivity() {
                     newFile.createNewFile()
                     refresh()
                 } catch (e: Exception) {
-                    Toast.makeText(this@FileManagerActivity, "Failed: ${e.message}", Toast.LENGTH_SHORT).show()
+                    Toast.makeText(this@FileManagerActivity, loc("실패: ${e.message}", "Failed: ${e.message}"), Toast.LENGTH_SHORT).show()
                 }
             }
-            .setNegativeButton("Cancel", null)
+            .setNegativeButton(loc("취소", "Cancel"), null)
             .show()
     }
 
@@ -437,7 +441,7 @@ class FileManagerActivity : AppCompatActivity() {
     private fun showExeActions(exe: File) {
         AlertDialog.Builder(this)
             .setTitle("EXE: ${exe.name}")
-            .setItems(arrayOf("Run with Wine (GUI)", "Run with Wine (Shell)", "View EXE Info", "Cancel")) { _, which ->
+            .setItems(arrayOf(loc("Wine으로 실행 (GUI)", "Run with Wine (GUI)"), loc("Wine으로 실행 (셸)", "Run with Wine (Shell)"), loc("EXE 정보 보기", "View EXE Info"), loc("취소", "Cancel"))) { _, which ->
                 when (which) {
                     0 -> runExeWithWine(exe, gui = true)
                     1 -> runExeWithWine(exe, gui = false)
@@ -454,14 +458,14 @@ class FileManagerActivity : AppCompatActivity() {
         val wineExe = File(wineDir, "wine")
         if (!wineExe.exists()) {
             AlertDialog.Builder(this)
-                .setTitle("Wine Not Installed")
-                .setMessage("Wine is not installed. Please install Wine first from the Win64 Manager.")
-                .setPositiveButton("OK", null)
+                .setTitle(loc("Wine이 설치되지 않음", "Wine Not Installed"))
+                .setMessage(loc("Wine이 설치되지 않았습니다. 먼저 Win64 관리자에서 Wine을 설치하세요.", "Wine is not installed. Please install Wine first from the Win64 Manager."))
+                .setPositiveButton(loc("확인", "OK"), null)
                 .show()
             return
         }
 
-        val statusMsg = if (gui) "Running EXE with Wine (GUI)..." else "Running EXE with Wine (Shell)..."
+        val statusMsg = if (gui) loc("Wine으로 EXE 실행 중 (GUI)...", "Running EXE with Wine (GUI)...") else loc("Wine으로 EXE 실행 중 (셸)...", "Running EXE with Wine (Shell)...")
         Toast.makeText(this, statusMsg, Toast.LENGTH_SHORT).show()
 
         thread(isDaemon = true) {
@@ -490,14 +494,14 @@ class FileManagerActivity : AppCompatActivity() {
 
                 handler.post {
                     if (process.exitValue() == 0) {
-                        Toast.makeText(this@FileManagerActivity, "EXE finished (exit 0)", Toast.LENGTH_SHORT).show()
+                        Toast.makeText(this@FileManagerActivity, loc("EXE 종료됨 (종료 코드 0)", "EXE finished (exit 0)"), Toast.LENGTH_SHORT).show()
                     } else {
-                        Toast.makeText(this@FileManagerActivity, "EXE finished (exit ${process.exitValue()})", Toast.LENGTH_SHORT).show()
+                        Toast.makeText(this@FileManagerActivity, loc("EXE 종료됨 (종료 코드 ${process.exitValue()})", "EXE finished (exit ${process.exitValue()})"), Toast.LENGTH_SHORT).show()
                     }
                 }
             } catch (e: Exception) {
                 handler.post {
-                    Toast.makeText(this@FileManagerActivity, "Wine error: ${e.message}", Toast.LENGTH_SHORT).show()
+                    Toast.makeText(this@FileManagerActivity, loc("Wine 오류: ${e.message}", "Wine error: ${e.message}"), Toast.LENGTH_SHORT).show()
                 }
             }
         }
@@ -505,14 +509,14 @@ class FileManagerActivity : AppCompatActivity() {
 
     private fun showExeInfo(exe: File) {
         val msg = StringBuilder()
-        msg.append("Name: ").append(exe.name).append("\n")
-        msg.append("Path: ").append(exe.absolutePath).append("\n")
-        msg.append("Size: ").append(humanSize(exe.length())).append("\n")
-        msg.append("Modified: ").append(fmtDate(exe.lastModified())).append("\n")
+        msg.append(loc("이름: ", "Name: ")).append(exe.name).append("\n")
+        msg.append(loc("경로: ", "Path: ")).append(exe.absolutePath).append("\n")
+        msg.append(loc("크기: ", "Size: ")).append(humanSize(exe.length())).append("\n")
+        msg.append(loc("수정일: ", "Modified: ")).append(fmtDate(exe.lastModified())).append("\n")
         AlertDialog.Builder(this)
-            .setTitle("EXE Info")
+            .setTitle(loc("EXE 정보", "EXE Info"))
             .setMessage(msg.toString())
-            .setPositiveButton("OK", null)
+            .setPositiveButton(loc("확인", "OK"), null)
             .show()
     }
 
@@ -532,16 +536,16 @@ class FileManagerActivity : AppCompatActivity() {
         try {
             startActivity(intent)
         } catch (e: Exception) {
-            Toast.makeText(this, "No app to open this file", Toast.LENGTH_SHORT).show()
+            Toast.makeText(this, loc("이 파일을 열 앱이 없습니다", "No app to open this file"), Toast.LENGTH_SHORT).show()
         }
     }
 
     private fun showApkActions(apk: File) {
         val name = apk.name.lowercase()
         val items = if (name.contains("split")) {
-            arrayOf("Install Split APK", "Install Split APKs (All in folder)", "View APK Info", "Cancel")
+            arrayOf(loc("분할 APK 설치", "Install Split APK"), loc("분할 APK 모두 설치 (같은 폴더)", "Install Split APKs (All in folder)"), loc("APK 정보 보기", "View APK Info"), loc("취소", "Cancel"))
         } else {
-            arrayOf("Install APK", "Decompile APK", "View APK Info", "Cancel")
+            arrayOf(loc("APK 설치", "Install APK"), loc("APK 디컴파일", "Decompile APK"), loc("APK 정보 보기", "View APK Info"), loc("취소", "Cancel"))
         }
         AlertDialog.Builder(this)
             .setTitle("APK: ${apk.name}")
@@ -558,10 +562,10 @@ class FileManagerActivity : AppCompatActivity() {
 
     private fun showSplitApkActions(apk: File) {
         AlertDialog.Builder(this)
-            .setTitle("Split APK: ${apk.name}")
-            .setMessage("Install this split APK?")
-            .setPositiveButton("Install") { _, _ -> installApk(apk) }
-            .setNegativeButton("Cancel", null)
+            .setTitle(loc("분할 APK: ${apk.name}", "Split APK: ${apk.name}"))
+            .setMessage(loc("이 분할 APK를 설치할까요?", "Install this split APK?"))
+            .setPositiveButton(loc("설치", "Install")) { _, _ -> installApk(apk) }
+            .setNegativeButton(loc("취소", "Cancel"), null)
             .show()
     }
 
@@ -575,29 +579,29 @@ class FileManagerActivity : AppCompatActivity() {
         } ?: emptyList()
 
         if (splits.isEmpty()) {
-            Toast.makeText(this, "No split APKs found in same folder", Toast.LENGTH_SHORT).show()
+            Toast.makeText(this, loc("같은 폴더에 분할 APK가 없습니다", "No split APKs found in same folder"), Toast.LENGTH_SHORT).show()
             return
         }
 
         val items = splits.map { it.name }.toTypedArray()
         AlertDialog.Builder(this)
-            .setTitle("Install Split APKs (${splits.size})")
+            .setTitle(loc("분할 APK 설치 (${splits.size})", "Install Split APKs (${splits.size})"))
             .setMessage(splits.joinToString("\n") { it.name })
-            .setPositiveButton("Install All") { _, _ ->
+            .setPositiveButton(loc("모두 설치", "Install All")) { _, _ ->
                 thread(isDaemon = true) {
                     for (split in splits) {
                         handler.post {
-                            Toast.makeText(this@FileManagerActivity, "Installing: ${split.name}", Toast.LENGTH_SHORT).show()
+                            Toast.makeText(this@FileManagerActivity, loc("설치 중: ${split.name}", "Installing: ${split.name}"), Toast.LENGTH_SHORT).show()
                         }
                         installApk(split)
                         Thread.sleep(2000)
                     }
                     handler.post {
-                        Toast.makeText(this@FileManagerActivity, "All split APKs installed", Toast.LENGTH_SHORT).show()
+                        Toast.makeText(this@FileManagerActivity, loc("모든 분할 APK를 설치했습니다", "All split APKs installed"), Toast.LENGTH_SHORT).show()
                     }
                 }
             }
-            .setNegativeButton("Cancel", null)
+            .setNegativeButton(loc("취소", "Cancel"), null)
             .show()
     }
 
@@ -624,22 +628,22 @@ class FileManagerActivity : AppCompatActivity() {
         try {
             val pkgInfo = packageManager.getPackageArchiveInfo(apk.absolutePath, PackageManager.GET_ACTIVITIES)
             val msg = StringBuilder()
-            msg.append("Package: ").append(pkgInfo?.packageName ?: "unknown").append("\n")
-            msg.append("Version: ").append(pkgInfo?.versionName ?: "unknown").append("\n")
-            msg.append("Version Code: ").append(pkgInfo?.versionCode ?: -1).append("\n")
+            msg.append(loc("패키지: ", "Package: ")).append(pkgInfo?.packageName ?: loc("알 수 없음", "unknown")).append("\n")
+            msg.append(loc("버전: ", "Version: ")).append(pkgInfo?.versionName ?: loc("알 수 없음", "unknown")).append("\n")
+            msg.append(loc("버전 코드: ", "Version Code: ")).append(pkgInfo?.versionCode ?: -1).append("\n")
             msg.append("Size: ").append(humanSize(apk.length())).append("\n")
             AlertDialog.Builder(this)
-                .setTitle("APK Info")
+                .setTitle(loc("APK 정보", "APK Info"))
                 .setMessage(msg.toString())
-                .setPositiveButton("OK", null)
+                .setPositiveButton(loc("확인", "OK"), null)
                 .show()
         } catch (e: Exception) {
-            Toast.makeText(this, "Failed to read APK info", Toast.LENGTH_SHORT).show()
+            Toast.makeText(this, loc("APK 정보를 읽지 못했습니다", "Failed to read APK info"), Toast.LENGTH_SHORT).show()
         }
     }
 
     private fun decompileApk(apk: File) {
-        Toast.makeText(this, "APK decompile: checking for apktool…", Toast.LENGTH_SHORT).show()
+        Toast.makeText(this, loc("APK 디컴파일: apktool 확인 중…", "APK decompile: checking for apktool…"), Toast.LENGTH_SHORT).show()
         val candidates = listOf(
             File(currentDir, "apktool.jar"),
             File(Environment.getExternalStorageDirectory(), "apktool.jar"),
@@ -648,9 +652,9 @@ class FileManagerActivity : AppCompatActivity() {
         val apktool = candidates.firstOrNull { it.exists() }
         if (apktool == null) {
             AlertDialog.Builder(this)
-                .setTitle("Decompile APK")
-                .setMessage("apktool.jar not found. Place it in the app directory or internal storage.\n\nAPK: ${apk.absolutePath}")
-                .setPositiveButton("OK", null)
+                .setTitle(loc("APK 디컴파일", "Decompile APK"))
+                .setMessage(loc("apktool.jar을 찾을 수 없습니다. 앱 디렉터리나 내부 저장소에 넣어 주세요.\n\nAPK: ${apk.absolutePath}", "apktool.jar not found. Place it in the app directory or internal storage.\n\nAPK: ${apk.absolutePath}"))
+                .setPositiveButton(loc("확인", "OK"), null)
                 .show()
             return
         }
@@ -666,7 +670,7 @@ class FileManagerActivity : AppCompatActivity() {
                 handler.post {
                     Toast.makeText(
                         this@FileManagerActivity,
-                        "Decompiled to: ${outDir.absolutePath}",
+                        loc("디컴파일 위치: ${outDir.absolutePath}", "Decompiled to: ${outDir.absolutePath}"),
                         Toast.LENGTH_LONG
                     ).show()
                     // Open decompiled viewer
@@ -675,14 +679,14 @@ class FileManagerActivity : AppCompatActivity() {
                 }
             } catch (e: Exception) {
                 handler.post {
-                    Toast.makeText(this@FileManagerActivity, "Decompile failed: ${e.message}", Toast.LENGTH_SHORT).show()
+                    Toast.makeText(this@FileManagerActivity, loc("디컴파일 실패: ${e.message}", "Decompile failed: ${e.message}"), Toast.LENGTH_SHORT).show()
                 }
             }
         }
     }
 
     private fun fileLongPress(file: File) {
-        val items = arrayOf("Open", "Copy", "Move", "Delete", "Rename", "Share", "Cancel")
+        val items = arrayOf(loc("열기", "Open"), loc("복사", "Copy"), loc("이동", "Move"), loc("삭제", "Delete"), loc("이름 바꾸기", "Rename"), loc("공유", "Share"), loc("취소", "Cancel"))
         AlertDialog.Builder(this)
             .setTitle(file.name)
             .setItems(items) { _, which ->
@@ -701,63 +705,63 @@ class FileManagerActivity : AppCompatActivity() {
 
     private fun promptCopyTarget(file: File) {
         val input = EditText(this).apply {
-            hint = "Destination folder path"
+            hint = loc("대상 폴더 경로", "Destination folder path")
             setText(currentDir.absolutePath)
             setPadding(dp(8), dp(8), dp(8), dp(8))
         }
         AlertDialog.Builder(this)
-            .setTitle("Copy ${file.name} to…")
+            .setTitle(loc("${file.name} 복사 위치…", "Copy ${file.name} to…"))
             .setView(input)
-            .setPositiveButton("Copy") { _, _ ->
+            .setPositiveButton(loc("복사", "Copy")) { _, _ ->
                 val dest = File(input.text.toString().trim(), file.name)
                 try {
                     copyFile(file, dest)
-                    Toast.makeText(this@FileManagerActivity, "Copied to ${dest.path}", Toast.LENGTH_SHORT).show()
+                    Toast.makeText(this@FileManagerActivity, loc("복사됨: ${dest.path}", "Copied to ${dest.path}"), Toast.LENGTH_SHORT).show()
                     refresh()
                 } catch (e: Exception) {
-                    Toast.makeText(this@FileManagerActivity, "Copy failed: ${e.message}", Toast.LENGTH_SHORT).show()
+                    Toast.makeText(this@FileManagerActivity, loc("복사 실패: ${e.message}", "Copy failed: ${e.message}"), Toast.LENGTH_SHORT).show()
                 }
             }
-            .setNegativeButton("Cancel", null)
+            .setNegativeButton(loc("취소", "Cancel"), null)
             .show()
     }
 
     private fun promptMoveTarget(file: File) {
         val input = EditText(this).apply {
-            hint = "Destination folder path"
+            hint = loc("대상 폴더 경로", "Destination folder path")
             setText(currentDir.absolutePath)
             setPadding(dp(8), dp(8), dp(8), dp(8))
         }
         AlertDialog.Builder(this)
-            .setTitle("Move ${file.name} to…")
+            .setTitle(loc("${file.name} 이동 위치…", "Move ${file.name} to…"))
             .setView(input)
-            .setPositiveButton("Move") { _, _ ->
+            .setPositiveButton(loc("이동", "Move")) { _, _ ->
                 val dest = File(input.text.toString().trim(), file.name)
                 try {
                     if (file.renameTo(dest)) {
-                        Toast.makeText(this@FileManagerActivity, "Moved", Toast.LENGTH_SHORT).show()
+                        Toast.makeText(this@FileManagerActivity, loc("이동했습니다", "Moved"), Toast.LENGTH_SHORT).show()
                         refresh()
                     } else {
-                        Toast.makeText(this@FileManagerActivity, "Move failed", Toast.LENGTH_SHORT).show()
+                        Toast.makeText(this@FileManagerActivity, loc("이동 실패", "Move failed"), Toast.LENGTH_SHORT).show()
                     }
                 } catch (e: Exception) {
-                    Toast.makeText(this@FileManagerActivity, "Move failed: ${e.message}", Toast.LENGTH_SHORT).show()
+                    Toast.makeText(this@FileManagerActivity, loc("이동 실패: ${e.message}", "Move failed: ${e.message}"), Toast.LENGTH_SHORT).show()
                 }
             }
-            .setNegativeButton("Cancel", null)
+            .setNegativeButton(loc("취소", "Cancel"), null)
             .show()
     }
 
     private fun confirmDelete(file: File) {
         AlertDialog.Builder(this)
-            .setTitle("Delete ${file.name}?")
-            .setMessage("This cannot be undone.")
-            .setPositiveButton("Delete") { _, _ ->
+            .setTitle(loc("${file.name} 삭제할까요?", "Delete ${file.name}?"))
+            .setMessage(loc("이 작업은 되돌릴 수 없습니다.", "This cannot be undone."))
+            .setPositiveButton(loc("삭제", "Delete")) { _, _ ->
                 val ok = if (file.isDirectory) file.deleteRecursively() else file.delete()
                 if (ok) refresh()
-                else Toast.makeText(this@FileManagerActivity, "Delete failed", Toast.LENGTH_SHORT).show()
+                else Toast.makeText(this@FileManagerActivity, loc("삭제 실패", "Delete failed"), Toast.LENGTH_SHORT).show()
             }
-            .setNegativeButton("Cancel", null)
+            .setNegativeButton(loc("취소", "Cancel"), null)
             .show()
     }
 
@@ -767,19 +771,19 @@ class FileManagerActivity : AppCompatActivity() {
             setPadding(dp(8), dp(8), dp(8), dp(8))
         }
         AlertDialog.Builder(this)
-            .setTitle("Rename")
+            .setTitle(loc("이름 바꾸기", "Rename"))
             .setView(input)
-            .setPositiveButton("Rename") { _, _ ->
+            .setPositiveButton(loc("이름 바꾸기", "Rename")) { _, _ ->
                 val newName = input.text.toString().trim()
                 if (newName.isEmpty()) return@setPositiveButton
                 val dest = File(currentDir, newName)
                 if (file.renameTo(dest)) {
                     refresh()
                 } else {
-                    Toast.makeText(this@FileManagerActivity, "Rename failed", Toast.LENGTH_SHORT).show()
+                    Toast.makeText(this@FileManagerActivity, loc("이름 변경 실패", "Rename failed"), Toast.LENGTH_SHORT).show()
                 }
             }
-            .setNegativeButton("Cancel", null)
+            .setNegativeButton(loc("취소", "Cancel"), null)
             .show()
     }
 
@@ -789,7 +793,7 @@ class FileManagerActivity : AppCompatActivity() {
             putExtra(Intent.EXTRA_STREAM, Uri.fromFile(file))
             addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
         }
-        startActivity(Intent.createChooser(intent, "Share ${file.name}"))
+        startActivity(Intent.createChooser(intent, loc("${file.name} 공유", "Share ${file.name}")))
     }
 
     private fun copyFile(src: File, dst: File) {
@@ -820,7 +824,7 @@ class FileManagerActivity : AppCompatActivity() {
             if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O &&
                 packageManager.canRequestPackageInstalls()
             ) {
-                Toast.makeText(this, "Please select the APK again to install", Toast.LENGTH_SHORT).show()
+                Toast.makeText(this, loc("설치하려면 APK를 다시 선택해 주세요", "Please select the APK again to install"), Toast.LENGTH_SHORT).show()
             }
         }
     }

@@ -187,7 +187,7 @@ class DecompiledApkViewerActivity : AppCompatActivity() {
             if (f.isFile && f.extension == "smali") smaliFiles.add(f.absolutePath)
         }
         if (smaliFiles.isEmpty()) {
-            Toast.makeText(this, "No smali files found", Toast.LENGTH_SHORT).show()
+            Toast.makeText(this, getStringIfKorean("smali 파일이 없습니다", "No smali files found"), Toast.LENGTH_SHORT).show()
             return
         }
         val items = smaliFiles.toTypedArray()
@@ -243,7 +243,7 @@ class DecompiledApkViewerActivity : AppCompatActivity() {
         try {
             startActivity(intent)
         } catch (e: Exception) {
-            Toast.makeText(this, "No app to open this file", Toast.LENGTH_SHORT).show()
+            Toast.makeText(this, getStringIfKorean("이 파일을 열 앱이 없습니다", "No app to open this file"), Toast.LENGTH_SHORT).show()
         }
     }
 

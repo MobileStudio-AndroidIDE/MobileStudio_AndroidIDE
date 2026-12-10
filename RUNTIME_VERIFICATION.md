@@ -69,6 +69,16 @@ Final follow-up after the failed project-open attempt: logcat stayed clean (no c
     `getStringIfKorean` caller benefits from the 30 shipped packs. Terminal Enter and
     clipboard paste now raise the same `Running command…` overlay used by quick
     commands.
+12. **File Manager + legacy IDE dialogs** — `FileManagerActivity` (top bar, list
+    rows, EXE/APK actions, copy/move/delete/rename/share) and the remaining
+    `MainActivity` dialogs (Projects menu, Go to Line, new file/folder, rename,
+    delete, symbol/quick documentation/parameter hint, rename-symbol preview,
+    encoding, trust, open/replace project, quick fixes, memory monitor, unsaved
+    changes, build problem, update/NDK download) now resolve through
+    `getStringIfKorean` / `loc()`. `MainActivity.showToast` routes through
+    `AppLanguage.literalOffline`, and 30 static IDE messages were added to the
+    Korean literal table. Only `EXE:`/`APK:` title prefixes remain untranslated
+    on purpose (technical terms).
 
 ## Not fully verified (and why)
 
