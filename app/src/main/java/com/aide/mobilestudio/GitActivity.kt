@@ -66,7 +66,7 @@ class GitActivity : AppCompatActivity() {
             layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
         })
         val refreshBtn = Button(this).apply {
-            text = "Refresh"
+            text = getStringIfKorean("새로고침", "Refresh")
             setOnClickListener { loadStatus() }
         }
         header.addView(refreshBtn)
@@ -74,8 +74,8 @@ class GitActivity : AppCompatActivity() {
 
         // Tabs
         tabHost = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-        val tabs = listOf("status" to "Status", "log" to "Log", "branches" to "Branches",
-            "remotes" to "Remotes", "diff" to "Diff")
+        val tabs = listOf("status" to getStringIfKorean("상태", "Status"), "log" to getStringIfKorean("로그", "Log"), "branches" to getStringIfKorean("브랜치", "Branches"),
+            "remotes" to getStringIfKorean("원격", "Remotes"), "diff" to "Diff")
         for ((id, label) in tabs) {
             tabHost.addView(makeTab(id, label))
         }
@@ -129,7 +129,7 @@ class GitActivity : AppCompatActivity() {
         val status = git.getStatus(projectDir)
 
         contentContainer.addView(TextView(this).apply {
-            text = "Branch: ${status.currentBranch}"
+            text = getStringIfKorean("브랜치: ${status.currentBranch}", "Branch: ${status.currentBranch}")
             textSize = 15f
             setTypeface(Typeface.DEFAULT_BOLD)
             setPadding(0, 0, 0, dp(8))
@@ -137,26 +137,26 @@ class GitActivity : AppCompatActivity() {
         })
 
         val btnRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-        btnRow.addView(makeActionBtn("Stage All") {
+        btnRow.addView(makeActionBtn(getStringIfKorean("모두 스테이지", "Stage All")) {
             val r = git.addAll(projectDir)
-            Toast.makeText(this@GitActivity, if (r.exitCode == 0) "Staged all" else r.output, Toast.LENGTH_SHORT).show()
+            Toast.makeText(this@GitActivity, if (r.exitCode == 0) getStringIfKorean("모두 스테이지됨", "Staged all") else r.output, Toast.LENGTH_SHORT).show()
             loadStatus()
         })
-        btnRow.addView(makeActionBtn("Commit…") {
+        btnRow.addView(makeActionBtn(getStringIfKorean("커밋…", "Commit…")) {
             showCommitDialog()
         })
-        btnRow.addView(makeActionBtn("Init Git") {
+        btnRow.addView(makeActionBtn(getStringIfKorean("Git 초기화", "Init Git")) {
             val r = git.init(projectDir)
-            Toast.makeText(this@GitActivity, if (r.exitCode == 0) "Initialized" else r.output, Toast.LENGTH_SHORT).show()
+            Toast.makeText(this@GitActivity, if (r.exitCode == 0) getStringIfKorean("초기화됨", "Initialized") else r.output, Toast.LENGTH_SHORT).show()
             loadStatus()
         })
         contentContainer.addView(btnRow)
 
         val sections = listOf(
-            "Modified" to status.modified,
-            "Added" to status.added,
-            "Deleted" to status.deleted,
-            "Untracked" to status.untracked
+            getStringIfKorean("수정됨", "Modified") to status.modified,
+            getStringIfKorean("추가됨", "Added") to status.added,
+            getStringIfKorean("삭제됨", "Deleted") to status.deleted,
+            getStringIfKorean("추적하지 않음", "Untracked") to status.untracked
         )
         for ((title, files) in sections) {
             if (files.isEmpty()) continue
@@ -174,7 +174,7 @@ class GitActivity : AppCompatActivity() {
 
         if (status.isClean) {
             contentContainer.addView(TextView(this).apply {
-                text = "Working tree clean — no changes."
+                text = getStringIfKorean("작업 트리가 깨끗합니다 — 변경 사항이 없습니다.", "Working tree clean — no changes.")
                 textSize = 13f
                 setTextColor(StudioUi.color(StudioUi.TextSoft))
                 setPadding(0, dp(10), 0, 0)
@@ -195,12 +195,12 @@ class GitActivity : AppCompatActivity() {
             setTextColor(StudioUi.color(StudioUi.Text))
         })
         row.addView(Button(this).apply {
-            text = "Stage"
+            text = getStringIfKorean("스테이지", "Stage")
             textSize = 11f
             setPadding(dp(6), dp(2), dp(6), dp(2))
             setOnClickListener {
                 val r = git.addFile(projectDir, fileName)
-                Toast.makeText(this@GitActivity, if (r.exitCode == 0) "Staged $fileName" else r.output, Toast.LENGTH_SHORT).show()
+                Toast.makeText(this@GitActivity, if (r.exitCode == 0) getStringIfKorean("$fileName 스테이지됨", "Staged $fileName") else r.output, Toast.LENGTH_SHORT).show()
                 loadStatus()
             }
         })
@@ -209,14 +209,14 @@ class GitActivity : AppCompatActivity() {
 
     private fun showCommitDialog() {
         val input = EditText(this).apply {
-            hint = "Commit message"
+            hint = getStringIfKorean("커밋 메시지", "Commit message")
             setPadding(dp(8), dp(8), dp(8), dp(8))
         }
         val layout = LinearLayout(this)
         layout.orientation = LinearLayout.VERTICAL
         layout.setPadding(dp(16), dp(16), dp(16), dp(16))
         val titleTv = TextView(this).apply {
-            text = "Commit changes"
+            text = getStringIfKorean("변경 사항 커밋", "Commit changes")
             setTextColor(StudioUi.color(StudioUi.Text))
             textSize = 14f
             setTypeface(Typeface.DEFAULT_BOLD)
@@ -225,19 +225,19 @@ class GitActivity : AppCompatActivity() {
         layout.addView(titleTv)
         layout.addView(input)
         AlertDialog.Builder(this)
-            .setTitle("Commit")
+            .setTitle(getStringIfKorean("커밋", "Commit"))
             .setView(layout)
-            .setPositiveButton("Commit") { _, _ ->
+            .setPositiveButton(getStringIfKorean("커밋", "Commit")) { _, _ ->
                 val msg = input.text.toString().trim()
                 if (msg.isEmpty()) {
-                    Toast.makeText(this@GitActivity, "Enter a commit message", Toast.LENGTH_SHORT).show()
+                    Toast.makeText(this@GitActivity, getStringIfKorean("커밋 메시지를 입력하세요", "Enter a commit message"), Toast.LENGTH_SHORT).show()
                     return@setPositiveButton
                 }
                 val r = git.commit(projectDir, msg)
-                Toast.makeText(this@GitActivity, if (r.exitCode == 0) "Committed" else r.output, Toast.LENGTH_SHORT).show()
+                Toast.makeText(this@GitActivity, if (r.exitCode == 0) getStringIfKorean("커밋됨", "Committed") else r.output, Toast.LENGTH_SHORT).show()
                 loadStatus()
             }
-            .setNegativeButton("Cancel", null)
+            .setNegativeButton(getStringIfKorean("취소", "Cancel"), null)
             .show()
     }
 
@@ -248,7 +248,7 @@ class GitActivity : AppCompatActivity() {
         val commits = git.getLog(projectDir, 50)
         if (commits.isEmpty()) {
             contentContainer.addView(TextView(this).apply {
-                text = "No commits yet."
+                text = getStringIfKorean("아직 커밋이 없습니다.", "No commits yet.")
                 textSize = 13f
                 setTextColor(StudioUi.color(StudioUi.TextSoft))
                 setPadding(0, dp(10), 0, 0)
@@ -290,7 +290,7 @@ class GitActivity : AppCompatActivity() {
     private fun buildBranchesTab() {
         val branches = git.getBranches(projectDir)
         contentContainer.addView(TextView(this).apply {
-            text = "Local Branches"
+            text = getStringIfKorean("로컬 브랜치", "Local Branches")
             textSize = 15f
             setTypeface(Typeface.DEFAULT_BOLD)
             setPadding(0, 0, 0, dp(8))
@@ -309,35 +309,35 @@ class GitActivity : AppCompatActivity() {
                 setTextColor(StudioUi.color(StudioUi.Text))
             })
             row.addView(Button(this).apply {
-                text = "Checkout"
+                text = getStringIfKorean("체크아웃", "Checkout")
                 textSize = 11f
                 setPadding(dp(6), dp(2), dp(6), dp(2))
                 setOnClickListener {
                     val r = git.checkout(projectDir, b)
-                    Toast.makeText(this@GitActivity, if (r.exitCode == 0) "Switched to $b" else r.output, Toast.LENGTH_SHORT).show()
+                    Toast.makeText(this@GitActivity, if (r.exitCode == 0) getStringIfKorean("$b(으)로 전환됨", "Switched to $b") else r.output, Toast.LENGTH_SHORT).show()
                     loadStatus()
                 }
             })
             contentContainer.addView(row)
         }
         contentContainer.addView(Button(this).apply {
-            text = "Create New Branch…"
+            text = getStringIfKorean("새 브랜치 만들기…", "Create New Branch…")
             setOnClickListener {
                 val input = EditText(this@GitActivity).apply {
-                    hint = "Branch name"
+                    hint = getStringIfKorean("브랜치 이름", "Branch name")
                     setPadding(dp(8), dp(8), dp(8), dp(8))
                 }
                 AlertDialog.Builder(this@GitActivity)
-                    .setTitle("Create Branch")
+                    .setTitle(getStringIfKorean("브랜치 만들기", "Create Branch"))
                     .setView(input)
-                    .setPositiveButton("Create") { _, _ ->
+                    .setPositiveButton(getStringIfKorean("만들기", "Create")) { _, _ ->
                         val name = input.text.toString().trim()
                         if (name.isEmpty()) return@setPositiveButton
                         val r = git.createBranch(projectDir, name)
-                        Toast.makeText(this@GitActivity, if (r.exitCode == 0) "Created $name" else r.output, Toast.LENGTH_SHORT).show()
+                        Toast.makeText(this@GitActivity, if (r.exitCode == 0) getStringIfKorean("$name 생성됨", "Created $name") else r.output, Toast.LENGTH_SHORT).show()
                         loadStatus()
                     }
-                    .setNegativeButton("Cancel", null)
+                    .setNegativeButton(getStringIfKorean("취소", "Cancel"), null)
                     .show()
             }
         })
@@ -348,7 +348,7 @@ class GitActivity : AppCompatActivity() {
     // ============================================================
     private fun buildRemotesTab() {
         contentContainer.addView(TextView(this).apply {
-            text = "Remotes"
+            text = getStringIfKorean("원격", "Remotes")
             textSize = 15f
             setTypeface(Typeface.DEFAULT_BOLD)
             setPadding(0, 0, 0, dp(8))
@@ -356,14 +356,14 @@ class GitActivity : AppCompatActivity() {
         })
         val btnRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
         btnRow.addView(Button(this).apply {
-            text = "Clone…"
+            text = getStringIfKorean("클론…", "Clone…")
             setOnClickListener { showCloneDialog() }
         })
         btnRow.addView(Button(this).apply {
             text = "Pull"
             setOnClickListener {
                 val r = git.pull(projectDir)
-                Toast.makeText(this@GitActivity, if (r.exitCode == 0) "Pulled" else r.output, Toast.LENGTH_SHORT).show()
+                Toast.makeText(this@GitActivity, if (r.exitCode == 0) getStringIfKorean("Pull 완료", "Pulled") else r.output, Toast.LENGTH_SHORT).show()
                 loadStatus()
             }
         })
@@ -371,13 +371,13 @@ class GitActivity : AppCompatActivity() {
             text = "Push"
             setOnClickListener {
                 val r = git.push(projectDir)
-                Toast.makeText(this@GitActivity, if (r.exitCode == 0) "Pushed" else r.output, Toast.LENGTH_SHORT).show()
+                Toast.makeText(this@GitActivity, if (r.exitCode == 0) getStringIfKorean("Push 완료", "Pushed") else r.output, Toast.LENGTH_SHORT).show()
                 loadStatus()
             }
         })
         contentContainer.addView(btnRow)
         contentContainer.addView(TextView(this).apply {
-            text = "Note: Configure remotes via `git remote add` in Terminal."
+            text = getStringIfKorean("참고: 터미널에서 `git remote add`로 원격을 설정하세요.", "Note: Configure remotes via `git remote add` in Terminal.")
             textSize = 11f
             setTextColor(StudioUi.color(StudioUi.TextSoft))
             setPadding(0, dp(8), 0, 0)
@@ -386,11 +386,11 @@ class GitActivity : AppCompatActivity() {
 
     private fun showCloneDialog() {
         val urlInput = EditText(this).apply {
-            hint = "Repository URL (e.g. https://github.com/user/repo.git)"
+            hint = getStringIfKorean("저장소 URL (예: https://github.com/user/repo.git)", "Repository URL (e.g. https://github.com/user/repo.git)")
             setPadding(dp(8), dp(8), dp(8), dp(8))
         }
         val dirInput = EditText(this).apply {
-            hint = "Destination directory"
+            hint = getStringIfKorean("대상 디렉터리", "Destination directory")
             setText(projectDir.absolutePath)
             setPadding(dp(8), dp(8), dp(8), dp(8))
         }
@@ -401,9 +401,9 @@ class GitActivity : AppCompatActivity() {
             addView(dirInput)
         }
         AlertDialog.Builder(this)
-            .setTitle("Clone Repository")
+            .setTitle(getStringIfKorean("저장소 클론", "Clone Repository"))
             .setView(layout)
-            .setPositiveButton("Clone") { _, _ ->
+            .setPositiveButton(getStringIfKorean("클론", "Clone")) { _, _ ->
                 val url = urlInput.text.toString().trim()
                 val dest = File(dirInput.text.toString().trim())
                 if (url.isEmpty()) return@setPositiveButton
@@ -413,11 +413,11 @@ class GitActivity : AppCompatActivity() {
                     val out = r.inputStream.bufferedReader().readText()
                     r.waitFor()
                     handler.post {
-                        Toast.makeText(this@GitActivity, if (r.exitValue() == 0) "Cloned to $dest" else out.take(200), Toast.LENGTH_LONG).show()
+                        Toast.makeText(this@GitActivity, if (r.exitValue() == 0) getStringIfKorean("${dest}에 클론됨", "Cloned to $dest") else out.take(200), Toast.LENGTH_LONG).show()
                     }
                 }
             }
-            .setNegativeButton("Cancel", null)
+            .setNegativeButton(getStringIfKorean("취소", "Cancel"), null)
             .show()
     }
 
@@ -429,7 +429,7 @@ class GitActivity : AppCompatActivity() {
         val allFiles = status.modified + status.added + status.untracked
         if (allFiles.isEmpty()) {
             contentContainer.addView(TextView(this).apply {
-                text = "No changes to diff."
+                text = getStringIfKorean("Diff를 볼 변경 사항이 없습니다.", "No changes to diff.")
                 textSize = 13f
                 setTextColor(StudioUi.color(StudioUi.TextSoft))
                 setPadding(0, dp(10), 0, 0)
@@ -437,7 +437,7 @@ class GitActivity : AppCompatActivity() {
             return
         }
         contentContainer.addView(TextView(this).apply {
-            text = "Select a file to view diff"
+            text = getStringIfKorean("Diff를 볼 파일을 선택하세요", "Select a file to view diff")
             textSize = 13f
             setTypeface(Typeface.DEFAULT_BOLD)
             setPadding(0, 0, 0, dp(8))
@@ -469,9 +469,9 @@ class GitActivity : AppCompatActivity() {
         tv.text = diff
         scroll.addView(tv)
         AlertDialog.Builder(this)
-            .setTitle("Diff — $fileName")
+            .setTitle(getStringIfKorean("변경 사항 — $fileName", "Diff — $fileName"))
             .setView(scroll)
-            .setPositiveButton("Close", null)
+            .setPositiveButton(getStringIfKorean("닫기", "Close"), null)
             .show()
     }
 

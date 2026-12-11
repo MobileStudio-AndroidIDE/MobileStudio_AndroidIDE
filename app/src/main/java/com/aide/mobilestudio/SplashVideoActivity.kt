@@ -43,7 +43,7 @@ class SplashVideoActivity : AppCompatActivity() {
         supportActionBar?.hide()
 
         val root = FrameLayout(this).apply {
-            setBackgroundColor(Color.rgb(13, 17, 23))
+            setBackgroundColor(Color.rgb(20, 15, 38))
             layoutParams = ViewGroup.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.MATCH_PARENT,
@@ -54,9 +54,9 @@ class SplashVideoActivity : AppCompatActivity() {
             val uri = Uri.parse("android.resource://$packageName/${R.raw.splash_preview}")
             setVideoURI(uri)
             setOnPreparedListener { mp ->
-                mp.setVideoScalingMode(MediaPlayer.VIDEO_SCALING_MODE_SCALE_TO_FIT_WITH_CROPPING)
+                mp.setVideoScalingMode(MediaPlayer.VIDEO_SCALING_MODE_SCALE_TO_FIT)
                 mp.isLooping = false
-                // Start fading 0.1s before the video ends so the hand-off to
+                // Start fading before the video ends so the hand-off to
                 // the IDE feels continuous instead of a hard cut.
                 val fadeAt = mp.duration - FADE_LEAD_MS
                 if (fadeAt > 0) {
@@ -84,18 +84,21 @@ class SplashVideoActivity : AppCompatActivity() {
         videoView = video
         root.addView(video)
 
+        val density = resources.displayMetrics.density
         val skip = TextView(this).apply {
             text = localizedSkip()
             setTextColor(Color.WHITE)
             textSize = 13f
-            setPadding(28, 16, 28, 16)
+            setPadding((20 * density).toInt(), (12 * density).toInt(), (20 * density).toInt(), (12 * density).toInt())
+            minimumHeight = (48 * density).toInt()
             setBackgroundColor(Color.argb(90, 0, 0, 0))
+            contentDescription = localizedSkip()
             layoutParams = FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT,
                 ViewGroup.LayoutParams.WRAP_CONTENT,
             ).apply {
                 gravity = Gravity.BOTTOM or Gravity.END
-                setMargins(0, 0, 32, 48)
+                setMargins(0, 0, (20 * density).toInt(), (32 * density).toInt())
             }
             setOnClickListener { launch() }
         }
@@ -160,6 +163,6 @@ class SplashVideoActivity : AppCompatActivity() {
     private companion object {
         const val WATCHDOG_MS = 15_000L
         /** Fade duration, started this many ms before the video ends. */
-        const val FADE_LEAD_MS = 100L
+        const val FADE_LEAD_MS = 260L
     }
 }

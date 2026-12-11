@@ -3,6 +3,8 @@ package com.aide.mobilestudio.ai.ui
 import android.app.AlertDialog
 import android.content.Context
 import android.content.Intent
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.graphics.Color
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
@@ -47,6 +49,7 @@ import com.aide.mobilestudio.DownloadCenter
 import com.aide.mobilestudio.ai.ui.chat.ChatTheme
 import com.aide.mobilestudio.EditorSettings
 import com.aide.mobilestudio.HouseAds
+import com.aide.mobilestudio.UiCopy
 import com.aide.mobilestudio.ai.AiSettings
 import com.aide.mobilestudio.ai.opencode.tool.DownloadResult
 import com.aide.mobilestudio.ai.agent.CheckpointOutcome
@@ -100,8 +103,9 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
+import java.io.ByteArrayOutputStream
 import java.io.File
-import kotlin.math.max
+import java.io.InputStreamReader
 import kotlin.math.max
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -156,6 +160,14 @@ class AiWorkspaceActivity : AppCompatActivity() {
 
         /** Messages rendered per lazy-history batch. */
         private const val HISTORY_BATCH = 50
+
+        /** Normalised image attachments: bounded decode, upload and preview. */
+        private const val IMAGE_MAX_EDGE = 2048
+        private const val IMAGE_THUMBNAIL_EDGE = 112
+        private const val JPEG_QUALITY = 85
+
+        /** Documents keep the existing excerpt behaviour without reading unbounded files. */
+        private const val DOCUMENT_EXCERPT_CHARS = 4_000
 
         /** Bound on the build log kept in memory (and painted); older lines fall off. */
         private const val BUILD_MAX_LINES = 6_000
@@ -256,6 +268,8 @@ class AiWorkspaceActivity : AppCompatActivity() {
 
     // composer attachments
     private var pendingImageBase64: String? = null
+    private var pendingImageThumbnail: Bitmap? = null
+    private var attachmentJob: Job? = null
     private lateinit var attachStrip: LinearLayout
 
     // chat (persistent)
@@ -263,10 +277,10 @@ class AiWorkspaceActivity : AppCompatActivity() {
     private lateinit var chatMessages: LinearLayout
     private lateinit var welcomeHero: LinearLayout
     private lateinit var scrollBottomFab: TextView
+    private var loadEarlierChip: TextView? = null
+    private var quickActionsView: View? = null
     private var renderedFromIndex = 0
     private var loadedEarlierBatches = 0
-    private val historyVisibleLimit: Int
-        get() = HISTORY_BATCH * (loadedEarlierBatches + 1)
     private lateinit var input: EditText
     private lateinit var sendButton: Button
     // Unified thinking block (reference style): pulsing red dots + title with
@@ -409,8 +423,10 @@ class AiWorkspaceActivity : AppCompatActivity() {
         )
     }
 
-    // "Think" mode chip (the toggle itself lives in the engine/AiSettings).
+    // Composer controls share one refresh path with the compact header.
     private var thinkChip: TextView? = null
+    private var composerAgentChip: TextView? = null
+    private var composerModelChip: TextView? = null
 
     // Live reasoning card: one per turn, finished into a collapsed history
     // card when the model starts answering or calling tools.
@@ -457,7 +473,7 @@ class AiWorkspaceActivity : AppCompatActivity() {
             addSystemBubble(t("Resumed previous conversation", "이전 대화를 복원했습니다") + ": " + it)
         }
         showTab(Tab.CHAT)
-        updateModelLabel()
+        updateWorkspaceControls()
 
         // Editor actions (explain file / crash report) used to type into the
         // old bottom-panel AI; they now hand the prompt over to this screen.
@@ -672,9 +688,17 @@ class AiWorkspaceActivity : AppCompatActivity() {
                     return@launch
                 }
                 val ok = runCatching { engine.compactNow() }.getOrDefault(false)
+                    val stats = engine.lastCompactionStats
                     Toast.makeText(
                         this@AiWorkspaceActivity,
-                        if (ok) t("Conversation compacted", "대화를 압축했습니다") else t("Compaction unavailable", "압축을 사용할 수 없습니다"),
+                        when {
+                            ok && stats != null -> t(
+                                "Compacted ${formatTokenCount(stats.first)} in · ${formatTokenCount(stats.second)} out",
+                                "압축 완료 — ${formatTokenCount(stats.first)} in · ${formatTokenCount(stats.second)} out",
+                            )
+                            ok -> t("Conversation compacted", "대화를 압축했습니다")
+                            else -> t("Compaction unavailable", "압축을 사용할 수 없습니다")
+                        },
                         Toast.LENGTH_SHORT,
                     ).show()
                 }
@@ -855,6 +879,33 @@ class AiWorkspaceActivity : AppCompatActivity() {
         }
         container.addView(progressText)
 
+        // Every error must be copyable: keep the full runtime log so the
+        // Copy button (and long-press) can hand the whole story to support/AI.
+        val logBuffer = StringBuilder()
+        val copyButton = Button(this).apply {
+            text = t("Copy error", "오류 복사")
+            textSize = 12f
+            isAllCaps = false
+            visibility = View.GONE
+            setOnClickListener {
+                UiCopy.copy(
+                    this@AiWorkspaceActivity,
+                    "llama_runtime_error",
+                    buildString {
+                        appendLine("llama.cpp runtime")
+                        appendLine(status.text?.toString().orEmpty())
+                        appendLine()
+                        append(logBuffer.toString())
+                    },
+                )
+            }
+        }
+        container.addView(copyButton, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT,
+        ).apply { setMargins(0, dp(8), 0, 0) })
+        UiCopy.enableLongPress(status, "llama_runtime_status")
+        UiCopy.enableLongPress(progressText, "llama_runtime_log")
+
         val dialog = themedDialog()
             .setTitle(t("llama.cpp runtime", "llama.cpp 런타임"))
             .setView(container)
@@ -882,7 +933,13 @@ class AiWorkspaceActivity : AppCompatActivity() {
                         }
                     },
                     onLog = { line ->
-                        runOnUiThread { progressText.text = line }
+                        runOnUiThread {
+                            progressText.text = line
+                            progressText.visibility = View.VISIBLE
+                            logBuffer.appendLine(line)
+                            if (logBuffer.length > 8_000) logBuffer.delete(0, logBuffer.length - 8_000)
+                            if (line.contains("ERROR")) copyButton.visibility = View.VISIBLE
+                        }
                     },
                     onDone = { ok, error ->
                         runOnUiThread {
@@ -890,12 +947,14 @@ class AiWorkspaceActivity : AppCompatActivity() {
                             if (ok) {
                                 progress.visibility = View.GONE
                                 progressText.visibility = View.GONE
+                                copyButton.visibility = View.GONE
                                 val version = runCatching { runtime.installedVersion() }.getOrNull()
                                 status.text = "✅ " + t("Installed", "설치됨") + ": $version"
                                 dialog.getButton(AlertDialog.BUTTON_POSITIVE).isEnabled = false
                                 Toast.makeText(this, t("llama.cpp ready", "llama.cpp 준비 완료"), Toast.LENGTH_SHORT).show()
                             } else {
                                 status.text = "⚠ " + (error ?: t("Download failed", "다운로드 실패"))
+                                copyButton.visibility = View.VISIBLE
                                 dialog.getButton(AlertDialog.BUTTON_POSITIVE).isEnabled = true
                             }
                         }
@@ -948,7 +1007,7 @@ class AiWorkspaceActivity : AppCompatActivity() {
             .setTitle(t("Agent", "에이전트"))
             .setSingleChoiceItems(names, names.indexOf(current)) { dialog, which ->
                 engine.setAgent(names[which])
-                if (::agentChip.isInitialized) agentChip.text = engine.currentAgentName()
+                updateWorkspaceControls()
                 dialog.dismiss()
                 showTab(Tab.CHAT)
             }
@@ -1207,8 +1266,9 @@ class AiWorkspaceActivity : AppCompatActivity() {
             gravity = Gravity.CENTER
             background = AiUiKit.rounded(AiUiKit.withAlpha(StudioUi.palette.accent, 0.85f), dp(999))
             visibility = View.GONE
+            contentDescription = t("Scroll to latest message", "최신 메시지로 이동")
             layoutParams = android.widget.FrameLayout.LayoutParams(
-                dp(40), dp(40), android.view.Gravity.BOTTOM or android.view.Gravity.CENTER_HORIZONTAL,
+                dp(48), dp(48), android.view.Gravity.BOTTOM or android.view.Gravity.CENTER_HORIZONTAL,
             ).apply { setMargins(0, 0, 0, dp(10)) }
             setOnClickListener {
                 chatScroll.post { chatScroll.fullScroll(View.FOCUS_DOWN) }
@@ -1307,6 +1367,7 @@ class AiWorkspaceActivity : AppCompatActivity() {
             setPadding(dp(12), dp(2), dp(12), dp(4))
             visibility = View.GONE
         }
+        UiCopy.enableLongPress(retryView, "ai_error")
         chatWrapper.addView(retryView)
 
         // Context badge: compact line showing what the next request carries
@@ -1320,43 +1381,15 @@ class AiWorkspaceActivity : AppCompatActivity() {
         }
         chatWrapper.addView(contextBadge)
         chatWrapper.addView(buildQuickActions())
-        chatWrapper.addView(buildThinkRow())
         buildHouseAdBanner()?.let { chatWrapper.addView(it) }
 
         chatWrapper.addView(buildInputRow())
     }
 
     /**
-     * "Think" switch above the composer.
-     *
-     * On, the engine asks the model to state its approach before acting, and
-     * any reasoning a provider streams is rendered as a full, expandable card
-     * in the transcript instead of the one-line ticker. It is a real request
-     * change, so the chip shows the engine's persisted state - not a local
-     * toggle that would forget itself when the workspace closes.
+     * The single Think switch in the composer reflects the engine's persisted
+     * state. Keeping one chip avoids detached rows retaining a stale toggle.
      */
-    private fun buildThinkRow(): View {
-        val p = StudioUi.palette
-        val row = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            setPadding(dp(12), 0, dp(12), dp(2))
-        }
-        thinkChip = AiUiKit.actionChip(this, thinkChipLabel()) { _ -> toggleThinkMode() }
-        row.addView(thinkChip)
-        row.addView(TextView(this).apply {
-            text = t(
-                "States the approach before acting",
-                "행동 전에 접근 방식을 먼저 설명합니다",
-            )
-            setTextColor(p.muted)
-            textSize = 10f
-            setPadding(dp(8), 0, 0, 0)
-        })
-        paintThinkChip()
-        return row
-    }
-
     private fun thinkChipLabel(): String =
         if (engine.thinkMode) t("🧠 Think: on", "🧠 Think: 켜짐") else t("🧠 Think: off", "🧠 Think: 꺼짐")
 
@@ -1427,7 +1460,7 @@ class AiWorkspaceActivity : AppCompatActivity() {
         }
         var row: LinearLayout? = null
         for ((index, action) in actions.withIndex()) {
-            if (index % 3 == 0) {
+            if (index % 2 == 0) {
                 row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
                 column.addView(
                     row,
@@ -1435,13 +1468,17 @@ class AiWorkspaceActivity : AppCompatActivity() {
                 )
             }
             row!!.addView(
-                AiUiKit.actionChip(this, action.first) { _ -> submit(action.second) },
-                LinearLayout.LayoutParams(
-                    LinearLayout.LayoutParams.WRAP_CONTENT,
-                    LinearLayout.LayoutParams.WRAP_CONTENT,
-                ).apply { setMargins(0, dp(3), dp(6), dp(3)) },
+                AiUiKit.actionChip(this, action.first) { _ -> submit(action.second) }.apply {
+                    maxLines = 2
+                    ellipsize = TextUtils.TruncateAt.END
+                },
+                LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
+                    setMargins(dp(3), dp(3), dp(3), dp(3))
+                },
             )
         }
+        quickActionsView = column
+        updateWelcomeVisibility()
         return column
     }
 
@@ -1452,7 +1489,28 @@ class AiWorkspaceActivity : AppCompatActivity() {
      * rotation as the IDE banner, dismissible for 24h, fully localized.
      */
     private fun buildHouseAdBanner(): View? {
-        val raw = HouseAds.current(this) ?: return null
+        val raw = HouseAds.current(this)
+        if (raw == null) {
+            // All creatives are inside their 24h dismissal window: keep a
+            // quiet one-tap restore row instead of silently vanishing.
+            if (!HouseAds.allDismissed(this)) return null
+            val p0 = StudioUi.palette
+            val restore = TextView(this).apply {
+                text = t("Ads hidden — tap to restore", "광고 숨김 중 — 탭하면 다시 표시")
+                setTextColor(p0.muted)
+                textSize = 10f
+                setPadding(dp(14), dp(4), dp(14), dp(4))
+                layoutParams = LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT,
+                )
+                setOnClickListener { v ->
+                    HouseAds.resetDismissed(this@AiWorkspaceActivity)
+                    (v.parent as? ViewGroup)?.removeView(v)
+                    buildHouseAdBanner()?.let { chatWrapper.addView(it) }
+                }
+            }
+            return restore
+        }
         val ad = raw.localized(this)
         val p = StudioUi.palette
 
@@ -1521,7 +1579,10 @@ class AiWorkspaceActivity : AppCompatActivity() {
             text = "\u2715"
             setTextColor(p.muted)
             textSize = 11f
+            gravity = Gravity.CENTER
+            contentDescription = t("Dismiss advertisement", "광고 닫기")
             setPadding(dp(6), dp(6), dp(4), dp(6))
+            StudioUi.enforceMinTouchTarget(this)
             setOnClickListener {
                 HouseAds.dismiss(this@AiWorkspaceActivity, raw)
                 bar.visibility = View.GONE
@@ -1585,6 +1646,7 @@ class AiWorkspaceActivity : AppCompatActivity() {
             ).apply { marginEnd = dp(4) },
         )
         thinkChip = AiUiKit.actionChip(this, thinkChipLabel()) { _ -> toggleThinkMode() }
+        paintThinkChip()
         controls.addView(
             thinkChip,
             LinearLayout.LayoutParams(
@@ -1592,18 +1654,18 @@ class AiWorkspaceActivity : AppCompatActivity() {
                 LinearLayout.LayoutParams.WRAP_CONTENT,
             ).apply { marginEnd = dp(4) },
         )
+        composerAgentChip = AiUiKit.actionChip(this, engine.currentAgentName()) { _ -> showAgentPicker() }
         controls.addView(
-            AiUiKit.pill(this, engine.currentAgentName(), AiUiKit.withAlpha(p.accent, 0.14f), p.accent).apply {
-                setOnClickListener { showAgentPicker() }
-            },
+            composerAgentChip,
             LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.WRAP_CONTENT,
                 LinearLayout.LayoutParams.WRAP_CONTENT,
             ).apply { marginEnd = dp(4) },
         )
         controls.addView(View(this), LinearLayout.LayoutParams(0, 0, 1f))
+        composerModelChip = AiUiKit.actionChip(this, compactModelLabel() + " ▾") { _ -> showModelPicker() }
         controls.addView(
-            AiUiKit.actionChip(this, compactModelLabel() + " ▾") { _ -> showModelPicker() },
+            composerModelChip,
             LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.WRAP_CONTENT,
                 LinearLayout.LayoutParams.WRAP_CONTENT,
@@ -1617,7 +1679,7 @@ class AiWorkspaceActivity : AppCompatActivity() {
             setTypeface(null, Typeface.BOLD)
             setPadding(0, 0, 0, 0)
             background = AiUiKit.rippleContent(this@AiWorkspaceActivity, p.accent, dp(999))
-            layoutParams = LinearLayout.LayoutParams(dp(34), dp(34))
+            layoutParams = LinearLayout.LayoutParams(dp(48), dp(48))
             contentDescription = t("Send message", "메시지 전송")
             setOnClickListener {
                 if (engineState == OcEngine.AgentState.GENERATING || engineState == OcEngine.AgentState.THINKING) engine.stop()
@@ -1658,6 +1720,10 @@ class AiWorkspaceActivity : AppCompatActivity() {
      * actions so everything uses one entry point.
      */
     private fun submit(text: String) {
+        if (attachmentJob?.isActive == true) {
+            Toast.makeText(this, t("Preparing attachment…", "첨부 파일을 준비하는 중…"), Toast.LENGTH_SHORT).show()
+            return
+        }
         val image = pendingImageBase64
         if (text.isBlank() && image == null) return
         // A leading space used to hide the slash from this check, so
@@ -1667,6 +1733,7 @@ class AiWorkspaceActivity : AppCompatActivity() {
         if (slashText.startsWith("/") && image == null && handleSlashInput(slashText)) return
         input.setText("")
         pendingImageBase64 = null
+        pendingImageThumbnail = null
         paintAttachStrip()
         turnStartMs = System.currentTimeMillis()
         addUserBubble(if (image != null) "🖼 " + text.ifBlank { t("(image attached)", "(이미지 첨부)") } else text)
@@ -1692,81 +1759,174 @@ class AiWorkspaceActivity : AppCompatActivity() {
             }
     }
 
+    private data class PreparedImage(val base64: String, val thumbnail: Bitmap)
+
     /**
-     * Reference-style attachment strip: a 56dp thumbnail of the pending image
-     * with a ✕ remove button. Hidden when nothing is attached.
+     * Reference-style attachment strip. The tiny preview is decoded off the
+     * main thread with the upload image; no full Base64/Bitmap decode happens
+     * while painting the composer.
      */
     private fun paintAttachStrip() {
         if (!::attachStrip.isInitialized) return
         attachStrip.removeAllViews()
-        val b64 = pendingImageBase64
-        if (b64 == null) {
+        val thumbnail = pendingImageThumbnail
+        if (pendingImageBase64 == null) {
             attachStrip.visibility = View.GONE
             return
         }
         attachStrip.visibility = View.VISIBLE
-        val bytes = runCatching { android.util.Base64.decode(b64, android.util.Base64.NO_WRAP) }.getOrNull()
-        val thumb = android.widget.ImageView(this).apply {
-            if (bytes != null) {
-                val bmp = android.graphics.BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
-                setImageBitmap(bmp)
-            }
+        attachStrip.addView(android.widget.ImageView(this).apply {
+            setImageBitmap(thumbnail)
+            contentDescription = t("Attached image preview", "첨부 이미지 미리보기")
             scaleType = android.widget.ImageView.ScaleType.CENTER_CROP
             background = AiUiKit.rounded(StudioUi.palette.surface2, dp(10), strokeColor = StudioUi.palette.accent, strokePx = dp(2))
             layoutParams = LinearLayout.LayoutParams(dp(56), dp(56))
-        }
-        attachStrip.addView(thumb)
-        val counter = TextView(this).apply {
+        })
+        attachStrip.addView(TextView(this).apply {
             text = "1/1"
             setTextColor(ChatTheme.metaText(this@AiWorkspaceActivity))
             textSize = 10f
             typeface = Typeface.MONOSPACE
             setPadding(dp(6), 0, 0, 0)
-        }
-        attachStrip.addView(counter)
+        })
         attachStrip.addView(TextView(this).apply {
             text = "✕"
             setTextColor(StudioUi.palette.textSoft)
             textSize = 13f
+            gravity = Gravity.CENTER
+            contentDescription = t("Remove attachment", "첨부 파일 제거")
             setPadding(dp(10), dp(4), dp(10), dp(4))
+            minimumWidth = dp(48)
+            minimumHeight = dp(48)
             setOnClickListener {
                 pendingImageBase64 = null
+                pendingImageThumbnail = null
                 paintAttachStrip()
             }
         })
+    }
+
+    /** Decode only a bounded bitmap, then normalise the upload on Dispatchers.IO. */
+    private fun prepareImage(uri: android.net.Uri): PreparedImage {
+        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        val opened = contentResolver.openInputStream(uri)?.use {
+            BitmapFactory.decodeStream(it, null, bounds)
+            true
+        } ?: false
+        if (!opened || bounds.outWidth <= 0 || bounds.outHeight <= 0) {
+            throw IllegalArgumentException(t("Unsupported or unreadable image", "지원하지 않거나 읽을 수 없는 이미지입니다"))
+        }
+        var sampleSize = 1
+        while (max(bounds.outWidth, bounds.outHeight) / (sampleSize * 2) > IMAGE_MAX_EDGE) {
+            sampleSize *= 2
+        }
+        val options = BitmapFactory.Options().apply {
+            inSampleSize = sampleSize
+            inPreferredConfig = Bitmap.Config.ARGB_8888
+        }
+        val decoded = contentResolver.openInputStream(uri)?.use {
+            BitmapFactory.decodeStream(it, null, options)
+        } ?: throw IllegalArgumentException(t("Could not decode image", "이미지를 디코딩할 수 없습니다"))
+
+        var normalised = decoded
+        try {
+            val longestEdge = max(normalised.width, normalised.height)
+            if (longestEdge > IMAGE_MAX_EDGE) {
+                val scale = IMAGE_MAX_EDGE.toFloat() / longestEdge
+                val scaled = Bitmap.createScaledBitmap(
+                    normalised,
+                    (normalised.width * scale).toInt().coerceAtLeast(1),
+                    (normalised.height * scale).toInt().coerceAtLeast(1),
+                    true,
+                )
+                if (scaled !== normalised) {
+                    normalised.recycle()
+                    normalised = scaled
+                }
+            }
+            val thumbnail = if (max(normalised.width, normalised.height) > IMAGE_THUMBNAIL_EDGE) {
+                val scale = IMAGE_THUMBNAIL_EDGE.toFloat() / max(normalised.width, normalised.height)
+                Bitmap.createScaledBitmap(
+                    normalised,
+                    (normalised.width * scale).toInt().coerceAtLeast(1),
+                    (normalised.height * scale).toInt().coerceAtLeast(1),
+                    true,
+                )
+            } else {
+                normalised.copy(Bitmap.Config.ARGB_8888, false)
+            }
+            val bytes = ByteArrayOutputStream().use { output ->
+                val format = if (normalised.hasAlpha()) Bitmap.CompressFormat.PNG else Bitmap.CompressFormat.JPEG
+                if (!normalised.compress(format, JPEG_QUALITY, output)) {
+                    throw IllegalArgumentException(t("Could not encode image", "이미지를 인코딩할 수 없습니다"))
+                }
+                output.toByteArray()
+            }
+            return PreparedImage(
+                base64 = android.util.Base64.encodeToString(bytes, android.util.Base64.NO_WRAP),
+                thumbnail = thumbnail,
+            )
+        } finally {
+            if (!normalised.isRecycled) normalised.recycle()
+        }
+    }
+
+    /** Read at most excerpt + one character, rather than an unbounded document. */
+    private fun readDocumentExcerpt(uri: android.net.Uri): String {
+        val stream = contentResolver.openInputStream(uri)
+            ?: throw IllegalArgumentException(t("Could not read file", "파일을 읽을 수 없습니다"))
+        return InputStreamReader(stream, Charsets.UTF_8).buffered().use { reader ->
+            val text = StringBuilder()
+            val buffer = CharArray(2048)
+            while (text.length <= DOCUMENT_EXCERPT_CHARS) {
+                val remaining = DOCUMENT_EXCERPT_CHARS + 1 - text.length
+                val count = reader.read(buffer, 0, minOf(buffer.size, remaining))
+                if (count < 0) break
+                if (count > 0) text.append(buffer, 0, count)
+            }
+            text.take(DOCUMENT_EXCERPT_CHARS).toString()
+        }
     }
 
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
         if (requestCode != REQUEST_ATTACHMENT || resultCode != RESULT_OK) return
         val uri = data?.data ?: return
-        runCatching {
-            val mime = contentResolver.getType(uri).orEmpty()
-            if (mime.startsWith("image/")) {
-                val bytes = contentResolver.openInputStream(uri)?.use { it.readBytes() }
-                if (bytes == null) {
-                    Toast.makeText(this, t("Could not read file", "파일을 읽을 수 없습니다"), Toast.LENGTH_SHORT).show()
-                    return@runCatching
+        attachmentJob?.cancel()
+        pendingImageBase64 = null
+        pendingImageThumbnail = null
+        paintAttachStrip()
+        // scope is cancelled in onDestroy, so picker I/O cannot update a dead
+        // activity. A newer picker result also cancels the previous decode.
+        attachmentJob = scope.launch {
+            try {
+                val mime = contentResolver.getType(uri).orEmpty()
+                if (mime.startsWith("image/")) {
+                    val prepared = withContext(Dispatchers.IO) { prepareImage(uri) }
+                    pendingImageBase64 = prepared.base64
+                    pendingImageThumbnail = prepared.thumbnail
+                    paintAttachStrip()
+                    Toast.makeText(this@AiWorkspaceActivity, t("Image attached", "이미지 첨부됨"), Toast.LENGTH_SHORT).show()
+                } else {
+                    val excerpt = withContext(Dispatchers.IO) { readDocumentExcerpt(uri) }
+                    val label = uri.lastPathSegment ?: "file"
+                    input.setText(
+                        input.text?.toString().orEmpty() + "\n\n" +
+                            t("[Attached $label]", "[첨부 $label]") + "\n```\n$excerpt\n```",
+                    )
+                    Toast.makeText(this@AiWorkspaceActivity, t("File attached", "파일 첨부됨"), Toast.LENGTH_SHORT).show()
                 }
-                pendingImageBase64 = android.util.Base64.encodeToString(bytes, android.util.Base64.NO_WRAP)
-                paintAttachStrip()
-                Toast.makeText(this, t("Image attached", "이미지 첨부됨"), Toast.LENGTH_SHORT).show()
-            } else {
-                val text = contentResolver.openInputStream(uri)?.use { it.bufferedReader().readText() }
-                if (text == null) {
-                    Toast.makeText(this, t("Could not read file", "파일을 읽을 수 없습니다"), Toast.LENGTH_SHORT).show()
-                    return@runCatching
-                }
-                val excerpt = text.take(4000)
-                val label = uri.lastPathSegment ?: "file"
-                input.setText(
-                    input.text?.toString().orEmpty() + "\n\n" +
-                        t("[Attached $label]", "[첨부 $label]") + "\n```\n$excerpt\n```",
-                )
-                Toast.makeText(this, t("File attached", "파일 첨부됨"), Toast.LENGTH_SHORT).show()
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: Throwable) {
+                Toast.makeText(
+                    this@AiWorkspaceActivity,
+                    t("Attach failed: ${error.message}", "첨부 실패: ${error.message}"),
+                    Toast.LENGTH_SHORT,
+                ).show()
+            } finally {
+                attachmentJob = null
             }
-        }.onFailure {
-            Toast.makeText(this, t("Attach failed: ${it.message}", "첨부 실패: ${it.message}"), Toast.LENGTH_SHORT).show()
         }
     }
 
@@ -1869,8 +2029,25 @@ class AiWorkspaceActivity : AppCompatActivity() {
             SlashCommandAction.NEW_SESSION -> newChat()
             SlashCommandAction.SHOW_SESSIONS -> showTab(Tab.SESSIONS)
             SlashCommandAction.SHOW_MODELS -> showModels()
+            SlashCommandAction.SHOW_AGENTS -> showAgentPicker()
             SlashCommandAction.SHOW_TOOLS -> showToolUsage(argument)
             SlashCommandAction.TOGGLE_PLAN -> togglePlanMode()
+            SlashCommandAction.COMPACT -> scope.launch {
+                val ok = runCatching { engine.compactNow() }.getOrDefault(false)
+                val stats = engine.lastCompactionStats
+                Toast.makeText(
+                    this@AiWorkspaceActivity,
+                    when {
+                        ok && stats != null -> t(
+                            "Compacted ${formatTokenCount(stats.first)} in · ${formatTokenCount(stats.second)} out",
+                            "압축 완료 — ${formatTokenCount(stats.first)} in · ${formatTokenCount(stats.second)} out",
+                        )
+                        ok -> t("Conversation compacted", "대화를 압축했습니다")
+                        else -> t("Compaction unavailable", "압축을 사용할 수 없습니다")
+                    },
+                    Toast.LENGTH_SHORT,
+                ).show()
+            }
             SlashCommandAction.UNDO -> confirmUndo()
             SlashCommandAction.REDO -> performRedo()
             SlashCommandAction.SHOW_CHANGES -> showTab(Tab.CHANGES)
@@ -1946,13 +2123,13 @@ class AiWorkspaceActivity : AppCompatActivity() {
                     themedDialog()
                         .setTitle(t("Models", "모델"))
                         .setMessage(t("No models returned (check the key and endpoint).", "모델을 가져오지 못했습니다 (키/엔드포인트 확인)."))
-                        .setPositiveButton("OK", null)
+                        .setPositiveButton(t("OK", "확인"), null)
                         .show()
                 } else {
                     themedDialog()
                         .setTitle(t("Available models (${finalModels.size})", "사용 가능한 모델 (${finalModels.size})"))
                         .setMessage(finalModels.joinToString("\n"))
-                        .setPositiveButton("OK", null)
+                        .setPositiveButton(t("OK", "확인"), null)
                         .show()
                 }
             }
@@ -1962,6 +2139,7 @@ class AiWorkspaceActivity : AppCompatActivity() {
     private fun togglePlanMode() {
         val enabling = engine.agentName != "plan"
         engine.setAgentMode(if (enabling) "plan" else "build")
+        updateWorkspaceControls()
         addSystemBubble(
             if (enabling) {
                 t("Plan mode ON — the agent can only read and plan.", "계획 모드 켜짐 — 에이전트는 읽기와 계획만 할 수 있습니다.")
@@ -2073,22 +2251,23 @@ class AiWorkspaceActivity : AppCompatActivity() {
         }
         val labels = ArrayList<String>(local.size + templates.size)
         local.forEach { labels.add("/${it.name} — ${it.description}") }
-        templates.forEach { labels.add("/${it.name} — ${it.description ?: "template command"}") }
+        templates.forEach { labels.add("/${it.name} — ${it.description ?: t("template command", "템플릿 명령")}") }
 
         val popup = slashPopup ?: ListPopupWindow(this).apply {
             anchorView = input
             isModal = false
             setOnItemClickListener { _, _, position, _ ->
                 slashPopup?.dismiss()
-                if (position < local.size) {
-                    val command = local[position]
-                    input.setText("")
-                    runSlashCommand(command, "")
+                // OpenCode-style completion: selecting a suggestion fills the
+                // composer with the command (plus a trailing space) instead of
+                // running it, so the user can add arguments before sending.
+                val name = if (position < local.size) {
+                    local[position].name
                 } else {
-                    val cmd = templates.getOrNull(position - local.size) ?: return@setOnItemClickListener
-                    input.setText("/${cmd.name} ")
-                    input.setSelection(input.text.length)
-                }
+                    templates.getOrNull(position - local.size)?.name
+                } ?: return@setOnItemClickListener
+                input.setText("/$name ")
+                input.setSelection(input.text.length)
             }
             slashPopup = this
         }
@@ -2173,7 +2352,11 @@ class AiWorkspaceActivity : AppCompatActivity() {
         }
     }
 
-    private fun addUserBubble(text: String) {
+    private fun addUserBubble(
+        text: String,
+        insertionIndex: Int? = null,
+        scrollToBottom: Boolean = true,
+    ) {
         val p = StudioUi.palette
         // User bubble: right-aligned, soft accent tint + subtle border,
         // 14dp radius, capped at ~85% of the row.
@@ -2207,15 +2390,20 @@ class AiWorkspaceActivity : AppCompatActivity() {
             LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT)
                 .apply { setMargins(dp(8), dp(6), dp(8), dp(6)) },
         )
-        chatMessages.addView(
-            row,
-            LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT),
+        val rowParams = LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT,
+            ViewGroup.LayoutParams.WRAP_CONTENT,
         )
+        if (insertionIndex == null) chatMessages.addView(row, rowParams)
+        else chatMessages.addView(row, insertionIndex, rowParams)
         capUserBubbleWidthOnceLaidOut(row, card)
-        scrollChatToBottom()
+        if (scrollToBottom) scrollChatToBottom()
     }
 
-    private fun assistantCard(): Pair<LinearLayout, TextView> {
+    private fun assistantCard(
+        insertionIndex: Int? = null,
+        forStreaming: Boolean = false,
+    ): Pair<LinearLayout, TextView> {
         val p = StudioUi.palette
         // Reference style: NO card, NO border — plain left-aligned markdown
         // with a dim "Answered · Ns ▸" meta header that collapses the turn.
@@ -2279,10 +2467,11 @@ class AiWorkspaceActivity : AppCompatActivity() {
             engine.sendMessage(t("Continue and improve the previous answer.", "이전 답변을 이어서 더 개선해줘."))
         })
         card.addView(footer)
-        chatMessages.addView(card)
-        if (streamingView == null) {
-            // This is the live streaming card — remember its meta time so the
-            // turn duration can be stamped when the response completes.
+        if (insertionIndex == null) chatMessages.addView(card)
+        else chatMessages.addView(card, insertionIndex)
+        if (forStreaming) {
+            // Only a live card owns the turn timer; history cards must not
+            // leave a stale meta target behind after session restoration.
             streamingMeta = metaTime
         }
         return card to content
@@ -2328,6 +2517,7 @@ class AiWorkspaceActivity : AppCompatActivity() {
         isError: Boolean,
         running: Boolean,
         scrollToBottom: Boolean = true,
+        insertionIndex: Int? = null,
     ): LiveToolCard {
         val p = StudioUi.palette
         val card = AiUiKit.card(this, radiusDp = 10, color = p.surface, elevated = false).apply {
@@ -2388,7 +2578,8 @@ class AiWorkspaceActivity : AppCompatActivity() {
         card.addView(preview)
         card.addView(showMoreChip)
         card.setOnClickListener { showToolResultDialog(holder) }
-        chatMessages.addView(card)
+        if (insertionIndex == null) chatMessages.addView(card)
+        else chatMessages.addView(card, insertionIndex)
         if (scrollToBottom) scrollChatToBottom()
         return holder
     }
@@ -2428,7 +2619,11 @@ class AiWorkspaceActivity : AppCompatActivity() {
         liveCommandCards.remove(name)
     }
 
-    private fun addToolCardFromPart(part: JSONObject, scrollToBottom: Boolean) {
+    private fun addToolCardFromPart(
+        part: JSONObject,
+        scrollToBottom: Boolean,
+        insertionIndex: Int? = null,
+    ) {
         val name = part.optString("tool")
         if (name.isBlank()) return
         val state = part.optJSONObject("state")
@@ -2442,6 +2637,7 @@ class AiWorkspaceActivity : AppCompatActivity() {
             isError = state?.optString("status") == "error",
             running = false,
             scrollToBottom = scrollToBottom,
+            insertionIndex = insertionIndex,
         )
     }
 
@@ -2586,7 +2782,10 @@ class AiWorkspaceActivity : AppCompatActivity() {
 
     // ------------------------------------------------------ reasoning (Think)
 
-    private fun createReasoningView(): ReasoningView {
+    private fun createReasoningView(
+        insertionIndex: Int? = null,
+        scrollToBottom: Boolean = true,
+    ): ReasoningView {
         val p = StudioUi.palette
         // Reference style: 💡 + dim smaller reasoning text, no card/border.
         val card = LinearLayout(this).apply {
@@ -2964,6 +3163,13 @@ class AiWorkspaceActivity : AppCompatActivity() {
         addSystemBubble(text)
     }
 
+    /** "15700" → "15.7K", "21000" → "21K", "940" → "940" — for the compaction banner. */
+    private fun formatTokenCount(tokens: Int): String {
+        if (tokens < 1_000) return "$tokens"
+        val k = tokens / 1_000.0
+        return if (k >= 100 || k % 1.0 == 0.0) "%.0fK".format(k) else "%.1fK".format(k)
+    }
+
     private fun addSystemBubble(text: String) {
         val p = StudioUi.palette
         val row = LinearLayout(this).apply {
@@ -3043,9 +3249,16 @@ class AiWorkspaceActivity : AppCompatActivity() {
         val contentHBefore = chatMessages.height
         val newFrom = max(0, renderedFromIndex - HISTORY_BATCH)
         val batch = messages.subList(newFrom, renderedFromIndex)
-        // Remove the "Load earlier" chip, insert batch views, re-add chip.
+        // Remove the "Load earlier" chip, then render the batch in chronological
+        // order into an off-screen container. Moving its children preserves the
+        // exact row order (user/assistant/reasoning/tools) while prepending.
         if (chatMessages.childCount > 0) chatMessages.removeViewAt(0)
-        for (msg in batch.asReversed()) {
+        val scratch = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        val realMessages = chatMessages
+        val realUserScrolledUp = userScrolledUp
+        chatMessages = scratch
+        userScrolledUp = true
+        for (msg in batch) {
             val role = msg.optString("role", "assistant")
             val parts = OcMessage.parts(msg)
             val sb = StringBuilder()
@@ -3063,6 +3276,13 @@ class AiWorkspaceActivity : AppCompatActivity() {
             }
             for (part in toolParts) addToolCardFromPart(part, scrollToBottom = false)
         }
+        chatMessages = realMessages
+        userScrolledUp = realUserScrolledUp
+        var insertIndex = 0
+        while (scratch.childCount > 0) {
+            chatMessages.addView(scratch.getChildAt(0), insertIndex)
+            insertIndex++
+        }
         renderedFromIndex = newFrom
         loadedEarlierBatches++
         if (renderedFromIndex > 0) {
@@ -3076,12 +3296,13 @@ class AiWorkspaceActivity : AppCompatActivity() {
             }
             chatMessages.addView(chip, 0)
         }
-        // Keep the previously-top message in the same viewport position.
+        updateWelcomeVisibility()
+        // Keep the previously-top message in the same viewport position; do not
+        // force the user to the newest message just because history was loaded.
         chatScroll.post {
             val addedH = chatMessages.height - contentHBefore
             chatScroll.scrollTo(0, (scrollYBefore + addedH).coerceAtLeast(0))
         }
-        scrollChatToBottom()
     }
 
     /**
@@ -3105,10 +3326,14 @@ class AiWorkspaceActivity : AppCompatActivity() {
         }
     }
 
-    private fun addAssistantBubble(text: String) {
-        val (_, content) = assistantCard()
+    private fun addAssistantBubble(
+        text: String,
+        insertionIndex: Int? = null,
+        scrollToBottom: Boolean = true,
+    ) {
+        val (_, content) = assistantCard(insertionIndex = insertionIndex)
         content.text = AiMarkdown.render(this, text)
-        scrollChatToBottom()
+        if (scrollToBottom) scrollChatToBottom()
     }
 
     /** True when the user has manually scrolled away from the bottom. */
@@ -3130,10 +3355,17 @@ class AiWorkspaceActivity : AppCompatActivity() {
 
     private fun setupEngine() {
         engine.listener = object : OcEngine.Listener {
+            /** OpenCode-style banner: "------- compaction 15.7K in 2.1K out -------". */
+            override fun onCompactionDone(inputTokens: Int, outputTokens: Int) {
+                addSystemBubble(
+                    "------- compaction ${formatTokenCount(inputTokens)} in ${formatTokenCount(outputTokens)} out -------",
+                )
+            }
+
             override fun onMessage(text: String, isComplete: Boolean) = runOnUiThread {
                 if (text.isBlank()) return@runOnUiThread
                 if (streamingView == null) {
-                    val (card, tv) = assistantCard()
+                    val (card, tv) = assistantCard(forStreaming = true)
                     streamingCard = card
                     streamingView = tv
                 }
@@ -3250,6 +3482,11 @@ class AiWorkspaceActivity : AppCompatActivity() {
                 // into a red ■ stop button (same target, no layout jump).
                 val busy = state == OcEngine.AgentState.GENERATING || state == OcEngine.AgentState.THINKING
                 sendButton.text = if (busy) "■" else "↑"
+                sendButton.contentDescription = if (busy) {
+                    t("Stop generating", "생성 중지")
+                } else {
+                    t("Send message", "메시지 전송")
+                }
                 sendButton.background = AiUiKit.rippleContent(
                     this@AiWorkspaceActivity,
                     if (busy) StudioUi.palette.error else StudioUi.palette.accent,
@@ -3406,7 +3643,7 @@ class AiWorkspaceActivity : AppCompatActivity() {
         val providers = mutableListOf<() -> JSONObject?>()
         for (i in 0 until questions.length()) {
             val q = questions.optJSONObject(i) ?: continue
-            val header = q.optString("header", "Question").ifBlank { "Question" }
+            val header = q.optString("header", t("Question", "질문")).ifBlank { t("Question", "질문") }
             val text = q.optString("question", "")
             val options = q.optJSONArray("options")
             column.addView(TextView(this).apply {
@@ -3436,7 +3673,7 @@ class AiWorkspaceActivity : AppCompatActivity() {
                 }
                 for (j in 0 until options.length()) {
                     val opt = options.optJSONObject(j) ?: continue
-                    val label = opt.optString("label").ifBlank { "Option ${j + 1}" }
+                    val label = opt.optString("label").ifBlank { t("Option ${j + 1}", "옵션 ${j + 1}") }
                     val description = opt.optString("description")
                     val button: CompoundButton = if (multiple) CheckBox(this) else RadioButton(this)
                     button.text = if (description.isBlank()) label else "$label — $description"
@@ -3482,12 +3719,12 @@ class AiWorkspaceActivity : AppCompatActivity() {
         onResult: (DownloadResult) -> Unit
     ) {
         val fileNameStr = fileName ?: url.substringAfterLast('/').takeIf { it.isNotBlank() } ?: "download"
-        val message = "Download: $fileNameStr\n$description"
-        
+        val message = t("Download: $fileNameStr\n$description", "다운로드: $fileNameStr\n$description")
+
         themedDialog()
-            .setTitle("Download File")
+            .setTitle(t("Download File", "파일 다운로드"))
             .setMessage(message)
-            .setPositiveButton("Download") { _, _ ->
+            .setPositiveButton(t("Download", "다운로드")) { _, _ ->
                 // Start the download using DownloadCenter
                 val totalBytes = DownloadCenter.probeContentLength(url)
                 if (DownloadCenter.confirm(
@@ -3505,7 +3742,7 @@ class AiWorkspaceActivity : AppCompatActivity() {
                     onResult(DownloadResult(success = false, error = "User declined download"))
                 }
             }
-            .setNegativeButton("Cancel") { _, _ ->
+            .setNegativeButton(t("Cancel", "취소")) { _, _ ->
                 onResult(DownloadResult(success = false, error = "User cancelled"))
             }
             .setOnCancelListener { onResult(DownloadResult(success = false, error = "User cancelled")) }
@@ -4126,15 +4363,15 @@ class AiWorkspaceActivity : AppCompatActivity() {
             themedDialog()
                 .setTitle(relativePath(path))
                 .setMessage(t("No pre-edit snapshot available for this file.", "이 파일의 변경 전 스냅샷이 없습니다."))
-                .setPositiveButton("OK", null)
+                .setPositiveButton(t("OK", "확인"), null)
                 .show()
             return
         }
         DiffViewerActivity.start(
             this,
-            relativePath(path) + " (before)",
+            t("${relativePath(path)} (before)", "${relativePath(path)} (변경 전)"),
             before,
-            relativePath(path) + " (after)",
+            t("${relativePath(path)} (after)", "${relativePath(path)} (변경 후)"),
             after,
             filePath = path,
         )
@@ -4525,11 +4762,11 @@ class AiWorkspaceActivity : AppCompatActivity() {
             return
         }
         val lines = content.lineSequence().take(200).toList()
-        val body = lines.joinToString("\n") + if (content.lines().size > 200) "\n… (+more)" else ""
+        val body = lines.joinToString("\n") + if (content.lines().size > 200) t("\n… (+more)", "\n… (더 보기)") else ""
         themedDialog()
             .setTitle(file.name)
             .setMessage(body)
-            .setPositiveButton("OK", null)
+            .setPositiveButton(t("OK", "확인"), null)
             .show()
     }
 
@@ -5065,7 +5302,7 @@ class AiWorkspaceActivity : AppCompatActivity() {
         val canLoad = rm.canLoadModel(mem, alreadyLoaded = 0)
         row(
             t("Can load a model", "모델 로드 가능"),
-            (if (canLoad.first) "yes" else "no") + " (" + canLoad.second + ")",
+            (if (canLoad.first) t("yes", "예") else t("no", "아니요")) + " (" + canLoad.second + ")",
             if (canLoad.first) p.success else p.warning,
         )
         row(t("Build with inference", "빌드+추론 동시"), rm.canRunBuildWithInference(mem, inferenceActive = true).toString())
@@ -5191,7 +5428,7 @@ class AiWorkspaceActivity : AppCompatActivity() {
         themedDialog()
             .setTitle(t("Rename session", "세션 이름 변경"))
             .setView(et)
-            .setPositiveButton("OK") { _, _ ->
+            .setPositiveButton(t("OK", "확인")) { _, _ ->
                 engine.renameSession(s.id, et.text.toString().ifBlank { s.title })
                 showTab(Tab.SESSIONS)
             }
@@ -6036,7 +6273,7 @@ class AiWorkspaceActivity : AppCompatActivity() {
                         .setItems(models.toTypedArray()) { _, which ->
                             applyModelRef("$providerId/${models[which]}")
                         }
-                        .setNeutralButton("OK", null)
+                        .setNeutralButton(t("OK", "확인"), null)
                         .show()
                 }
                 is ModelCatalog.LiveResult.Failure -> addSystemBubble("⚠ " + result.message)
@@ -6091,7 +6328,7 @@ class AiWorkspaceActivity : AppCompatActivity() {
         themedDialog()
             .setTitle(t("Model details", "모델 상세 정보"))
             .setMessage(lines.joinToString("\n"))
-            .setPositiveButton("OK", null)
+            .setPositiveButton(t("OK", "확인"), null)
             .show()
     }
 
@@ -6222,8 +6459,34 @@ class AiWorkspaceActivity : AppCompatActivity() {
         scrollChatToBottom()
     }
 
+    /** Refresh every visible representation of model/agent/Think together. */
+    private fun updateWorkspaceControls() {
+        updateModelLabel()
+        paintThinkChip()
+        val agent = engine.currentAgentName()
+        val agentDescription = t("Agent: $agent", "에이전트: $agent")
+        if (::agentChip.isInitialized) {
+            agentChip.text = agent
+            agentChip.contentDescription = agentDescription
+        }
+        composerAgentChip?.apply {
+            text = agent
+            contentDescription = agentDescription
+        }
+    }
+
     private fun updateModelLabel() {
-        modelText.text = compactModelLabel()
+        val compact = compactModelLabel()
+        val full = engine.currentModelLabel()
+        if (::modelText.isInitialized) {
+            modelText.text = compact
+            modelText.contentDescription = t("Model: $full", "모델: $full")
+        }
+        composerModelChip?.apply {
+            text = "$compact ▾"
+            contentDescription = t("Choose model: $full", "모델 선택: $full")
+        }
+        updateStatusBar()
     }
 
     private fun fetchModels(endpoint: ProviderEndpoint, providerId: String) {
@@ -6243,7 +6506,7 @@ class AiWorkspaceActivity : AppCompatActivity() {
             themedDialog()
                 .setTitle(t("Available models", "사용 가능한 모델"))
                 .setMessage(message)
-                .setPositiveButton("OK", null)
+                .setPositiveButton(t("OK", "확인"), null)
                 .show()
         }
     }
@@ -6268,7 +6531,7 @@ class AiWorkspaceActivity : AppCompatActivity() {
             themedDialog()
                 .setTitle(t("Connection test", "연결 테스트"))
                 .setMessage("${endpoint.displayName} (${ConnectionTester.mask(endpoint.apiKey)})\n\n${result.message}")
-                .setPositiveButton("OK", null)
+                .setPositiveButton(t("OK", "확인"), null)
                 .show()
         }
     }
@@ -6349,7 +6612,7 @@ class AiWorkspaceActivity : AppCompatActivity() {
                 settings.autoApplyChanges = autoApply.isChecked
                 settings.webSearchEnabled = webSearch.isChecked
                 engine.reloadConfig()
-                updateModelLabel()
+                updateWorkspaceControls()
                 Toast.makeText(this@AiWorkspaceActivity, t("Saved", "저장됨"), Toast.LENGTH_SHORT).show()
             }
         })
@@ -6450,7 +6713,7 @@ class AiWorkspaceActivity : AppCompatActivity() {
                         themedDialog()
                             .setTitle(name)
                             .setMessage(status)
-                            .setPositiveButton("OK", null)
+                            .setPositiveButton(t("OK", "확인"), null)
                             .show()
                     }
                 }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { marginEnd = dp(6) })

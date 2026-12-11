@@ -1,7 +1,6 @@
 package com.aide.mobilestudio.ai.ui.chat
 
 import android.content.Context
-import android.graphics.Color
 import com.aide.mobilestudio.StudioUi
 
 /**
@@ -18,40 +17,22 @@ object ChatTheme {
 
     // ------------------------------------------------------------- colors
 
-    /** 채팅 배경 (참고: 순수 블랙 / 라이트: 흰색) */
-    fun background(context: Context): Int =
-        if (StudioUi.palette.isDark) Color.parseColor("#000000")
-        else Color.parseColor("#FFFFFF")
+    /** 채팅도 편집기와 같은 표면 색을 사용하며 순수 블랙을 강제하지 않는다. */
+    fun background(context: Context): Int = StudioUi.palette.editorBg
 
-    /** 사용자 말풍선 배경 (다크: #2A2A2A 계열 그레이, 라이트: 연한 그레이) */
-    fun userBubble(context: Context): Int =
-        if (StudioUi.palette.isDark) Color.parseColor("#2A2A2A")
-        else Color.parseColor("#E9E9EB")
+    /** 사용자 말풍선은 테마의 두 번째 표면과 본문 대비를 그대로 따른다. */
+    fun userBubble(context: Context): Int = StudioUi.palette.surface2
 
-    /** 사용자 말풍선 텍스트 */
-    fun userBubbleText(context: Context): Int =
-        if (StudioUi.palette.isDark) Color.parseColor("#ECECEC")
-        else Color.parseColor("#1A1A1A")
+    fun userBubbleText(context: Context): Int = StudioUi.palette.text
 
-    /** 생각 중 인디케이터의 따뜻한 레드 액센트 */
-    fun thinkingAccent(context: Context): Int =
-        if (StudioUi.palette.isDark) Color.parseColor("#E5554D")
-        else Color.parseColor("#C93B32")
+    fun thinkingAccent(context: Context): Int = StudioUi.palette.error
 
-    /** 추론 본문의 dim 그레이 */
-    fun reasoningText(context: Context): Int =
-        if (StudioUi.palette.isDark) Color.parseColor("#9B9B9B")
-        else Color.parseColor("#6B6B6B")
+    /** 보조 텍스트도 라이트/다크 테마가 계산한 대비를 사용한다. */
+    fun reasoningText(context: Context): Int = StudioUi.palette.textSoft
 
-    /** 턴 메타 헤더 ("대답했습니다 · 13초") 텍스트 */
-    fun metaText(context: Context): Int =
-        if (StudioUi.palette.isDark) Color.parseColor("#8A8A8A")
-        else Color.parseColor("#8A8A8A")
+    fun metaText(context: Context): Int = StudioUi.palette.textSoft
 
-    /** 컴포저 컨테이너 배경 (차콜) */
-    fun composerBackground(context: Context): Int =
-        if (StudioUi.palette.isDark) Color.parseColor("#1E1E1E")
-        else Color.parseColor("#F4F4F5")
+    fun composerBackground(context: Context): Int = StudioUi.palette.surface
 
     // ------------------------------------------------------------ metrics
 

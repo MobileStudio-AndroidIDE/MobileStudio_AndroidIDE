@@ -98,6 +98,8 @@ object EditorSettings {
     fun terminalScheme(c: Context): String = str(c, "term_scheme", "Default")
     fun terminalConfirmExit(c: Context): Boolean = bool(c, "term_confirm_exit", false)
     fun terminalCopyOnSelect(c: Context): Boolean = bool(c, "term_copy_on_select", false)
+    /** Ubuntu-style translation of common shell messages in the terminal pane. */
+    fun shellTranslateMessages(c: Context): Boolean = bool(c, "term_translate_messages", true)
     fun terminalPasteOnMiddle(c: Context): Boolean = bool(c, "term_paste_on_middle", false)
 
     /** Terminal palette override per `term_scheme`. (bg, text) as #RRGGBB. */

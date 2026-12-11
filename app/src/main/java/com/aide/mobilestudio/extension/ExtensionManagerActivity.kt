@@ -19,6 +19,7 @@ import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
 import com.aide.mobilestudio.StudioUi
+import com.aide.mobilestudio.getStringIfKorean
 import java.io.File
 import java.io.FileOutputStream
 
@@ -109,8 +110,8 @@ class ExtensionManagerActivity : Activity() {
             // 가로 스크롤 뷰 안에서 내용 폭만큼만 차지해야 스크롤이 동작한다
             layoutParams = ViewGroup.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT)
         }
-        header.addView(headerText("Extensions", 17f, StudioUi.palette.text, true))
-        header.addView(textButton("Refresh") {
+        header.addView(headerText(getStringIfKorean("확장", "Extensions"), 17f, StudioUi.palette.text, true))
+        header.addView(textButton(getStringIfKorean("새로고침", "Refresh")) {
             Toast.makeText(this, "registry 새로고침 중…", Toast.LENGTH_SHORT).show()
             ExtensionManager.get(this).refreshRepo(force = true) { _, err ->
                 runOnUiThread {
@@ -119,7 +120,7 @@ class ExtensionManagerActivity : Activity() {
                 }
             }
         })
-        val login = textButton(if (ExtensionAccount.get(this).isLoggedIn()) "My" else "Login") {
+        val login = textButton(if (ExtensionAccount.get(this).isLoggedIn()) getStringIfKorean("내 계정", "My") else getStringIfKorean("로그인", "Login")) {
             if (ExtensionAccount.get(this).isLoggedIn()) {
                 startActivity(android.content.Intent(this, MyExtensionsActivity::class.java))
             } else {
@@ -130,13 +131,13 @@ class ExtensionManagerActivity : Activity() {
         header.addView(login)
         refreshLoginButton()
         header.addView(textButton("기기에서 설치") { showLocalPackagesDialog() })
-        header.addView(textButton("Build .msext") { startBuildMsext() })
+        header.addView(textButton(getStringIfKorean(".msext 빌드", "Build .msext")) { startBuildMsext() })
         header.addView(textButton("샘플 설치") { installSampleExtension() })
         translateBtn = textButton(translateLabel()) { toggleAutoTranslate() }
         header.addView(translateBtn)
-        header.addView(textButton("Developer") { showDeveloperDialog() })
-        header.addView(textButton("Error Log") { showErrorLog() })
-        header.addView(textButton("Close") { finish() })
+        header.addView(textButton(getStringIfKorean("개발자", "Developer")) { showDeveloperDialog() })
+        header.addView(textButton(getStringIfKorean("오류 로그", "Error Log")) { showErrorLog() })
+        header.addView(textButton(getStringIfKorean("닫기", "Close")) { finish() })
         // 버튼이 화면 폭을 넘어 잘리지 않도록 가로 스크롤로 감싼다.
         // HorizontalScrollView는 FrameLayout이므로 layoutParams를 주지 않으면
         // MATCH_PARENT가 되어 스크롤이 아예 동작하지 않는다 — 폭은 콘텐츠만큼만.
@@ -156,12 +157,12 @@ class ExtensionManagerActivity : Activity() {
     private fun refreshLoginButton() {
         val btn = loginBtn ?: return
         btn.text = when {
-            ExtensionAccount.get(this).isLoggedIn() -> "My"
+            ExtensionAccount.get(this).isLoggedIn() -> getStringIfKorean("내 계정", "My")
             GitHubAuth.isLoggedIn(this) ->
                 "@" + GitHubAuth.login(this).ifBlank { "GitHub" }
             ExtensionServerClient.hasSession(this) ->
                 "@" + ExtensionServerClient.loginName(this).ifBlank { "GitHub" }
-            else -> "Login"
+            else -> getStringIfKorean("로그인", "Login")
         }
     }
 
@@ -213,7 +214,7 @@ class ExtensionManagerActivity : Activity() {
             setPadding(StudioUi.SpacingLg, dp(8), StudioUi.SpacingLg, dp(8))
         }
         searchBox = EditText(this).apply {
-            hint = "Search Extensions"
+            hint = getStringIfKorean("확장 검색", "Search Extensions")
             setSingleLine(true)
             textSize = 13f
             setTextColor(StudioUi.palette.text)
@@ -246,7 +247,7 @@ class ExtensionManagerActivity : Activity() {
     }
 
     private fun refreshTabs() {
-        val names = listOf("Installed", "Available", "Updates")
+        val names = listOf(getStringIfKorean("설치됨", "Installed"), getStringIfKorean("사용 가능", "Available"), getStringIfKorean("업데이트", "Updates"))
         val updates = ExtensionManager.get(this).updates().size
         tabRow.removeAllViews()
         names.forEachIndexed { i, name ->
@@ -308,7 +309,7 @@ class ExtensionManagerActivity : Activity() {
             titleRow(
                 localize(it.manifest.name, it.manifest.languages, it.dir),
                 it.manifest.version,
-                if (it.enabled) "Enabled" else "Disabled",
+                if (it.enabled) getStringIfKorean("활성화됨", "Enabled") else getStringIfKorean("비활성화됨", "Disabled"),
                 if (it.enabled) StudioUi.palette.success else StudioUi.palette.textSoft
             )
         )
@@ -317,12 +318,12 @@ class ExtensionManagerActivity : Activity() {
         }
         card.addView(permissionRow(it.manifest.permissions))
         val actions = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; setPadding(0, dp(6), 0, 0) }
-        actions.addView(textButton(if (it.enabled) "Disable" else "Enable") {
+        actions.addView(textButton(if (it.enabled) getStringIfKorean("비활성화", "Disable") else getStringIfKorean("활성화", "Enable")) {
             ExtensionManager.get(this).setEnabled(it.manifest.id, !it.enabled)
             ExtensionBridge.notifyBannersChanged()
             refresh()
         })
-        actions.addView(textButton("Uninstall", danger = true) {
+        actions.addView(textButton(getStringIfKorean("제거", "Uninstall"), danger = true) {
             val ok = ExtensionManager.get(this).uninstall(it.manifest.id)
             Toast.makeText(this, if (ok) "제거됨" else "제거 실패", Toast.LENGTH_SHORT).show()
             ExtensionBridge.notifyBannersChanged()
@@ -330,7 +331,7 @@ class ExtensionManagerActivity : Activity() {
         })
         card.addView(hScrollActions(actions))
         if (it.enabled) {
-            actions.addView(textButton("Publish") { publishInstalled(it) })
+            actions.addView(textButton(getStringIfKorean("게시", "Publish")) { publishInstalled(it) })
         }
         return LinearLayout(this).apply { setPadding(dp(6), dp(6), dp(6), dp(6)); setBackgroundColor(Color.TRANSPARENT); addView(card); background = StudioUi.cardBg(this@ExtensionManagerActivity) }
     }
@@ -434,7 +435,7 @@ class ExtensionManagerActivity : Activity() {
         container.addView(tokenField)
 
         AlertDialog.Builder(this)
-            .setTitle("Developer")
+            .setTitle(getStringIfKorean("개발자", "Developer"))
             .setView(container)
             .setPositiveButton("등록") { _, _ ->
                 val token = tokenField.text.toString().trim()
@@ -474,14 +475,14 @@ class ExtensionManagerActivity : Activity() {
     private fun extensionCardAvailable(entry: ExtensionManager.RepoEntry, inst: ExtensionManager.InstalledExtension?, installedIds: Set<String>): View {
         val marketplace = ExtensionMarketplace.get(this)
         val card = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(StudioUi.SpacingLg, dp(12), StudioUi.SpacingLg, dp(12)) }
-        card.addView(titleRow(localize(entry.name, entry.languages, inst?.dir), entry.version, if (inst != null) (if (inst.enabled) "Enabled" else "Disabled") else "", if (inst != null) (if (inst.enabled) StudioUi.palette.success else StudioUi.palette.textSoft) else StudioUi.palette.textSoft, entry.author.ifBlank { DeveloperProfile.get(this)?.name ?: "" }, DeveloperProfile.get(this)?.email ?: ""))
+        card.addView(titleRow(localize(entry.name, entry.languages, inst?.dir), entry.version, if (inst != null) (if (inst.enabled) getStringIfKorean("활성화됨", "Enabled") else getStringIfKorean("비활성화됨", "Disabled")) else "", if (inst != null) (if (inst.enabled) StudioUi.palette.success else StudioUi.palette.textSoft) else StudioUi.palette.textSoft, entry.author.ifBlank { DeveloperProfile.get(this)?.name ?: "" }, DeveloperProfile.get(this)?.email ?: ""))
         if (entry.description.isNotBlank()) card.addView(desc(localize(entry.description, entry.languages, inst?.dir)))
         card.addView(metaRow(entry))
         card.addView(permissionRow(entry.permissions))
         // 신고 누적/관리자 차단 → Extension Hub에 "Under review" 표시
         if (marketplace.isDownloadSuspended(entry.id)) {
             card.addView(TextView(this).apply {
-                text = "⚠ Under review — ${marketplace.suspensionReason(entry.id)}"
+                text = getStringIfKorean("⚠ 검토 중 — ${marketplace.suspensionReason(entry.id)}", "⚠ Under review — ${marketplace.suspensionReason(entry.id)}")
                 textSize = 11f
                 setTextColor(StudioUi.palette.warning)
                 setTypeface(Typeface.MONOSPACE, Typeface.BOLD)
@@ -489,28 +490,31 @@ class ExtensionManagerActivity : Activity() {
         }
         // 좋아요 수 표시
         card.addView(TextView(this).apply {
-            text = "♥ ${marketplace.likeCount(entry.id)}  ·  ${marketplace.reviews(entry.id).size} reviews  ·  ${marketplace.reportCount(entry.id)} reports"
+            text = getStringIfKorean(
+                "♥ ${marketplace.likeCount(entry.id)}  ·  후기 ${marketplace.reviews(entry.id).size}  ·  신고 ${marketplace.reportCount(entry.id)}",
+                "♥ ${marketplace.likeCount(entry.id)}  ·  ${marketplace.reviews(entry.id).size} reviews  ·  ${marketplace.reportCount(entry.id)} reports",
+            )
             textSize = 11f
             setTextColor(StudioUi.palette.textSoft)
             setTypeface(Typeface.MONOSPACE, Typeface.NORMAL)
         })
         val actions = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; setPadding(0, dp(6), 0, 0) }
         if (entry.download.isNotBlank()) {
-            actions.addView(textButton(if (inst != null) "Reinstall" else "Install") {
+            actions.addView(textButton(if (inst != null) getStringIfKorean("다시 설치", "Reinstall") else getStringIfKorean("설치", "Install")) {
                 installEntry(entry)
             })
         } else {
-            actions.addView(textButton("Install") { installOfficial(entry) })
+            actions.addView(textButton(getStringIfKorean("설치", "Install")) { installOfficial(entry) })
         }
         // 좋아요 (계정당 1회 토글, 로그인 필요)
-        actions.addView(textButton(if (ExtensionAccount.get(this).likedExtensions().contains(entry.id)) "♥ Liked" else "♥ Like") {
+        actions.addView(textButton(if (ExtensionAccount.get(this).likedExtensions().contains(entry.id)) getStringIfKorean("♥ 좋아요됨", "♥ Liked") else getStringIfKorean("♥ 좋아요", "♥ Like")) {
             val err = marketplace.toggleLike(entry.id)
             if (err != null) Toast.makeText(this, err, Toast.LENGTH_SHORT).show() else refresh()
         })
         // 신고 (하루 1회/확장, 로그인 필요)
-        actions.addView(textButton("Report") { showReportDialog(entry) })
+        actions.addView(textButton(getStringIfKorean("신고", "Report")) { showReportDialog(entry) })
         // 상세 정보
-        actions.addView(textButton("Details") { showExtensionDetail(entry) })
+        actions.addView(textButton(getStringIfKorean("상세", "Details")) { showExtensionDetail(entry) })
         card.addView(hScrollActions(actions))
         return LinearLayout(this).apply { setPadding(dp(6), dp(6), dp(6), dp(6)); setBackgroundColor(Color.TRANSPARENT); addView(card); background = StudioUi.cardBg(this@ExtensionManagerActivity) }
     }
@@ -619,7 +623,7 @@ class ExtensionManagerActivity : Activity() {
         container.addView(clientField)
 
         val builder = AlertDialog.Builder(this)
-            .setTitle("Login")
+            .setTitle(getStringIfKorean("로그인", "Login"))
             .setView(container)
             .setPositiveButton("로그인") { _, _ ->
                 val client = clientField.text.toString().trim()
@@ -737,7 +741,7 @@ class ExtensionManagerActivity : Activity() {
         }
         val reasons = ExtensionMarketplace.REPORT_REASONS.toTypedArray()
         android.app.AlertDialog.Builder(this)
-            .setTitle("Report: ${entry.name}")
+            .setTitle(getStringIfKorean("신고: ${entry.name}", "Report: ${entry.name}"))
             .setItems(reasons) { _, which ->
                 val reason = reasons[which]
                 val ok = ExtensionMarketplace.get(this).addReport(entry.id, reason, "")
@@ -745,7 +749,7 @@ class ExtensionManagerActivity : Activity() {
                 else Toast.makeText(this, "신고가 접수되었습니다: $reason", Toast.LENGTH_SHORT).show()
                 refresh()
             }
-            .setNegativeButton("Cancel", null)
+            .setNegativeButton(getStringIfKorean("취소", "Cancel"), null)
             .show()
     }
 
@@ -762,17 +766,17 @@ class ExtensionManagerActivity : Activity() {
                 setTypeface(Typeface.MONOSPACE, Typeface.BOLD)
             })
         }
-            row("Name", entry.name)
-        row("ID", entry.id)
-        row("Version", entry.version)
-        row("Author", entry.author)
-        row("Size", if (entry.size > 0) "${entry.size / 1024} KB" else "-")
-        row("Downloads", "${marketplace.downloadCount(entry.id)}")
-        row("Likes", "${marketplace.likeCount(entry.id)}")
-        row("Reports", "${marketplace.reportCount(entry.id)}")
-        row("Required MobileStudio", entry.minStudioVersion)
-        row("Permissions", entry.permissions.joinToString(", ").ifBlank { "-" })
-        row("Security scan", if (marketplace.isDownloadSuspended(entry.id)) "Under review" else "Passed (automated)")
+            row(getStringIfKorean("이름", "Name"), entry.name)
+        row(getStringIfKorean("ID", "ID"), entry.id)
+        row(getStringIfKorean("버전", "Version"), entry.version)
+        row(getStringIfKorean("작성자", "Author"), entry.author)
+        row(getStringIfKorean("크기", "Size"), if (entry.size > 0) "${entry.size / 1024} KB" else "-")
+        row(getStringIfKorean("다운로드", "Downloads"), "${marketplace.downloadCount(entry.id)}")
+        row(getStringIfKorean("좋아요", "Likes"), "${marketplace.likeCount(entry.id)}")
+        row(getStringIfKorean("신고", "Reports"), "${marketplace.reportCount(entry.id)}")
+        row(getStringIfKorean("필요 MobileStudio 버전", "Required MobileStudio"), entry.minStudioVersion)
+        row(getStringIfKorean("권한", "Permissions"), entry.permissions.joinToString(", ").ifBlank { "-" })
+        row(getStringIfKorean("보안 검사", "Security scan"), if (marketplace.isDownloadSuspended(entry.id)) getStringIfKorean("검토 중", "Under review") else getStringIfKorean("통과 (자동 검사)", "Passed (automated)"))
         container.addView(TextView(this).apply {
             text = "자동 검사 통과가 악성코드 부재를 보장하지는 않습니다"
             textSize = 10f
@@ -780,7 +784,7 @@ class ExtensionManagerActivity : Activity() {
         })
 
         container.addView(TextView(this).apply {
-            text = "Reviews"
+            text = getStringIfKorean("후기", "Reviews")
             textSize = 13f
             setTextColor(StudioUi.palette.text)
             setTypeface(Typeface.MONOSPACE, Typeface.BOLD)
@@ -792,7 +796,7 @@ class ExtensionManagerActivity : Activity() {
         } else {
             for (r in reviews.take(10)) {
                 container.addView(TextView(this).apply {
-                    text = "${r.author} · ${java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US).format(java.util.Date(r.createdAt))}${if (r.edited) " (edited)" else ""}\n${r.content}"
+                    text = "${r.author} · ${java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US).format(java.util.Date(r.createdAt))}${if (r.edited) getStringIfKorean(" (수정됨)", " (edited)") else ""}\n${r.content}"
                     textSize = 11f
                     setTextColor(StudioUi.palette.text)
                     setPadding(0, dp(4), 0, 0)
@@ -801,20 +805,20 @@ class ExtensionManagerActivity : Activity() {
         }
 
         android.app.AlertDialog.Builder(this)
-            .setTitle("Extension Detail")
+            .setTitle(getStringIfKorean("확장 상세", "Extension Detail"))
             .setView(container)
-            .setPositiveButton("Install") { _, _ -> if (entry.download.isNotBlank()) installEntry(entry) else installOfficial(entry) }
-            .setNegativeButton("Close", null)
+            .setPositiveButton(getStringIfKorean("설치", "Install")) { _, _ -> if (entry.download.isNotBlank()) installEntry(entry) else installOfficial(entry) }
+            .setNegativeButton(getStringIfKorean("닫기", "Close"), null)
             .show()
     }
 
     private fun extensionCardUpdate(inst: ExtensionManager.InstalledExtension, entry: ExtensionManager.RepoEntry): View {
         val card = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(StudioUi.SpacingLg, dp(12), StudioUi.SpacingLg, dp(12)) }
-        card.addView(titleRow(entry.name, "${inst.manifest.version} → ${entry.version}", "Update", StudioUi.palette.accent))
+        card.addView(titleRow(entry.name, "${inst.manifest.version} → ${entry.version}", getStringIfKorean("업데이트", "Update"), StudioUi.palette.accent))
         if (entry.description.isNotBlank()) card.addView(desc(entry.description))
         card.addView(permissionRow(entry.permissions))
         val actions = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; setPadding(0, dp(6), 0, 0) }
-        actions.addView(textButton("Update") {
+        actions.addView(textButton(getStringIfKorean("업데이트", "Update")) {
             if (entry.download.isNotBlank()) installEntry(entry) else installOfficial(entry)
         })
         card.addView(hScrollActions(actions))
@@ -831,7 +835,10 @@ class ExtensionManagerActivity : Activity() {
         })
         if (author.isNotBlank()) {
             col.addView(TextView(this).apply {
-                text = "developed by $author" + (if (email.isNotBlank()) "  $email" else "")
+                text = getStringIfKorean(
+                    "개발자 $author" + (if (email.isNotBlank()) "  $email" else ""),
+                    "developed by $author" + (if (email.isNotBlank()) "  $email" else ""),
+                )
                 textSize = 11f
                 setTextColor(StudioUi.palette.textSoft)
                 setTypeface(Typeface.MONOSPACE, Typeface.NORMAL)
@@ -875,7 +882,7 @@ class ExtensionManagerActivity : Activity() {
         }
         var expanded = false
         fun apply() {
-            tv.text = if (expanded) text + "\n...show less" else shortText + "...show more"
+            tv.text = if (expanded) text + getStringIfKorean("\n...접기", "\n...show less") else shortText + getStringIfKorean("...더 보기", "...show more")
         }
         apply()
         tv.setOnClickListener {
@@ -886,8 +893,12 @@ class ExtensionManagerActivity : Activity() {
     }
 
     private fun metaRow(entry: ExtensionManager.RepoEntry): View = TextView(this).apply {
-        val size = if (entry.size > 0) "Size ${(entry.size / 1_000_000.0).let { String.format("%.1f MB", it)}}" else ""
-        this.text = listOfNotNull("Version ${entry.version}", size.takeIf { it.isNotBlank() }, "by ${entry.author}".takeIf { entry.author.isNotBlank() }).joinToString("  ·  ")
+        val size = if (entry.size > 0) getStringIfKorean("크기 ${(entry.size / 1_000_000.0).let { String.format("%.1f MB", it)}}", "Size ${(entry.size / 1_000_000.0).let { String.format("%.1f MB", it)}}") else ""
+        this.text = listOfNotNull(
+            getStringIfKorean("버전 ${entry.version}", "Version ${entry.version}"),
+            size.takeIf { it.isNotBlank() },
+            getStringIfKorean("개발자 ${entry.author}", "by ${entry.author}").takeIf { entry.author.isNotBlank() },
+        ).joinToString("  ·  ")
         textSize = 11f
         setTextColor(StudioUi.palette.textSoft)
         setPadding(0, dp(3), 0, 0)
@@ -1237,7 +1248,7 @@ class ExtensionManagerActivity : Activity() {
         val log = CrashReporter.readLog(this)
         val scroller = ScrollView(this)
         val text = TextView(this).apply {
-            this.text = "Error Log\n\n[[[ERROR ERROR ERROR ERROR ERROR]]]\n\n$log"
+            this.text = getStringIfKorean("오류 로그\n\n[[[ERROR ERROR ERROR ERROR ERROR]]]\n\n$log", "Error Log\n\n[[[ERROR ERROR ERROR ERROR ERROR]]]\n\n$log")
             textSize = 12f
             setTextColor(StudioUi.palette.text)
             setTypeface(Typeface.MONOSPACE, Typeface.NORMAL)
@@ -1247,8 +1258,8 @@ class ExtensionManagerActivity : Activity() {
         scroller.addView(text)
         root.removeAllViews()
         val back = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; setPadding(StudioUi.SpacingLg, dp(12), StudioUi.SpacingSm, dp(12)); setBackgroundColor(StudioUi.palette.surface) }
-        back.addView(textButton("← Extensions") { onCreate(null) })
-        back.addView(textButton("Clear Log", danger = true) { CrashReporter.clearLog(this); showErrorLog() })
+        back.addView(textButton(getStringIfKorean("← 확장", "← Extensions")) { onCreate(null) })
+        back.addView(textButton(getStringIfKorean("로그 지우기", "Clear Log"), danger = true) { CrashReporter.clearLog(this); showErrorLog() })
         root.addView(back)
         root.addView(StudioUi.thinDivider(this))
         root.addView(scroller, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))

@@ -29,6 +29,10 @@ object DownloadTask {
 
     fun isRunning(): Boolean = currentJob?.isActive == true
 
+    /** Localization helper for code paths without a Context parameter. */
+    private fun loc(korean: String, english: String): String =
+        appContext?.getStringIfKorean(korean, english) ?: english
+
     fun cancel() {
         currentJob?.cancel()
         currentDialog?.dismiss()
@@ -57,7 +61,7 @@ object DownloadTask {
             progress = 0
         }
         val statusText = TextView(context).apply {
-            text = "Preparing download..."
+            text = context.getStringIfKorean("다운로드 준비 중...", "Preparing download...")
             textSize = 12f
         }
         val layout = LinearLayout(context).apply {
@@ -67,9 +71,9 @@ object DownloadTask {
             addView(statusText)
         }
         val dialog = AlertDialog.Builder(context)
-            .setTitle("Downloading $label")
+            .setTitle(context.getStringIfKorean("${label} 다운로드 중", "Downloading $label"))
             .setView(layout)
-            .setNegativeButton("Cancel") { _, _ -> cancel() }
+            .setNegativeButton(context.getStringIfKorean("취소", "Cancel")) { _, _ -> cancel() }
             .setCancelable(false)
             .show()
         currentDialog = dialog
@@ -89,8 +93,8 @@ object DownloadTask {
                 lastStatus = "all_complete"
                 post {
                     try {
-                        dialog.setTitle("Complete")
-                        statusText.text = "Download complete: $label"
+                        dialog.setTitle(context.getStringIfKorean("완료", "Complete"))
+                        statusText.text = context.getStringIfKorean("다운로드 완료: $label", "Download complete: $label")
                         dialog.getButton(AlertDialog.BUTTON_NEGATIVE)?.isEnabled = false
                     } catch (_: Exception) {
                     }
@@ -107,8 +111,8 @@ object DownloadTask {
                 lastStatus = "failed: $stack"
                 post {
                     if (!dialog.isShowing) return@post
-                    dialog.setTitle("Download Failed")
-                    dialog.setButton(AlertDialog.BUTTON_NEGATIVE, "Close") { _, _ -> dialog.dismiss() }
+                    dialog.setTitle(context.getStringIfKorean("다운로드 실패", "Download Failed"))
+                    dialog.setButton(AlertDialog.BUTTON_NEGATIVE, context.getStringIfKorean("닫기", "Close")) { _, _ -> dialog.dismiss() }
                     val scrollView = android.widget.ScrollView(context)
                     val errorText = android.widget.TextView(context).apply {
                         text = stack
@@ -158,12 +162,12 @@ object DownloadTask {
         try {
             downloadToFile(url, tempFile, onProgress)
             lastStatus = "Extracting archive..."
-            onProgress(95, "Extracting archive...")
+            onProgress(95, loc("압축 해제 중...", "Extracting archive..."))
             val count = intArrayOf(0)
             fun onEntry(name: String) {
                 count[0]++
                 // Show the current file path being extracted
-                onProgress(97, "Extracting: $name")
+                onProgress(97, loc("압축 해제 중: $name", "Extracting: $name"))
             }
             when {
                 url.endsWith(".tar.gz") || url.endsWith(".tgz") -> {
@@ -191,7 +195,7 @@ object DownloadTask {
                 }
             }
             lastStatus = "Extraction complete (${count[0]} files)"
-            onProgress(100, "Extraction complete (${count[0]} files)")
+            onProgress(100, loc("압축 해제 완료 (${count[0]}개 파일)", "Extraction complete (${count[0]} files)"))
         } finally {
             tempFile.delete()
         }
@@ -251,7 +255,7 @@ object DownloadTask {
                     val pct = if (totalBytes > 0) (downloaded * 100 / totalBytes).toInt() else 0
                     val mb = downloaded / (1024 * 1024)
                     val totalMb = if (totalBytes > 0) " / ${totalBytes / (1024 * 1024)} MB" else ""
-                    val statusText = if (totalBytes > 0) "${mb}MB / ${totalBytes / (1024 * 1024)}MB ($pct%)" else "${mb}MB downloaded"
+                    val statusText = if (totalBytes > 0) "${mb}MB / ${totalBytes / (1024 * 1024)}MB ($pct%)" else loc("${mb}MB 다운로드됨", "${mb}MB downloaded")
                     lastStatus = statusText
                     onProgress(pct, statusText)
                 }

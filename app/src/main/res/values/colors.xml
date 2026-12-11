@@ -4,6 +4,9 @@
     <color name="white">#FFFFFFFF</color>
     <color name="ms_primary">#21262D</color>
     <color name="ms_accent">#58A6FF</color>
+    <color name="ms_dialog_accent">#3A7BD5</color>
+    <color name="ms_dialog_cancel">#57606A</color>
+    <color name="ms_dialog_danger">#C93C37</color>
     <color name="ms_background">#0D1117</color>
     <color name="ms_statusbar">#0D1117</color>
     <color name="ms_navigationbar">#0D1117</color>

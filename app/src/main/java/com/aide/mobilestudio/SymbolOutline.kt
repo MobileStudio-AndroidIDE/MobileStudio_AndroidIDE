@@ -203,9 +203,9 @@ object SymbolOutline {
         val symbols = parse(text, fileName)
         if (symbols.isEmpty()) {
             android.app.AlertDialog.Builder(context)
-                .setTitle("Structure")
-                .setMessage("No symbols found in this file.")
-                .setPositiveButton("OK", null)
+                .setTitle(context.getStringIfKorean("구조", "Structure"))
+                .setMessage(context.getStringIfKorean("이 파일에서 심볼을 찾을 수 없습니다.", "No symbols found in this file."))
+                .setPositiveButton(context.getStringIfKorean("OK", "OK"), null)
                 .show()
             return
         }
@@ -215,7 +215,7 @@ object SymbolOutline {
             setPadding(dp(context, 14), dp(context, 10), dp(context, 14), dp(context, 10))
         }
         val search = EditText(context).apply {
-            hint = "Filter symbols..."
+            hint = context.getStringIfKorean("심볼 필터...", "Filter symbols...")
             textSize = 13f
             setSingleLine(true)
             setTextColor(StudioUi.palette.text)
@@ -284,9 +284,9 @@ object SymbolOutline {
         renderAllVisible("")
 
         android.app.AlertDialog.Builder(context)
-            .setTitle("Structure - $fileName")
+            .setTitle(context.getStringIfKorean("구조 - $fileName", "Structure - $fileName"))
             .setView(root)
-            .setNegativeButton("Close", null)
+            .setNegativeButton(context.getStringIfKorean("닫기", "Close"), null)
             .show()
     }
 

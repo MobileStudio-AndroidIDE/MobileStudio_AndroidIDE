@@ -337,6 +337,15 @@ When combining:
         }
     }
 
+    /** Result of a successful compaction, carrying token counts for the banner. */
+    data class CompactResult(
+        val summary: String,
+        /** Token estimate of the conversation that was compressed. */
+        val inputTokens: Int,
+        /** Token estimate of the produced summary. */
+        val outputTokens: Int,
+    )
+
     suspend fun compact(
         sessionId: String,
         session: OcSessionStore.Session,
@@ -345,7 +354,7 @@ When combining:
         overflow: Boolean?,
         llm: Llm,
         agentModelOverride: JSONObject? = null,
-    ): String? {
+    ): CompactResult? {
         val msgs = store.messages(session)
         val parent = msgs.lastOrNull { OcMessage.isUser(it) } ?: return null
         val existingCompaction = OcMessage.compactionPart(parent)
@@ -392,6 +401,10 @@ When combining:
                 "Continue if you have next steps, or stop and ask for clarification if you are unsure how to proceed."
         OcMessage.addPart(continueMsg, OcMessage.textPart(text, synthetic = true))
         store.updateMessage(session, continueMsg)
-        return summary
+        return CompactResult(
+            summary = summary,
+            inputTokens = OcMessage.estimateTokens(conversation),
+            outputTokens = OcMessage.estimateTokens(summary),
+        )
     }
 }

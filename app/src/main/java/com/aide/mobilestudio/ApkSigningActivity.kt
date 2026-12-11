@@ -48,23 +48,23 @@ class ApkSigningActivity : AppCompatActivity() {
             orientation = LinearLayout.VERTICAL
         }
 
-        content.addView(makeSectionLabel("Keystore"))
+        content.addView(makeSectionLabel(getStringIfKorean("키스토어", "Keystore")))
         content.addView(buildKeystoreSection())
 
-        content.addView(makeSectionLabel("APK Selection"))
+        content.addView(makeSectionLabel(getStringIfKorean("APK 선택", "APK Selection")))
         content.addView(buildApkSection())
 
-        content.addView(makeSectionLabel("Sign & Install"))
+        content.addView(makeSectionLabel(getStringIfKorean("서명 및 설치", "Sign & Install")))
         content.addView(buildSignSection())
 
-        content.addView(makeSectionLabel("Output"))
+        content.addView(makeSectionLabel(getStringIfKorean("출력", "Output")))
         tvOutput = TextView(this).apply {
             typeface = Typeface.MONOSPACE
             textSize = 11f
             setTextColor("#C9D1D9".toColorInt())
             setBackgroundColor("#0F1218".toColorInt())
             setPadding(dp(12), dp(10), dp(12), dp(10))
-            text = "Ready.\n"
+            text = getStringIfKorean("준비됨.\n", "Ready.\n")
         }
         content.addView(tvOutput)
 
@@ -114,10 +114,10 @@ class ApkSigningActivity : AppCompatActivity() {
         if (debugKeystore.exists()) {
             container.addView(makeInfoRow("debug.keystore", "${debugKeystore.length() / 1024}KB"))
         } else {
-            container.addView(makeInfoRow("debug.keystore", "Not found"))
+            container.addView(makeInfoRow("debug.keystore", getStringIfKorean("없음", "Not found")))
         }
 
-        container.addView(makeButton("Generate New Keystore") {
+        container.addView(makeButton(getStringIfKorean("새 키스토어 생성", "Generate New Keystore")) {
             showGenerateKeystoreDialog()
         })
 
@@ -169,11 +169,11 @@ class ApkSigningActivity : AppCompatActivity() {
             orientation = LinearLayout.VERTICAL
         }
 
-        container.addView(makeButton("Sign APK (debug)") {
+        container.addView(makeButton(getStringIfKorean("APK 서명 (debug)", "Sign APK (debug)")) {
             signApk("debug")
         })
 
-        container.addView(makeButton("Sign APK (release)") {
+        container.addView(makeButton(getStringIfKorean("APK 서명 (release)", "Sign APK (release)")) {
             showReleaseSignDialog()
         })
 
@@ -183,12 +183,12 @@ class ApkSigningActivity : AppCompatActivity() {
     private fun signApk(keystoreType: String) {
         val apkFile = findApkFiles().firstOrNull()
         if (apkFile == null) {
-            tvOutput.append("No APK found.\n")
+            tvOutput.append(getStringIfKorean("APK를 찾을 수 없습니다.\n", "No APK found.\n"))
             return
         }
 
         progressBar.visibility = View.VISIBLE
-        tvOutput.append("Signing ${apkFile.name}...\n")
+        tvOutput.append(getStringIfKorean("${apkFile.name} 서명 중...\n", "Signing ${apkFile.name}...\n"))
 
         Thread {
             try {
@@ -220,17 +220,17 @@ class ApkSigningActivity : AppCompatActivity() {
                 handler.post {
                     progressBar.visibility = View.GONE
                     if (exitCode == 0) {
-                        tvOutput.append("Signed: ${signedApk.name}\n")
-                        tvOutput.append("Size: ${signedApk.length() / 1024}KB\n")
+                        tvOutput.append(getStringIfKorean("서명됨: ${signedApk.name}\n", "Signed: ${signedApk.name}\n"))
+                        tvOutput.append(getStringIfKorean("크기: ${signedApk.length() / 1024}KB\n", "Size: ${signedApk.length() / 1024}KB\n"))
                         showInstallOption(signedApk)
                     } else {
-                        tvOutput.append("Signing failed:\n$output\n")
+                        tvOutput.append(getStringIfKorean("서명 실패:\n$output\n", "Signing failed:\n$output\n"))
                     }
                 }
             } catch (e: Exception) {
                 handler.post {
                     progressBar.visibility = View.GONE
-                    tvOutput.append("Error: ${e.message}\n")
+                    tvOutput.append(getStringIfKorean("오류: ${e.message}\n", "Error: ${e.message}\n"))
                 }
             }
         }.start()
@@ -238,9 +238,9 @@ class ApkSigningActivity : AppCompatActivity() {
 
     private fun showInstallOption(apkFile: File) {
         AlertDialog.Builder(this)
-            .setTitle("Install APK?")
-            .setMessage("Install ${apkFile.name}?")
-            .setPositiveButton("Install") { _, _ ->
+            .setTitle(getStringIfKorean("APK를 설치할까요?", "Install APK?"))
+            .setMessage(getStringIfKorean("${apkFile.name}을(를) 설치할까요?", "Install ${apkFile.name}?"))
+            .setPositiveButton(getStringIfKorean("설치", "Install")) { _, _ ->
                 val uri = FileProvider.getUriForFile(
                     this,
                     "${packageName}.fileprovider",
@@ -252,7 +252,7 @@ class ApkSigningActivity : AppCompatActivity() {
                 }
                 startActivity(intent)
             }
-            .setNegativeButton("Cancel", null)
+            .setNegativeButton(getStringIfKorean("취소", "Cancel"), null)
             .show()
     }
 
@@ -278,19 +278,19 @@ class ApkSigningActivity : AppCompatActivity() {
             }
         }
 
-        layout.addView(field("Alias (e.g. mykey)"))
-        layout.addView(field("Password"))
-        layout.addView(field("Organization (optional)"))
+        layout.addView(field(getStringIfKorean("별칭 (예: mykey)", "Alias (e.g. mykey)")))
+        layout.addView(field(getStringIfKorean("비밀번호", "Password")))
+        layout.addView(field(getStringIfKorean("조직 (선택)", "Organization (optional)")))
 
         AlertDialog.Builder(this)
-            .setTitle("Generate Keystore")
+            .setTitle(getStringIfKorean("키스토어 생성", "Generate Keystore"))
             .setView(layout)
-            .setPositiveButton("Generate") { _, _ ->
+            .setPositiveButton(getStringIfKorean("생성", "Generate")) { _, _ ->
                 val keystoreFile = File(projectDir, "release.keystore")
                 generateDebugKeystore(keystoreFile)
-                tvOutput.append("Generated: release.keystore\n")
+                tvOutput.append(getStringIfKorean("생성됨: release.keystore\n", "Generated: release.keystore\n"))
             }
-            .setNegativeButton("Cancel", null)
+            .setNegativeButton(getStringIfKorean("취소", "Cancel"), null)
             .show()
     }
 
@@ -317,18 +317,18 @@ class ApkSigningActivity : AppCompatActivity() {
             }
         }
 
-        layout.addView(field("Keystore path"))
-        layout.addView(field("Store password", true))
-        layout.addView(field("Key alias"))
-        layout.addView(field("Key password", true))
+        layout.addView(field(getStringIfKorean("키스토어 경로", "Keystore path")))
+        layout.addView(field(getStringIfKorean("스토어 비밀번호", "Store password"), true))
+        layout.addView(field(getStringIfKorean("키 별칭", "Key alias")))
+        layout.addView(field(getStringIfKorean("키 비밀번호", "Key password"), true))
 
         AlertDialog.Builder(this)
-            .setTitle("Release Signing")
+            .setTitle(getStringIfKorean("릴리스 서명", "Release Signing"))
             .setView(layout)
-            .setPositiveButton("Sign") { _, _ ->
-                tvOutput.append("Release signing initiated...\n")
+            .setPositiveButton(getStringIfKorean("서명", "Sign")) { _, _ ->
+                tvOutput.append(getStringIfKorean("릴리스 서명을 시작합니다...\n", "Release signing initiated...\n"))
             }
-            .setNegativeButton("Cancel", null)
+            .setNegativeButton(getStringIfKorean("취소", "Cancel"), null)
             .show()
     }
 

@@ -62,8 +62,8 @@ class VariantSelector(private val context: Context) {
             // Provide defaults for projects without explicit variant config
             setVariants(
                 listOf(
-                    VariantChoice("debug", "Debug", "", true),
-                    VariantChoice("release", "Release", "", false)
+                    VariantChoice("debug", context.getStringIfKorean("디버그", "Debug"), "", true),
+                    VariantChoice("release", context.getStringIfKorean("릴리스", "Release"), "", false)
                 ),
                 model.activeVariant
             )
@@ -82,7 +82,7 @@ class VariantSelector(private val context: Context) {
         val sortedGroups = variantGroups.keys.sorted()
 
         val builder = AlertDialog.Builder(context)
-        builder.setTitle("Build Variant")
+        builder.setTitle(context.getStringIfKorean("빌드 variant", "Build Variant"))
 
         if (variantGroups.size <= 1) {
             // Simple list - no flavors
@@ -117,7 +117,7 @@ class VariantSelector(private val context: Context) {
             }
         }
 
-        builder.setNegativeButton("Cancel", null)
+        builder.setNegativeButton(context.getStringIfKorean("취소", "Cancel"), null)
         builder.show()
     }
 
@@ -133,9 +133,14 @@ class VariantSelector(private val context: Context) {
 
     private fun showNoVariantsDialog() {
         AlertDialog.Builder(context)
-            .setTitle("Build Variants")
-            .setMessage("No build variants found. Run Gradle Sync to detect variants.\n\nDefault: debug")
-            .setPositiveButton("OK", null)
+            .setTitle(context.getStringIfKorean("빌드 variant", "Build Variants"))
+            .setMessage(
+                context.getStringIfKorean(
+                    "빌드 variant를 찾을 수 없습니다. Gradle Sync를 실행하여 variant를 감지하세요.\n\n기본값: debug",
+                    "No build variants found. Run Gradle Sync to detect variants.\n\nDefault: debug"
+                )
+            )
+            .setPositiveButton(context.getStringIfKorean("OK", "OK"), null)
             .show()
     }
 

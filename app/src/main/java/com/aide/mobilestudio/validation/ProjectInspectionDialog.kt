@@ -8,6 +8,7 @@ import android.widget.ScrollView
 import android.widget.TextView
 import androidx.appcompat.app.AlertDialog
 import com.aide.mobilestudio.StudioUi
+import com.aide.mobilestudio.getStringIfKorean
 import java.io.File
 import java.util.Locale
 
@@ -46,7 +47,7 @@ object ProjectInspectionDialog {
             setTextColor(StudioUi.palette.textSoft)
         })
         val stageText = TextView(activity).apply {
-            text = "Preparing..."
+            text = activity.getStringIfKorean("준비 중...", "Preparing...")
             textSize = 13f
             setTextColor(StudioUi.palette.text)
             setPadding(0, dp(8), 0, dp(4))
@@ -106,12 +107,12 @@ object ProjectInspectionDialog {
         )
 
         val dialog = AlertDialog.Builder(activity)
-            .setTitle("Project Inspection")
+            .setTitle(activity.getStringIfKorean("프로젝트 검사", "Project Inspection"))
             .setView(rootLayout)
             .setCancelable(false)
-            .setNegativeButton("Cancel") { _, _ ->
+            .setNegativeButton(activity.getStringIfKorean("취소", "Cancel")) { _, _ ->
                 inspector.cancel()
-                stageText.text = "Cancelling..."
+                stageText.text = activity.getStringIfKorean("취소 중...", "Cancelling...")
             }
             .show()
 
@@ -159,9 +160,9 @@ object ProjectInspectionDialog {
         }
 
         val summary = buildString {
-            append("✖ ${report.errorCount} errors   ⚠ ${report.warningCount} warnings")
+            append(activity.getStringIfKorean("✖ 오류 ${report.errorCount}개   ⚠ 경고 ${report.warningCount}개", "✖ ${report.errorCount} errors   ⚠ ${report.warningCount} warnings"))
             append(String.format(Locale.US, "   %.1fs", report.durationMs / 1000.0))
-            if (report.cancelled) append(" (cancelled)")
+            if (report.cancelled) append(activity.getStringIfKorean(" (취소됨)", " (cancelled)"))
         }
         content.addView(TextView(activity).apply {
             text = summary
@@ -198,7 +199,7 @@ object ProjectInspectionDialog {
                 }
                 val location = issue.file?.let {
                     "${relativePath(report.projectRoot, it)}:${issue.line}:${issue.column}"
-                } ?: "(project)"
+                } ?: activity.getStringIfKorean("(프로젝트)", "(project)")
                 val row = TextView(activity).apply {
                     text = "${severitySymbol(issue.severity)} $location\n[${issue.errorCode}] ${issue.message}"
                     textSize = 12f
@@ -218,10 +219,13 @@ object ProjectInspectionDialog {
 
         val scroll = ScrollView(activity).apply { addView(content) }
         AlertDialog.Builder(activity)
-            .setTitle(if (report.cancelled) "Project Inspection (cancelled)" else "Project Inspection")
+            .setTitle(
+                if (report.cancelled) activity.getStringIfKorean("프로젝트 검사 (취소됨)", "Project Inspection (cancelled)")
+                else activity.getStringIfKorean("프로젝트 검사", "Project Inspection")
+            )
             .setView(scroll)
-            .setPositiveButton("Show in Problems") { _, _ -> onShowInProblems(report) }
-            .setNegativeButton("Close", null)
+            .setPositiveButton(activity.getStringIfKorean("문제 탭에서 보기", "Show in Problems")) { _, _ -> onShowInProblems(report) }
+            .setNegativeButton(activity.getStringIfKorean("닫기", "Close"), null)
             .show()
     }
 

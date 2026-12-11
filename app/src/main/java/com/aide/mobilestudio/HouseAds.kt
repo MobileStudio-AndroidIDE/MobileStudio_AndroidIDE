@@ -6,9 +6,8 @@ import android.content.Context
  * In-house ad rotation — no external SDK, no network calls, fully offline.
  *
  * Each ad is an app tip or feature promo shown in a dismissible banner.
- * Dismissing an ad hides it for [DISMISS_HOURS]; dismissal is persisted per
- * ad id in `mobilestudio_settings` under the `housead_dismissed_<id>` key so
- * the banner never nags more than once a day per creative.
+ * Dismissing an ad hides it permanently until Settings resets hidden tips.
+ * A global switch (`housead_enabled`) lets users turn all in-app tips off.
  *
  * Every creative carries an explicit EN/KO pair; other languages go through
  * [AppLanguage.literal] so the banners follow the app language like the rest
@@ -16,7 +15,7 @@ import android.content.Context
  */
 object HouseAds {
 
-    private const val DISMISS_HOURS = 24L
+    private const val DISABLED_UNTIL = Long.MAX_VALUE
 
     /**
      * Bumped whenever the dismissal set changes (dismiss / reset). The Compose
@@ -121,10 +120,11 @@ object HouseAds {
     )
 
     /**
-     * The ad to show right now, or null when every ad is currently dismissed.
-     * Rotates by day-of-epoch + weight so the creative changes daily.
+     * The ad to show right now, or null when dismissed or globally disabled.
+     * Rotation changes daily among creatives the user has not permanently hidden.
      */
     fun current(context: Context): Ad? {
+        if (!isEnabled(context)) return null
         val prefs = EditorSettings.prefs(context)
         val now = System.currentTimeMillis()
         val eligible = ADS.filter { ad ->
@@ -143,10 +143,30 @@ object HouseAds {
         return eligible.first()
     }
 
-    /** Hides [ad] for [DISMISS_HOURS]. */
+    /**
+     * True when creatives exist but every one of them is hidden. Banners can
+     * use this to offer a one-tap restore instead of silently disappearing.
+     */
+    fun allDismissed(context: Context): Boolean {
+        if (ADS.isEmpty()) return false
+        val prefs = EditorSettings.prefs(context)
+        val now = System.currentTimeMillis()
+        return ADS.none { ad -> now >= prefs.getLong("housead_dismissed_${ad.id}", 0L) }
+    }
+
+    /** Global switch for users who do not want in-app tips while working. */
+    fun isEnabled(context: Context): Boolean =
+        EditorSettings.prefs(context).getBoolean("housead_enabled", true)
+
+    fun setEnabled(context: Context, enabled: Boolean) {
+        EditorSettings.prefs(context).edit().putBoolean("housead_enabled", enabled).apply()
+        revision.value++
+    }
+
+    /** Hides [ad] until the user resets in-app tips. */
     fun dismiss(context: Context, ad: Ad) {
         EditorSettings.prefs(context).edit()
-            .putLong("housead_dismissed_${ad.id}", System.currentTimeMillis() + DISMISS_HOURS * 60 * 60 * 1000L)
+            .putLong("housead_dismissed_${ad.id}", DISABLED_UNTIL)
             .apply()
         revision.value++
     }

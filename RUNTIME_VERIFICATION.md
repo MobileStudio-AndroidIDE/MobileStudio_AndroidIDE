@@ -79,6 +79,68 @@ Final follow-up after the failed project-open attempt: logcat stayed clean (no c
     `AppLanguage.literalOffline`, and 30 static IDE messages were added to the
     Korean literal table. Only `EXE:`/`APK:` title prefixes remain untranslated
     on purpose (technical terms).
+13. **Shell message translation (new)** — `ShellMessageTranslator` renders
+    common shell messages in the app language, Ubuntu-style
+    (`No such file or directory` → `그런 파일이나 디렉터리가 없습니다`,
+    `died` → `죽음`, `Permission denied` → `권한이 거부되었습니다`). Applied only
+    on the terminal render path (`TerminalPane.appendOutput`) — AI tool output
+    is never translated, so the model always sees raw bytes. Toggle:
+    Settings → Terminal → `term_translate_messages` (default on).
+14. **What's New refreshed** — `MobileStudioVersion.txt` asset ( +
+    `VersionNoticeDialog.defaultContent` fallback) now describes the built-in AI
+    engine instead of OpenCode, and lists the current batch: shell translation,
+    slash autocomplete, subagent delegation, ad restore, drawer/AI-freeze/nested
+    -scroll fixes, 35-language expansion.
+15. **Slash commands (OpenCode-style)** — suggestion popup now FILLS the
+    composer with the selected command (trailing space) instead of executing
+    immediately, so arguments can be appended. Added `/agents` (agent picker)
+    and `/compact` (on-demand compaction) alongside the engine template
+    commands. Subagent/delegation machinery (`task` + `delegate` tools with the
+    orchestrator: parallel tasks, dependencies, background, model selection
+    across providers) already shipped and is unchanged.
+16. **Compaction banner (OpenCode-style)** — `OcCompaction.compact` now returns
+    `CompactResult(summary, inputTokens, outputTokens)`; the engine reports it
+    through the new `Listener.onCompactionDone`, and the AI workspace renders
+    `------- compaction 15.7K in 2.1K out -------` as a centered system bubble
+    after both manual (`/compact`, Compact chip) and automatic compaction. The
+    manual toasts also include the counts via `engine.lastCompactionStats`.
+17. **llama.cpp runtime false "Extraction incomplete" fixed** — release
+    archives differ in which ggml backends they ship; the check required
+    `libggml.so` + `libggml-hexagon.so` which the current archive does not
+    contain, so a perfectly usable runtime was rejected. `libsIn` now requires
+    only the core trio (`libllama.so`, `libggml-base.so`, `libggml-cpu.so`),
+    backend variants are optional, `runtimeLibDir` falls back to a full walk
+    of `versionDir`, and the error now lists the exact MISSING libs.
+18. **Copyable errors** — new `UiCopy` helper (`copy` / `enableLongPress`).
+    The llama.cpp runtime dialog buffers its full log and shows a
+    `Copy error` button on any ERROR line; status/log TextViews are
+    long-press-to-copy. The AI retry/error line is long-press-to-copy too.
+    Settings → Terminal gained the `term_translate_messages` toggle.
+19. **Terminal `maxHeight(-2)` crash fixed** — `drawRow` in `StudioShell`
+    built Compose `drawText` constraints from `canvasHeight − topLeft.y`;
+    the last partially-visible row (and scrollback rows drawn past the
+    bottom of a small pane) made that negative and threw
+    `IllegalArgumentException: maxHeight(-2) must be >= than minHeight(0)`.
+    Cells now skip when no room remains, boundary rows pass the remaining
+    area explicitly, and the scrollback draw count is clamped to what fits.
+20. **Supabase mojibake cleanup** — `SupabaseCommunityActivity` carried ~40
+    user-facing strings corrupted by a past encoding conversion (Greek /
+    Cyrillic / Arabic fragments shown verbatim to Korean users). The bytes
+    are not reversibly decodable, so each string was rewritten from context
+    with proper `getStringIfKorean` pairs (login dialog, room create/list,
+    SQL setup guide, attachment toasts). A repo-wide scan now finds no
+    remaining mojibake outside comments. Also fixed in the same pass:
+    `ShellMessageTranslator` single words (`died`/`Killed`/…) now use
+    word-boundary regexes so paths like `undecided` are never mangled, and
+    `UiCopy.copy` uses the offline literal lookup instead of the
+    network-capable `literal()` on the UI thread.
+21. **Full/Lite flavor split (verified)** — payloads moved to flavor-scoped
+    source dirs (`src/full/assets/layoutlib`, `src/python-science/`); see
+    `docs/OPTIONAL_PACKS.md`. `:app:assembleEditorFullDebug` (262 MB APK),
+    `:app:testEditorFullDebugUnitTest`, and compiles for
+    `editorLite`/`pythonFull` all pass. Remaining hardcoded-English scan:
+    only proper nouns (`Git`, `jadx`, `TODO / FIXME`, brand-prefixed
+    toasts) remain.
 
 ## Not fully verified (and why)
 
@@ -96,7 +158,7 @@ Final follow-up after the failed project-open attempt: logcat stayed clean (no c
 
 ```bash
 D="adb -s R3CX90JCHBX"
-$D install -r app/build/outputs/apk/editor/debug/app-editor-debug.apk
+$D install -r app/build/outputs/apk/editorFull/debug/app-editor-full-debug.apk
 $D logcat -c
 $D shell am start -n com.aide.mobilestudio/.SplashVideoActivity
 $D shell uiautomator dump /sdcard/ui.xml && $D pull /sdcard/ui.xml /tmp/ui.xml

@@ -57,7 +57,7 @@ class MTManagerActivity : AppCompatActivity() {
 
         // Header
         val header = TextView(this).apply {
-            text = "MT Manager - APK Editor"
+            text = getStringIfKorean("MT Manager - APK 편집기", "MT Manager - APK Editor")
             textSize = 18f
             setTypeface(null, android.graphics.Typeface.BOLD)
             setPadding(0, 0, 0, dp(8))
@@ -71,17 +71,17 @@ class MTManagerActivity : AppCompatActivity() {
             gravity = Gravity.CENTER_VERTICAL
             setPadding(0, 0, 0, dp(8))
         }
-        topBar.addView(makeBtn("Open APK") { pickApk() })
-        topBar.addView(makeBtn("Re-sign APK") { resignApk() })
-        topBar.addView(makeBtn("Verify Signature") { verifySignature() })
-        topBar.addView(makeBtn("Zipalign") { zipalignApk() })
-        topBar.addView(makeBtn("Split APK") { splitApk() })
-        topBar.addView(makeBtn("Merge APK") { mergeApk() })
-        topBar.addView(makeBtn("Edit Permissions") { editPermissions() })
-        topBar.addView(makeBtn("Search Strings") { searchStrings() })
-        topBar.addView(makeBtn("Smali Viewer") { showSmaliViewer() })
+        topBar.addView(makeBtn(getStringIfKorean("APK 열기", "Open APK")) { pickApk() })
+        topBar.addView(makeBtn(getStringIfKorean("APK 재서명", "Re-sign APK")) { resignApk() })
+        topBar.addView(makeBtn(getStringIfKorean("서명 확인", "Verify Signature")) { verifySignature() })
+        topBar.addView(makeBtn(getStringIfKorean("Zipalign", "Zipalign")) { zipalignApk() })
+        topBar.addView(makeBtn(getStringIfKorean("APK 분할", "Split APK")) { splitApk() })
+        topBar.addView(makeBtn(getStringIfKorean("APK 병합", "Merge APK")) { mergeApk() })
+        topBar.addView(makeBtn(getStringIfKorean("권한 편집", "Edit Permissions")) { editPermissions() })
+        topBar.addView(makeBtn(getStringIfKorean("문자열 검색", "Search Strings")) { searchStrings() })
+        topBar.addView(makeBtn(getStringIfKorean("Smali 보기", "Smali Viewer")) { showSmaliViewer() })
         topBar.addView(makeBtn("resources.arsc") { openArsc() })
-        topBar.addView(makeBtn("Archive Viewer") { openArchiveViewer() })
+        topBar.addView(makeBtn(getStringIfKorean("압축 파일 보기", "Archive Viewer")) { openArchiveViewer() })
         rootContainer.addView(topBar)
 
         pathBar = TextView(this).apply {
@@ -99,7 +99,7 @@ class MTManagerActivity : AppCompatActivity() {
         if (apkPath != null) {
             openApk(File(apkPath))
         } else {
-            pathBar.text = "Select an APK file to begin"
+            pathBar.text = getStringIfKorean("시작할 APK 파일을 선택하세요", "Select an APK file to begin")
         }
     }
 
@@ -119,7 +119,7 @@ class MTManagerActivity : AppCompatActivity() {
             addCategory(Intent.CATEGORY_OPENABLE)
             type = "application/vnd.android.package-archive"
         }
-        startActivityForResult(Intent.createChooser(intent, "Select APK"), 1001)
+        startActivityForResult(Intent.createChooser(intent, getStringIfKorean("APK 선택", "Select APK")), 1001)
     }
 
     private fun uriToPath(uri: Uri): String? {
@@ -155,7 +155,7 @@ class MTManagerActivity : AppCompatActivity() {
             }
             zip.close()
         } catch (e: Exception) {
-            Toast.makeText(this, "Failed to read APK: ${e.message}", Toast.LENGTH_SHORT).show()
+            Toast.makeText(this, getStringIfKorean("APK를 읽지 못했습니다: ${e.message}", "Failed to read APK: ${e.message}"), Toast.LENGTH_SHORT).show()
         }
     }
 
@@ -177,7 +177,7 @@ class MTManagerActivity : AppCompatActivity() {
             setTextColor(Color.parseColor("#F0F6FC"))
         })
         row.addView(TextView(this).apply {
-            text = if (isDir) "dir" else humanSize(size)
+            text = if (isDir) getStringIfKorean("폴더", "dir") else humanSize(size)
             textSize = 11f
             setTextColor(Color.parseColor("#8B949E"))
         })
@@ -233,12 +233,12 @@ class MTManagerActivity : AppCompatActivity() {
                 // Write back to APK (simple re-zip not implemented here; show message)
                 Toast.makeText(
                     this,
-                    "Edited: $entryName\nSave changes manually via re-sign.",
+                    getStringIfKorean("편집함: $entryName\n변경 사항은 재서명으로 직접 저장하세요.", "Edited: $entryName\nSave changes manually via re-sign."),
                     Toast.LENGTH_SHORT
                 ).show()
             }
         } catch (e: Exception) {
-            Toast.makeText(this, "Failed to read entry: ${e.message}", Toast.LENGTH_SHORT).show()
+            Toast.makeText(this, getStringIfKorean("항목을 읽지 못했습니다: ${e.message}", "Failed to read entry: ${e.message}"), Toast.LENGTH_SHORT).show()
         }
     }
 
@@ -246,7 +246,7 @@ class MTManagerActivity : AppCompatActivity() {
         val fileText = try {
             file.readText(Charsets.UTF_8)
         } catch (_: Exception) {
-            "(binary file - cannot edit as text)"
+            getStringIfKorean("(바이너리 파일 - 텍스트로 편집할 수 없음)", "(binary file - cannot edit as text)")
         }
         val scroll = ScrollView(this)
         val et = EditText(this).apply {
@@ -261,19 +261,19 @@ class MTManagerActivity : AppCompatActivity() {
         }
         scroll.addView(et)
         AlertDialog.Builder(this)
-            .setTitle("Edit: $title")
+            .setTitle(getStringIfKorean("편집: $title", "Edit: $title"))
             .setView(scroll)
-            .setPositiveButton("Save") { _, _ ->
+            .setPositiveButton(getStringIfKorean("저장", "Save")) { _, _ ->
                 val newText = et.text.toString()
                 try {
                     file.writeText(newText, Charsets.UTF_8)
                     onSave(newText.toByteArray(Charsets.UTF_8))
-                    Toast.makeText(this, "Saved", Toast.LENGTH_SHORT).show()
+                    Toast.makeText(this, getStringIfKorean("저장했습니다", "Saved"), Toast.LENGTH_SHORT).show()
                 } catch (e: Exception) {
-                    Toast.makeText(this, "Save failed: ${e.message}", Toast.LENGTH_SHORT).show()
+                    Toast.makeText(this, getStringIfKorean("저장 실패: ${e.message}", "Save failed: ${e.message}"), Toast.LENGTH_SHORT).show()
                 }
             }
-            .setNegativeButton("Cancel", null)
+            .setNegativeButton(getStringIfKorean("취소", "Cancel"), null)
             .show()
     }
 
@@ -287,21 +287,21 @@ class MTManagerActivity : AppCompatActivity() {
             setPadding(dp(16), dp(16), dp(16), dp(16))
         }
         layout.addView(TextView(this).apply {
-            text = "Re-sign APK"
+            text = getStringIfKorean("APK 재서명", "Re-sign APK")
             setTextColor(Color.parseColor("#F0F6FC"))
             textSize = 14f
             setTypeface(null, android.graphics.Typeface.BOLD)
             setPadding(0, 0, 0, dp(8))
         })
         val keystoreInput = EditText(this).apply {
-            hint = "Keystore path (optional, leave empty for debug)"
+            hint = getStringIfKorean("키스토어 경로 (선택, 비우면 디버그 키 사용)", "Keystore path (optional, leave empty for debug)")
             setPadding(dp(8), dp(8), dp(8), dp(8))
             setTextColor(Color.parseColor("#F0F6FC"))
             setHintTextColor(Color.parseColor("#8B949E"))
             background = android.graphics.drawable.ColorDrawable(Color.parseColor("#2A2A35"))
         }
         val aliasInput = EditText(this).apply {
-            hint = "Alias (optional)"
+            hint = getStringIfKorean("별칭 (선택)", "Alias (optional)")
             setPadding(dp(8), dp(8), dp(8), dp(8))
             setTextColor(Color.parseColor("#F0F6FC"))
             setHintTextColor(Color.parseColor("#8B949E"))
@@ -310,9 +310,9 @@ class MTManagerActivity : AppCompatActivity() {
         layout.addView(keystoreInput)
         layout.addView(aliasInput)
         AlertDialog.Builder(this)
-            .setTitle("Re-sign APK")
+            .setTitle(getStringIfKorean("APK 재서명", "Re-sign APK"))
             .setView(layout)
-            .setPositiveButton("Sign") { _, _ ->
+            .setPositiveButton(getStringIfKorean("서명", "Sign")) { _, _ ->
                 val ks = keystoreInput.text.toString().trim()
                 val alias = aliasInput.text.toString().trim()
                 thread(isDaemon = true) {
@@ -333,18 +333,18 @@ class MTManagerActivity : AppCompatActivity() {
                         handler.post {
                             Toast.makeText(
                                 this@MTManagerActivity,
-                                "Signed: ${outFile.absolutePath}",
+                                getStringIfKorean("서명했습니다: ${outFile.absolutePath}", "Signed: ${outFile.absolutePath}"),
                                 Toast.LENGTH_LONG
                             ).show()
                         }
                     } catch (e: Exception) {
                         handler.post {
-                            Toast.makeText(this@MTManagerActivity, "Sign failed: ${e.message}", Toast.LENGTH_SHORT).show()
+                            Toast.makeText(this@MTManagerActivity, getStringIfKorean("서명 실패: ${e.message}", "Sign failed: ${e.message}"), Toast.LENGTH_SHORT).show()
                         }
                     }
                 }
             }
-            .setNegativeButton("Cancel", null)
+            .setNegativeButton(getStringIfKorean("취소", "Cancel"), null)
             .show()
     }
 
@@ -356,7 +356,7 @@ class MTManagerActivity : AppCompatActivity() {
         try {
             val zip = ZipFile(apk)
             val manifestEntry = zip.getEntry("AndroidManifest.xml") ?: run {
-                Toast.makeText(this, "AndroidManifest.xml not found", Toast.LENGTH_SHORT).show()
+                Toast.makeText(this, getStringIfKorean("AndroidManifest.xml을 찾을 수 없습니다", "AndroidManifest.xml not found"), Toast.LENGTH_SHORT).show()
                 return
             }
             val input = zip.getInputStream(manifestEntry)
@@ -366,10 +366,10 @@ class MTManagerActivity : AppCompatActivity() {
             val tempFile = File(cacheDir, "AndroidManifest.xml")
             tempFile.writeBytes(bytes)
             openTextEditor(tempFile, "AndroidManifest.xml") { _ ->
-                Toast.makeText(this, "Manifest edited. Re-sign to apply.", Toast.LENGTH_SHORT).show()
+                Toast.makeText(this, getStringIfKorean("매니페스트를 편집했습니다. 적용하려면 재서명하세요.", "Manifest edited. Re-sign to apply."), Toast.LENGTH_SHORT).show()
             }
         } catch (e: Exception) {
-            Toast.makeText(this, "Failed: ${e.message}", Toast.LENGTH_SHORT).show()
+            Toast.makeText(this, getStringIfKorean("실패: ${e.message}", "Failed: ${e.message}"), Toast.LENGTH_SHORT).show()
         }
     }
 
@@ -378,16 +378,16 @@ class MTManagerActivity : AppCompatActivity() {
     // ============================================================
     private fun searchStrings() {
         val input = EditText(this).apply {
-            hint = "Search string (e.g. class name, permission)"
+            hint = getStringIfKorean("검색할 문자열 (예: 클래스 이름, 권한)", "Search string (e.g. class name, permission)")
             setPadding(dp(8), dp(8), dp(8), dp(8))
             setTextColor(Color.parseColor("#F0F6FC"))
             setHintTextColor(Color.parseColor("#8B949E"))
             background = android.graphics.drawable.ColorDrawable(Color.parseColor("#2A2A35"))
         }
         AlertDialog.Builder(this)
-            .setTitle("Search in APK")
+            .setTitle(getStringIfKorean("APK 내 검색", "Search in APK"))
             .setView(input)
-            .setPositiveButton("Search") { _, _ ->
+            .setPositiveButton(getStringIfKorean("검색", "Search")) { _, _ ->
                 val query = input.text.toString().trim()
                 if (query.isEmpty()) return@setPositiveButton
                 thread(isDaemon = true) {
@@ -411,14 +411,14 @@ class MTManagerActivity : AppCompatActivity() {
                     } catch (_: Exception) {}
                     handler.post {
                         if (results.isEmpty()) {
-                            Toast.makeText(this@MTManagerActivity, "No matches", Toast.LENGTH_SHORT).show()
+                            Toast.makeText(this@MTManagerActivity, getStringIfKorean("일치하는 항목이 없습니다", "No matches"), Toast.LENGTH_SHORT).show()
                         } else {
                             showSearchResults(results)
                         }
                     }
                 }
             }
-            .setNegativeButton("Cancel", null)
+            .setNegativeButton(getStringIfKorean("취소", "Cancel"), null)
             .show()
     }
 
@@ -434,9 +434,9 @@ class MTManagerActivity : AppCompatActivity() {
             })
         }
         AlertDialog.Builder(this)
-            .setTitle("Search Results (${results.size})")
+            .setTitle(getStringIfKorean("검색 결과 (${results.size})", "Search Results (${results.size})"))
             .setView(list)
-            .setPositiveButton("OK", null)
+            .setPositiveButton(getStringIfKorean("확인", "OK"), null)
             .show()
     }
 
@@ -461,9 +461,9 @@ class MTManagerActivity : AppCompatActivity() {
     private fun splitApk() {
         val apk = currentApk ?: return
         AlertDialog.Builder(this)
-            .setTitle("Split APK")
-            .setMessage("Split by density (hdpi, xhdpi, xxhdpi, xxxhdpi)?\nOutput: ${apk.parentFile.absolutePath}")
-            .setPositiveButton("Split") { _, _ ->
+            .setTitle(getStringIfKorean("APK 분할", "Split APK"))
+            .setMessage(getStringIfKorean("밀도(hdpi, xhdpi, xxhdpi, xxxhdpi) 기준으로 분할할까요?\n출력: ${apk.parentFile.absolutePath}", "Split by density (hdpi, xhdpi, xxhdpi, xxxhdpi)?\nOutput: ${apk.parentFile.absolutePath}"))
+            .setPositiveButton(getStringIfKorean("분할", "Split")) { _, _ ->
                 thread(isDaemon = true) {
                     try {
                         val outDir = File(apk.parentFile, "${apk.nameWithoutExtension}_split")
@@ -494,16 +494,16 @@ class MTManagerActivity : AppCompatActivity() {
                             pw.close()
                         }
                         handler.post {
-                            Toast.makeText(this@MTManagerActivity, "Split to: $outDir", Toast.LENGTH_LONG).show()
+                            Toast.makeText(this@MTManagerActivity, getStringIfKorean("분할됨: $outDir", "Split to: $outDir"), Toast.LENGTH_LONG).show()
                         }
                     } catch (e: Exception) {
                         handler.post {
-                            Toast.makeText(this@MTManagerActivity, "Split failed: ${e.message}", Toast.LENGTH_SHORT).show()
+                            Toast.makeText(this@MTManagerActivity, getStringIfKorean("분할 실패: ${e.message}", "Split failed: ${e.message}"), Toast.LENGTH_SHORT).show()
                         }
                     }
                 }
             }
-            .setNegativeButton("Cancel", null)
+            .setNegativeButton(getStringIfKorean("취소", "Cancel"), null)
             .show()
     }
 
@@ -515,13 +515,13 @@ class MTManagerActivity : AppCompatActivity() {
         val dir = apk.parentFile
         val splits = dir.listFiles()?.filter { it.name.endsWith(".apk") && it.name.contains("_split") } ?: emptyList()
         if (splits.isEmpty()) {
-            Toast.makeText(this, "No split APKs found in same folder", Toast.LENGTH_SHORT).show()
+            Toast.makeText(this, getStringIfKorean("같은 폴더에서 분할 APK를 찾지 못했습니다", "No split APKs found in same folder"), Toast.LENGTH_SHORT).show()
             return
         }
         AlertDialog.Builder(this)
-            .setTitle("Merge Split APKs")
+            .setTitle(getStringIfKorean("분할 APK 병합", "Merge Split APKs"))
             .setMessage(splits.joinToString("\n") { it.name })
-            .setPositiveButton("Merge") { _, _ ->
+            .setPositiveButton(getStringIfKorean("병합", "Merge")) { _, _ ->
                 thread(isDaemon = true) {
                     try {
                         val outFile = File(dir, "${apk.nameWithoutExtension}_merged.apk")
@@ -531,16 +531,16 @@ class MTManagerActivity : AppCompatActivity() {
                         splits.forEach { pw.println("  - ${it.name}") }
                         pw.close()
                         handler.post {
-                            Toast.makeText(this@MTManagerActivity, "Merged: ${outFile.absolutePath}", Toast.LENGTH_LONG).show()
+                            Toast.makeText(this@MTManagerActivity, getStringIfKorean("병합했습니다: ${outFile.absolutePath}", "Merged: ${outFile.absolutePath}"), Toast.LENGTH_LONG).show()
                         }
                     } catch (e: Exception) {
                         handler.post {
-                            Toast.makeText(this@MTManagerActivity, "Merge failed: ${e.message}", Toast.LENGTH_SHORT).show()
+                            Toast.makeText(this@MTManagerActivity, getStringIfKorean("병합 실패: ${e.message}", "Merge failed: ${e.message}"), Toast.LENGTH_SHORT).show()
                         }
                     }
                 }
             }
-            .setNegativeButton("Cancel", null)
+            .setNegativeButton(getStringIfKorean("취소", "Cancel"), null)
             .show()
     }
 
@@ -552,7 +552,7 @@ class MTManagerActivity : AppCompatActivity() {
             addCategory(Intent.CATEGORY_OPENABLE)
             type = "*/*"
         }
-        startActivityForResult(Intent.createChooser(intent, "Select Archive"), 1002)
+        startActivityForResult(Intent.createChooser(intent, getStringIfKorean("압축 파일 선택", "Select Archive")), 1002)
     }
 
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
@@ -561,7 +561,7 @@ class MTManagerActivity : AppCompatActivity() {
             data?.data?.let { uri ->
                 val path = uriToPath(uri)
                 if (path != null) openApk(File(path))
-                else Toast.makeText(this, "Cannot access APK", Toast.LENGTH_SHORT).show()
+                else Toast.makeText(this, getStringIfKorean("APK에 접근할 수 없습니다", "Cannot access APK"), Toast.LENGTH_SHORT).show()
             }
         } else if (requestCode == 1002 && resultCode == RESULT_OK) {
             data?.data?.let { uri ->
@@ -571,7 +571,7 @@ class MTManagerActivity : AppCompatActivity() {
                     if (f.name.endsWith(".zip") || f.name.endsWith(".tar.gz") || f.name.endsWith(".tar") || f.name.endsWith(".gz")) {
                         showArchiveContents(f)
                     } else {
-                        Toast.makeText(this, "Not a supported archive", Toast.LENGTH_SHORT).show()
+                        Toast.makeText(this, getStringIfKorean("지원하지 않는 압축 파일입니다", "Not a supported archive"), Toast.LENGTH_SHORT).show()
                     }
                 }
             }
@@ -582,7 +582,7 @@ class MTManagerActivity : AppCompatActivity() {
         val scroll = ScrollView(this)
         val list = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         val title = TextView(this).apply {
-            text = "Archive: ${archive.name}"
+            text = getStringIfKorean("압축 파일: ${archive.name}", "Archive: ${archive.name}")
             textSize = 16f
             setTypeface(null, android.graphics.Typeface.BOLD)
             setPadding(dp(10), dp(10), dp(10), dp(10))
@@ -605,7 +605,7 @@ class MTManagerActivity : AppCompatActivity() {
                 zip.close()
             } else {
                 list.addView(TextView(this).apply {
-                    text = "Tar archive viewing requires external tar binary."
+                    text = getStringIfKorean("Tar 압축 파일을 보려면 외부 tar 바이너리가 필요합니다.", "Tar archive viewing requires external tar binary.")
                     textSize = 12f
                     setPadding(dp(10), dp(10), dp(10), dp(10))
                     setTextColor(Color.parseColor("#8B949E"))
@@ -613,7 +613,7 @@ class MTManagerActivity : AppCompatActivity() {
             }
         } catch (e: Exception) {
             list.addView(TextView(this).apply {
-                text = "Error: ${e.message}"
+                text = getStringIfKorean("오류: ${e.message}", "Error: ${e.message}")
                 textSize = 12f
                 setTextColor(Color.parseColor("#FB6464"))
                 setPadding(dp(10), dp(10), dp(10), dp(10))
@@ -621,9 +621,9 @@ class MTManagerActivity : AppCompatActivity() {
         }
         scroll.addView(list)
         AlertDialog.Builder(this)
-            .setTitle("Archive Contents")
+            .setTitle(getStringIfKorean("압축 파일 내용", "Archive Contents"))
             .setView(scroll)
-            .setPositiveButton("Close", null)
+            .setPositiveButton(getStringIfKorean("닫기", "Close"), null)
             .show()
     }
 
@@ -645,21 +645,21 @@ class MTManagerActivity : AppCompatActivity() {
             zip.close()
 
             if (smaliFiles.isEmpty()) {
-                Toast.makeText(this, "No smali files found", Toast.LENGTH_SHORT).show()
+                Toast.makeText(this, getStringIfKorean("smali 파일이 없습니다", "No smali files found"), Toast.LENGTH_SHORT).show()
                 return
             }
 
             val items = smaliFiles.toTypedArray()
             AlertDialog.Builder(this)
-                .setTitle("Smali Files (${smaliFiles.size})")
+                .setTitle(getStringIfKorean("Smali 파일 (${smaliFiles.size})", "Smali Files (${smaliFiles.size})"))
                 .setItems(items) { _, which ->
                     val name = items[which]
                     extractAndEditApkEntry(apk, name)
                 }
-                .setNegativeButton("Close", null)
+                .setNegativeButton(getStringIfKorean("닫기", "Close"), null)
                 .show()
         } catch (e: Exception) {
-            Toast.makeText(this, "Failed: ${e.message}", Toast.LENGTH_SHORT).show()
+            Toast.makeText(this, getStringIfKorean("실패: ${e.message}", "Failed: ${e.message}"), Toast.LENGTH_SHORT).show()
         }
     }
 
@@ -678,15 +678,15 @@ class MTManagerActivity : AppCompatActivity() {
 
                 handler.post {
                     val dialog = AlertDialog.Builder(this@MTManagerActivity)
-                        .setTitle("Zipalign Result")
-                        .setMessage(if (out.isNotBlank()) out else "zipalign not available")
-                        .setPositiveButton("OK", null)
+                        .setTitle(getStringIfKorean("Zipalign 결과", "Zipalign Result"))
+                        .setMessage(if (out.isNotBlank()) out else getStringIfKorean("zipalign을 사용할 수 없습니다", "zipalign not available"))
+                        .setPositiveButton(getStringIfKorean("확인", "OK"), null)
                         .create()
                     dialog.show()
                 }
             } catch (e: Exception) {
                 handler.post {
-                    Toast.makeText(this@MTManagerActivity, "Zipalign failed: ${e.message}", Toast.LENGTH_SHORT).show()
+                    Toast.makeText(this@MTManagerActivity, getStringIfKorean("Zipalign 실패: ${e.message}", "Zipalign failed: ${e.message}"), Toast.LENGTH_SHORT).show()
                 }
             }
         }
@@ -700,7 +700,7 @@ class MTManagerActivity : AppCompatActivity() {
         try {
             val zip = ZipFile(apk)
             val entry = zip.getEntry("resources.arsc") ?: run {
-                Toast.makeText(this, "resources.arsc not found", Toast.LENGTH_SHORT).show()
+                Toast.makeText(this, getStringIfKorean("resources.arsc를 찾을 수 없습니다", "resources.arsc not found"), Toast.LENGTH_SHORT).show()
                 return
             }
             val input = zip.getInputStream(entry)
@@ -712,10 +712,10 @@ class MTManagerActivity : AppCompatActivity() {
             tempFile.writeBytes(bytes)
 
             openTextEditor(tempFile, "resources.arsc") { _ ->
-                Toast.makeText(this, "resources.arsc viewed. Re-sign to apply changes.", Toast.LENGTH_SHORT).show()
+                Toast.makeText(this, getStringIfKorean("resources.arsc를 확인했습니다. 변경 사항 적용하려면 재서명하세요.", "resources.arsc viewed. Re-sign to apply changes."), Toast.LENGTH_SHORT).show()
             }
         } catch (e: Exception) {
-            Toast.makeText(this, "Failed: ${e.message}", Toast.LENGTH_SHORT).show()
+            Toast.makeText(this, getStringIfKorean("실패: ${e.message}", "Failed: ${e.message}"), Toast.LENGTH_SHORT).show()
         }
     }
 
@@ -734,15 +734,15 @@ class MTManagerActivity : AppCompatActivity() {
 
                 handler.post {
                     val dialog = AlertDialog.Builder(this@MTManagerActivity)
-                        .setTitle("Signature Verification")
-                        .setMessage(if (out.isNotBlank()) out else "apksigner not available or APK is unsigned")
-                        .setPositiveButton("OK", null)
+                        .setTitle(getStringIfKorean("서명 검증", "Signature Verification"))
+                        .setMessage(if (out.isNotBlank()) out else getStringIfKorean("apksigner를 사용할 수 없거나 APK에 서명되어 있지 않습니다", "apksigner not available or APK is unsigned"))
+                        .setPositiveButton(getStringIfKorean("확인", "OK"), null)
                         .create()
                     dialog.show()
                 }
             } catch (e: Exception) {
                 handler.post {
-                    Toast.makeText(this@MTManagerActivity, "Verify failed: ${e.message}", Toast.LENGTH_SHORT).show()
+                    Toast.makeText(this@MTManagerActivity, getStringIfKorean("검증 실패: ${e.message}", "Verify failed: ${e.message}"), Toast.LENGTH_SHORT).show()
                 }
             }
         }

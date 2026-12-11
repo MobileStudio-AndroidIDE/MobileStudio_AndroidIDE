@@ -119,7 +119,10 @@ object AiUiKit {
             text = label
             setTextColor(StudioUi.palette.textSoft)
             textSize = StudioUi.TypeSmall
+            gravity = Gravity.CENTER_VERTICAL
             background = rippleContent(context, StudioUi.palette.surface2, context.dp(8))
+            // Keep the compact glyph/padding, but expose a full-height touch target.
+            minimumHeight = context.dp(48)
             setPadding(context.dp(10), context.dp(5), context.dp(10), context.dp(5))
             setOnClickListener(onClick)
         }

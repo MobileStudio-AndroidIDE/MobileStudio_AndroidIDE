@@ -114,6 +114,14 @@ class OcEngine(private val context: Context) : EngineBridge {
     interface Listener {
         fun onMessage(text: String, isComplete: Boolean)
         fun onThinking(status: String)
+
+        /**
+         * A compaction finished. [inputTokens] is the estimate of the
+         * conversation that was compressed, [outputTokens] the estimate of the
+         * summary that replaced it — surfaces render the OpenCode-style
+         * "------- compaction 15.7K in 2.1K out -------" banner from this.
+         */
+        fun onCompactionDone(inputTokens: Int, outputTokens: Int) {}
         /** Live reasoning text of the current turn (accumulated so far). */
         fun onReasoning(text: String) {}
         /** Reasoning of the current turn ended (response text or a tool started). */
@@ -2180,12 +2188,21 @@ class OcEngine(private val context: Context) : EngineBridge {
                 return sb.toString().ifBlank { null }
             }
         }
-        OcCompaction.compact(
+        val result = OcCompaction.compact(
             session.id, session, store, modelJsonOf(model), false, llm,
             agent.model?.let { JSONObject().put("ref", it) },
         )
-        listener?.onMessage("[conversation compacted]", true)
+        if (result == null) {
+            listener?.onMessage("[compaction failed — no summary produced]", true)
+        } else {
+            lastCompactionStats = result.inputTokens to result.outputTokens
+            listener?.onCompactionDone(result.inputTokens, result.outputTokens)
+        }
     }
+
+    /** Token counts of the most recent successful compaction (in, out). */
+    var lastCompactionStats: Pair<Int, Int>? = null
+        private set
 
     private suspend fun maybeGenerateTitle(session: OcSessionStore.Session, firstResponse: String) {
         if (session.id.startsWith("subagent-")) return

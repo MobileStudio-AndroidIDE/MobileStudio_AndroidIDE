@@ -231,7 +231,7 @@ printf("x = %d\\n", x);"""
                 ViewGroup.LayoutParams.MATCH_PARENT, dp(38)
             )
             addView(TextView(host).apply {
-                text = "Tools"
+                text = getStringIfKorean("도구", "Tools")
                 textSize = 14f
                 setTextColor(StudioUi.color(StudioUi.Text))
                 layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
@@ -326,7 +326,7 @@ printf("x = %d\\n", x);"""
     private fun buildSidebar() {
         sidebar.removeAllViews()
         sidebar.addView(TextView(this).apply {
-            text = "TOOLS"
+            text = getStringIfKorean("도구", "TOOLS")
             textSize = 11f
             setTypeface(null, Typeface.BOLD)
             setTextColor(StudioUi.color(StudioUi.TextSoft))
@@ -706,8 +706,8 @@ printf("x = %d\\n", x);"""
         val isInstalled = godotBinary.exists() && godotBinary.isFile
 
         card.addView(TextView(host).apply {
-            text = if (isInstalled) "Godot Engine installed at toolchain/godot/"
-            else "Godot Engine not installed"
+            text = if (isInstalled) getStringIfKorean("Godot Engine이 toolchain/godot/에 설치됨", "Godot Engine installed at toolchain/godot/")
+            else getStringIfKorean("Godot Engine이 설치되지 않았습니다", "Godot Engine not installed")
             textSize = 13f
             typeface = Typeface.DEFAULT_BOLD
             setTextColor(if (isInstalled) StudioUi.color(StudioUi.Green) else StudioUi.color(StudioUi.Text))
@@ -715,7 +715,7 @@ printf("x = %d\\n", x);"""
         })
 
         card.addView(TextView(host).apply {
-            text = "Godot 4.x game engine for Android game development"
+            text = getStringIfKorean("Android 게임 개발용 Godot 4.x 게임 엔진", "Godot 4.x game engine for Android game development")
             textSize = 11f
             setTextColor(StudioUi.color(StudioUi.TextSoft))
             setPadding(0, 0, 0, dp(12))
@@ -1398,12 +1398,12 @@ printf("x = %d\\n", x);"""
                 setPadding(0, 0, 0, dp(4))
             }
 
-        card.addView(row("google-services plugin", hasPlugin,
-            if (hasPlugin) "applied" else "not applied"))
-        card.addView(row("google-services.json", json != null,
-            json?.let { shortPath(it.absolutePath) } ?: "missing in app/"))
-        card.addView(row("Firebase dependencies", depCount > 0,
-            if (depCount > 0) "$depCount declared" else "none declared"))
+        card.addView(row(getStringIfKorean("google-services 플러그인", "google-services plugin"), hasPlugin,
+            if (hasPlugin) getStringIfKorean("적용됨", "applied") else getStringIfKorean("미적용", "not applied")))
+        card.addView(row(getStringIfKorean("google-services.json", "google-services.json"), json != null,
+            json?.let { shortPath(it.absolutePath) } ?: getStringIfKorean("app/에 없음", "missing in app/")))
+        card.addView(row(getStringIfKorean("Firebase 의존성", "Firebase dependencies"), depCount > 0,
+            if (depCount > 0) getStringIfKorean("${depCount}개 선언됨", "$depCount declared") else getStringIfKorean("선언되지 않음", "none declared")))
 
         card.addView(spacer(dp(8)))
         card.addView(LinearLayout(this).apply {
@@ -2010,7 +2010,7 @@ try {
             setHintTextColor(StudioUi.color(StudioUi.Muted))
             background = StudioUi.inputBg(host)
             setPadding(dp(8), dp(6), dp(8), dp(6))
-            hint = "Groovy snippet"
+            hint = getStringIfKorean("Groovy 스니펫", "Groovy snippet")
             setText(groovySnippetPrefs().getString("groovy", DEFAULT_GROOVY_SNIPPET))
             setSelection(text.length)
         }
@@ -2140,7 +2140,7 @@ try {
             setHintTextColor(StudioUi.color(StudioUi.Muted))
             background = StudioUi.inputBg(host)
             setPadding(dp(8), dp(6), dp(8), dp(6))
-            hint = "C++ snippet"
+            hint = getStringIfKorean("C++ 스니펫", "C++ snippet")
             setText(clingSnippetPrefs().getString("cling", DEFAULT_CLING_SNIPPET))
             setSelection(text.length)
         }
@@ -3069,7 +3069,10 @@ try {
         card.addView(sectionTitle("Runtime Tools"))
         val toolList = RuntimeToolsInstaller.ALL_TOOLS.values.joinToString(", ") { it.name }
         card.addView(TextView(this).apply {
-            text = "$toolList: ${if (installed) "installed" else "not installed"}"
+            text = getStringIfKorean(
+                "$toolList: ${if (installed) "설치됨" else "설치 안 됨"}",
+                "$toolList: ${if (installed) "installed" else "not installed"}",
+            )
             textSize = 12f
             setTextColor(StudioUi.color(if (installed) StudioUi.Green else StudioUi.Muted))
             setPadding(0, 0, 0, dp(8))
@@ -4317,8 +4320,8 @@ try {
             val freeMb = StorageHelper.getFreeDiskMb(host)
             val sizeMb = if (totalBytes > 0) (totalBytes / 1024.0 / 1024.0) else -1.0
             val message = buildString {
-                if (sizeMb > 0) append("Download size: %.2f GB\n".format(sizeMb / 1024.0))
-                append("Free space: ${freeMb}MB\n\nContinue?")
+                if (sizeMb > 0) append(getStringIfKorean("다운로드 크기: %.2f GB\n", "Download size: %.2f GB\n").format(sizeMb / 1024.0))
+                append(getStringIfKorean("여유 공간: ${freeMb}MB\n\n계속하시겠습니까?", "Free space: ${freeMb}MB\n\nContinue?"))
             }
 
             withContext(Dispatchers.Main) {
@@ -4700,9 +4703,9 @@ try {
         val libDir = File(cmakeDir, "lib")
 
         AlertDialog.Builder(this).apply {
-            setTitle("Reinstall ARM64 cmake")
-            setMessage("This will re-download and reinstall cmake + ninja from Termux.\nProceed?")
-            setPositiveButton("Reinstall") { _, _ ->
+            setTitle(getStringIfKorean("ARM64 cmake 재설치", "Reinstall ARM64 cmake"))
+            setMessage(getStringIfKorean("Termux에서 cmake + ninja를 다시 내려받아 재설치합니다.\n계속하시겠습니까?", "This will re-download and reinstall cmake + ninja from Termux.\nProceed?"))
+            setPositiveButton(getStringIfKorean("재설치", "Reinstall")) { _, _ ->
                 scope.launch(Dispatchers.IO) {
                     withContext(Dispatchers.Main) { toast("Reinstalling ARM64 cmake...") }
                     try {
@@ -4754,7 +4757,7 @@ try {
                     }
                 }
             }
-            setNegativeButton("Cancel", null)
+            setNegativeButton(getStringIfKorean("취소", "Cancel"), null)
             show()
         }
     }
@@ -5436,7 +5439,7 @@ try {
     private fun downloadUpdate(info: AppUpdateManager.UpdateInfo) {
         val isKo = AppLanguage.isKorean(this)
         val progress = AlertDialog.Builder(this)
-            .setTitle("Downloading ${info.latestTag}")
+            .setTitle(getStringIfKorean("${info.latestTag} 다운로드 중", "Downloading ${info.latestTag}"))
                 .setMessage(if (isKo) "다운로드 중..." else "Downloading...")
             .setCancelable(false)
             .show()
@@ -5449,9 +5452,9 @@ try {
                     progress.dismiss()
                     if (!success) {
                         AlertDialog.Builder(this)
-                            .setTitle("Update Failed")
-                            .setMessage(error ?: "Unknown error")
-                            .setPositiveButton("OK") { d, _ -> d.dismiss() }
+                            .setTitle(getStringIfKorean("업데이트 실패", "Update Failed"))
+                            .setMessage(error ?: getStringIfKorean("알 수 없는 오류", "Unknown error"))
+                            .setPositiveButton(getStringIfKorean("확인", "OK")) { d, _ -> d.dismiss() }
                             .show()
                     }
                 }

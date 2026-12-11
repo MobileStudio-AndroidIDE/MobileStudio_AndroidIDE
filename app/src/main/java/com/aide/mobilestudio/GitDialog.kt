@@ -58,10 +58,10 @@ class GitDialog(
             orientation = LinearLayout.HORIZONTAL
             gravity = android.view.Gravity.CENTER_VERTICAL
         }
-        statusBtn = actionButton("\uD83D\uDCC5 Status") { run("git status -s") }
-        logBtn = actionButton("\uD83D\uDDE5 Log") { run("git log --oneline -15") }
-        addBtn = actionButton("\u002B\u002B Add") { run("git add -A && git status -s") }
-        commitBtn = actionButton("\u2713 Commit") { onCommit() }
+        statusBtn = actionButton("\uD83D\uDCC5 " + context.getStringIfKorean("상태", "Status")) { run("git status -s") }
+        logBtn = actionButton("\uD83D\uDDE5 " + context.getStringIfKorean("로그", "Log")) { run("git log --oneline -15") }
+        addBtn = actionButton("\u002B\u002B " + context.getStringIfKorean("추가", "Add")) { run("git add -A && git status -s") }
+        commitBtn = actionButton("\u2713 " + context.getStringIfKorean("커밋", "Commit")) { onCommit() }
         diffBtn = actionButton("\u2260 Diff") { run("git diff") }
         listOf(statusBtn, logBtn, addBtn, commitBtn, diffBtn).forEach { btn ->
             actions.addView(btn, LinearLayout.LayoutParams(0, dp(40), 1f).apply {
@@ -75,10 +75,10 @@ class GitDialog(
             orientation = LinearLayout.HORIZONTAL
             gravity = android.view.Gravity.CENTER_VERTICAL
         }
-        pullBtn = actionButton("\u2193 Pull") { run("git pull") }
-        pushBtn = actionButton("\u2191 Push") { run("git push") }
-        branchBtn = actionButton("+ Branch") { promptNewBranch() }
-        checkoutBtn = actionButton("\u2192 Checkout") { promptCheckoutBranch() }
+        pullBtn = actionButton("\u2193 " + context.getStringIfKorean("가져오기", "Pull")) { run("git pull") }
+        pushBtn = actionButton("\u2191 " + context.getStringIfKorean("푸시", "Push")) { run("git push") }
+        branchBtn = actionButton("+ " + context.getStringIfKorean("브랜치", "Branch")) { promptNewBranch() }
+        checkoutBtn = actionButton("\u2192 " + context.getStringIfKorean("체크아웃", "Checkout")) { promptCheckoutBranch() }
         listOf(pullBtn, pushBtn, branchBtn, checkoutBtn).forEach { btn ->
             actions2.addView(btn, LinearLayout.LayoutParams(0, dp(40), 1f).apply {
                 marginEnd = dp(4)
@@ -90,7 +90,7 @@ class GitDialog(
 
         // Commit message input
         msgInput = EditText(context).apply {
-            hint = "Commit message..."
+            hint = context.getStringIfKorean("커밋 메시지...", "Commit message...")
             textSize = 12f
             setSingleLine(true)
             setTextColor(StudioUi.palette.text)
@@ -111,7 +111,10 @@ class GitDialog(
             setPadding(dp(8), dp(8), dp(8), dp(8))
             setTextIsSelectable(true)
             background = StudioUi.rounded(context, fill = StudioUi.Ink, radiusDp = 6)
-            text = "> Git: ${projectDir?.name ?: "no project"}\nUse Status / Log / Diff / Add / Commit.\nGit must be installed and in PATH."
+            text = context.getStringIfKorean(
+                "> Git: ${projectDir?.name ?: "프로젝트 없음"}\n상태 / 로그 / Diff / 추가 / 커밋을 사용하세요.\nGit이 설치되어 PATH에 있어야 합니다.",
+                "> Git: ${projectDir?.name ?: "no project"}\nUse Status / Log / Diff / Add / Commit.\nGit must be installed and in PATH."
+            )
         }
         scroll.addView(outputView)
         root.addView(scroll, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f).apply {
@@ -119,9 +122,9 @@ class GitDialog(
         })
 
         dialog = android.app.AlertDialog.Builder(context)
-            .setTitle("Git - ${projectDir?.name ?: "no project"}")
+            .setTitle(context.getStringIfKorean("Git - ${projectDir?.name ?: "프로젝트 없음"}", "Git - ${projectDir?.name ?: "no project"}"))
             .setView(root)
-            .setNegativeButton("Close", null)
+            .setNegativeButton(context.getStringIfKorean("닫기", "Close"), null)
             .create()
         dialog.show()
 
@@ -155,11 +158,11 @@ class GitDialog(
         android.app.AlertDialog.Builder(context)
             .setTitle(title)
             .setView(wrapper)
-            .setPositiveButton("OK") { _, _ ->
+            .setPositiveButton(context.getStringIfKorean("OK", "OK")) { _, _ ->
                 val value = input.text.toString().trim()
                 if (value.isNotEmpty()) onConfirm(value)
             }
-            .setNegativeButton("Cancel", null)
+            .setNegativeButton(context.getStringIfKorean("취소", "Cancel"), null)
             .show()
     }
 
@@ -167,7 +170,10 @@ class GitDialog(
         if (name.matches(Regex("""[A-Za-z0-9._/-]+""")) && !name.contains("..")) name else null
 
     private fun promptNewBranch() {
-        promptInput("New Branch", "branch name") { raw ->
+        promptInput(
+            context.getStringIfKorean("새 브랜치", "New Branch"),
+            context.getStringIfKorean("브랜치 이름", "branch name")
+        ) { raw ->
             val name = safeBranchName(raw.replace(' ', '-'))
             if (name == null) {
                 appendLine("> Invalid branch name: $raw")
@@ -178,7 +184,10 @@ class GitDialog(
     }
 
     private fun promptCheckoutBranch() {
-        promptInput("Checkout Branch", "branch name") { raw ->
+        promptInput(
+            context.getStringIfKorean("브랜치 체크아웃", "Checkout Branch"),
+            context.getStringIfKorean("브랜치 이름", "branch name")
+        ) { raw ->
             val name = safeBranchName(raw)
             if (name == null) {
                 appendLine("> Invalid branch name: $raw")

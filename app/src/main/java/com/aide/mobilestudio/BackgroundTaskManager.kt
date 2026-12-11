@@ -51,14 +51,17 @@ class BackgroundTaskManager(private val context: Context) {
         val running = currentTask
         return if (running != null) {
             val elapsed = (System.currentTimeMillis() - running.startTime) / 1000
-            "Running: ${running.tasks.joinToString(" ")} (${elapsed}s)"
+            context.getStringIfKorean(
+                "실행 중: ${running.tasks.joinToString(" ")} (${elapsed}초)",
+                "Running: ${running.tasks.joinToString(" ")} (${elapsed}s)"
+            )
         } else {
             val last = history.lastOrNull()
             if (last != null) {
                 val sdf = SimpleDateFormat("HH:mm", Locale.getDefault())
                 val time = sdf.format(Date(last.startTime))
-                val status = if (last.success) "OK" else "FAIL"
-                "Last: $time $status"
+                val status = if (last.success) context.getStringIfKorean("성공", "OK") else context.getStringIfKorean("실패", "FAIL")
+                context.getStringIfKorean("마지막: $time $status", "Last: $time $status")
             } else ""
         }
     }
@@ -75,10 +78,10 @@ class BackgroundTaskManager(private val context: Context) {
         if (currentTask != null) {
             val running = currentTask!!
             val elapsed = (System.currentTimeMillis() - running.startTime) / 1000
-            root.addView(sectionLabel("Currently Running"))
-            root.addView(taskRow("Tasks", running.tasks.joinToString(" ")))
-            root.addView(taskRow("Project", running.projectDir.name))
-            root.addView(taskRow("Elapsed", "${elapsed}s"))
+            root.addView(sectionLabel(context.getStringIfKorean("실행 중", "Currently Running")))
+            root.addView(taskRow(context.getStringIfKorean("작업", "Tasks"), running.tasks.joinToString(" ")))
+            root.addView(taskRow(context.getStringIfKorean("프로젝트", "Project"), running.projectDir.name))
+            root.addView(taskRow(context.getStringIfKorean("경과", "Elapsed"), context.getStringIfKorean("${elapsed}초", "${elapsed}s")))
             root.addView(View(context).apply {
                 layoutParams = LinearLayout.LayoutParams(
                     LinearLayout.LayoutParams.MATCH_PARENT, 1
@@ -88,12 +91,14 @@ class BackgroundTaskManager(private val context: Context) {
         }
 
         if (history.isNotEmpty()) {
-            root.addView(sectionLabel("Build History"))
+            root.addView(sectionLabel(context.getStringIfKorean("빌드 기록", "Build History")))
             for (record in history.reversed()) {
                 val sdf = SimpleDateFormat("HH:mm:ss", Locale.getDefault())
                 val time = sdf.format(Date(record.startTime))
-                val duration = if (record.endTime > 0) "${(record.endTime - record.startTime) / 1000}s" else "running"
-                val status = if (record.success) "\u2714 OK" else "\u2716 FAIL"
+                val duration = if (record.endTime > 0)
+                    context.getStringIfKorean("${(record.endTime - record.startTime) / 1000}초", "${(record.endTime - record.startTime) / 1000}s")
+                else context.getStringIfKorean("실행 중", "running")
+                val status = if (record.success) context.getStringIfKorean("\u2714 성공", "\u2714 OK") else context.getStringIfKorean("\u2716 실패", "\u2716 FAIL")
                 val statusColor = if (record.success) "#46C07D" else "#F05C5C"
 
                 val entry = LinearLayout(context).apply {
@@ -121,7 +126,7 @@ class BackgroundTaskManager(private val context: Context) {
             }
         } else if (currentTask == null) {
             root.addView(TextView(context).apply {
-                text = "No build history yet."
+                text = context.getStringIfKorean("빌드 기록이 아직 없습니다.", "No build history yet.")
                 textSize = 12f
                 setTextColor(StudioUi.color(StudioUi.TextSoft))
                 setPadding(0, dp(16), 0, 0)
@@ -134,12 +139,12 @@ class BackgroundTaskManager(private val context: Context) {
         }
 
         AlertDialog.Builder(context)
-            .setTitle("Background Builds")
+            .setTitle(context.getStringIfKorean("백그라운드 빌드", "Background Builds"))
             .setView(scroll)
-            .setPositiveButton("Close", null)
+            .setPositiveButton(context.getStringIfKorean("닫기", "Close"), null)
             .apply {
                 if (history.isNotEmpty()) {
-                    setNegativeButton("Clear History") { _, _ ->
+                    setNegativeButton(context.getStringIfKorean("기록 지우기", "Clear History")) { _, _ ->
                         history.clear()
                     }
                 }

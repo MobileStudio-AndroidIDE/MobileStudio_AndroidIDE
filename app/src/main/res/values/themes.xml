@@ -61,14 +61,14 @@
     </style>
 
     <style name="MsDialogButton.Positive" parent="Widget.Material3.Button.TextButton">
-        <item name="android:textColor">#58A6FF</item>
+        <item name="android:textColor">@color/ms_dialog_accent</item>
         <item name="android:textStyle">bold</item>
     </style>
     <style name="MsDialogButton.Negative" parent="Widget.Material3.Button.TextButton">
-        <item name="android:textColor">#3FB950</item>
+        <item name="android:textColor">@color/ms_dialog_cancel</item>
     </style>
     <style name="MsDialogButton.Neutral" parent="Widget.Material3.Button.TextButton">
-        <item name="android:textColor">#F85149</item>
+        <item name="android:textColor">@color/ms_dialog_danger</item>
     </style>
 
     <style name="Theme.MobileStudio.Inner" parent="Theme.MobileStudio">

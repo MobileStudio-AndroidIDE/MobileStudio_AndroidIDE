@@ -56,9 +56,9 @@ class ProjectSettingsActivity : AppCompatActivity() {
     private fun render() {
         container.removeAllViews()
 
-        header("Project Settings: ${projectDir.name}")
+        header(getStringIfKorean("프로젝트 설정: ${projectDir.name}", "Project Settings: ${projectDir.name}"))
 
-        section("Build Tools Versions")
+        section(getStringIfKorean("빌드 도구 버전", "Build Tools Versions"))
         
         versionRow(ToolchainManager.Kind.JDK)
         versionRow(ToolchainManager.Kind.GRADLE)
@@ -68,7 +68,7 @@ class ProjectSettingsActivity : AppCompatActivity() {
 
         gap()
 
-        section("Shell & Notifications")
+        section(getStringIfKorean("셸 및 알림", "Shell & Notifications"))
         
         val vibrationEnabled = PermissionNotifier.isVibrationEnabled(this)
         val vibrationRow = LinearLayout(this).apply {
@@ -77,7 +77,7 @@ class ProjectSettingsActivity : AppCompatActivity() {
             setPadding(0, 10, 0, 10)
         }
         val vibLabel = TextView(this).apply {
-            text = "Permission Request Vibration"
+            text = getStringIfKorean("권한 요청 진동", "Permission Request Vibration")
             setTextColor(StudioUi.color(StudioUi.TextSoft))
             textSize = 14f
             layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
@@ -95,7 +95,7 @@ class ProjectSettingsActivity : AppCompatActivity() {
         gap()
 
         val btnRecommended = Button(this).apply {
-            text = "Update all to Recommended Versions"
+            text = getStringIfKorean("권장 버전으로 모두 업데이트", "Update all to Recommended Versions")
             studioButton(StudioUi.ButtonPrimary, StudioUi.ActiveBlue)
             setOnClickListener { confirmUpdateToRecommended() }
         }
@@ -104,7 +104,7 @@ class ProjectSettingsActivity : AppCompatActivity() {
         gap()
         
         val btnSync = Button(this).apply {
-            text = "Sync build files now"
+            text = getStringIfKorean("지금 빌드 파일 동기화", "Sync build files now")
             studioButton(StudioUi.ButtonNormal, StudioUi.TextSoft)
             setOnClickListener { 
                 syncProjectBuildFiles()
@@ -128,7 +128,7 @@ class ProjectSettingsActivity : AppCompatActivity() {
             layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
         }
 
-        val current = toolchain.activeVersion(kind) ?: "Not set"
+        val current = toolchain.activeVersion(kind) ?: getStringIfKorean("설정 안 됨", "Not set")
         val value = TextView(this).apply {
             text = current
             setTextColor(Color.WHITE)
@@ -138,7 +138,7 @@ class ProjectSettingsActivity : AppCompatActivity() {
         }
 
         val btnChange = Button(this).apply {
-            text = "Change"
+            text = getStringIfKorean("변경", "Change")
             studioButton(StudioUi.ButtonNormal, StudioUi.Text)
             layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, 40.dp())
             setOnClickListener { showVersionPicker(kind) }
@@ -153,19 +153,19 @@ class ProjectSettingsActivity : AppCompatActivity() {
     private fun showVersionPicker(kind: ToolchainManager.Kind) {
         val versions = toolchain.availableVersions(kind)
         val dialog = AlertDialog.Builder(this)
-            .setTitle("Select ${kind.displayName}")
+            .setTitle(getStringIfKorean("${kind.displayName} 선택", "Select ${kind.displayName}"))
             .setItems(versions.toTypedArray()) { _, which ->
                 val selected = versions[which]
                 if (toolchain.setActiveVersion(kind, selected)) {
                     render()
                     checkCompatibility(kind, selected)
                 } else {
-                    Toast.makeText(this, "$selected is not installed", Toast.LENGTH_SHORT).show()
+                    Toast.makeText(this, getStringIfKorean("${selected}이(가) 설치되어 있지 않습니다", "$selected is not installed"), Toast.LENGTH_SHORT).show()
                 }
             }
-            .setNegativeButton("Cancel", null)
+            .setNegativeButton(getStringIfKorean("취소", "Cancel"), null)
             .create()
-            
+
         dialog.setOnShowListener {
             dialog.getButton(AlertDialog.BUTTON_NEGATIVE)?.setTextColor(StudioUi.color(StudioUi.TextSoft))
         }
@@ -185,11 +185,14 @@ class ProjectSettingsActivity : AppCompatActivity() {
 
         if (updates.isNotEmpty()) {
             val dialog = AlertDialog.Builder(this)
-                .setTitle("Recommended Updates")
-                .setMessage("Based on your change to $version, we recommend these versions for best compatibility:\n\n" + 
-                    updates.joinToString("\n") + "\n\nApply these changes now?")
-                .setPositiveButton("Apply All", null)
-                .setNegativeButton("Keep Current", null)
+                .setTitle(getStringIfKorean("권장 업데이트", "Recommended Updates"))
+                .setMessage(getStringIfKorean(
+                    "$version(으)로 변경하셨으므로 최상의 호환성을 위해 다음 버전을 권장합니다:\n\n" +
+                        updates.joinToString("\n") + "\n\n지금 변경 사항을 적용하시겠습니까?",
+                    "Based on your change to $version, we recommend these versions for best compatibility:\n\n" +
+                        updates.joinToString("\n") + "\n\nApply these changes now?"))
+                .setPositiveButton(getStringIfKorean("모두 적용", "Apply All"), null)
+                .setNegativeButton(getStringIfKorean("현재 유지", "Keep Current"), null)
                 .create()
                 
             dialog.setOnShowListener {
@@ -200,7 +203,7 @@ class ProjectSettingsActivity : AppCompatActivity() {
                 
                 okBtn.setOnClickListener {
                     val progress = AlertDialog.Builder(this@ProjectSettingsActivity)
-                        .setMessage("Syncing project files...")
+                        .setMessage(getStringIfKorean("프로젝트 파일 동기화 중...", "Syncing project files..."))
                         .setCancelable(false)
                         .show()
 
@@ -231,16 +234,24 @@ class ProjectSettingsActivity : AppCompatActivity() {
         val currentGradle = toolchain.activeVersion(ToolchainManager.Kind.GRADLE)
         
         val dialog = AlertDialog.Builder(this)
-            .setTitle("Update to Recommended Stack")
-            .setMessage("This will update all build tools to the latest recommended stable versions:\n\n" +
-                "JDK: ${recommended.jdk}\n" +
-                "Gradle: ${recommended.gradle}\n" +
-                "SDK: ${recommended.sdk}\n" +
-                "NDK: ${recommended.ndk}\n" +
-                "CMake: ${recommended.cmake}\n\n" +
-                "Confirm update?")
-            .setPositiveButton("Update", null)
-            .setNegativeButton("Cancel", null)
+            .setTitle(getStringIfKorean("권장 스택으로 업데이트", "Update to Recommended Stack"))
+            .setMessage(getStringIfKorean(
+                "모든 빌드 도구를 최신 권장 안정 버전으로 업데이트합니다:\n\n" +
+                    "JDK: ${recommended.jdk}\n" +
+                    "Gradle: ${recommended.gradle}\n" +
+                    "SDK: ${recommended.sdk}\n" +
+                    "NDK: ${recommended.ndk}\n" +
+                    "CMake: ${recommended.cmake}\n\n" +
+                    "업데이트하시겠습니까?",
+                "This will update all build tools to the latest recommended stable versions:\n\n" +
+                    "JDK: ${recommended.jdk}\n" +
+                    "Gradle: ${recommended.gradle}\n" +
+                    "SDK: ${recommended.sdk}\n" +
+                    "NDK: ${recommended.ndk}\n" +
+                    "CMake: ${recommended.cmake}\n\n" +
+                    "Confirm update?"))
+            .setPositiveButton(getStringIfKorean("업데이트", "Update"), null)
+            .setNegativeButton(getStringIfKorean("취소", "Cancel"), null)
             .create()
 
         dialog.setOnShowListener {
@@ -255,7 +266,7 @@ class ProjectSettingsActivity : AppCompatActivity() {
                 
                 fun trySet(kind: ToolchainManager.Kind, ver: String) {
                     if (!toolchain.setActiveVersion(kind, ver)) {
-                        results.add("${kind.displayName}: $ver (not installed)")
+                        results.add(getStringIfKorean("${kind.displayName}: $ver (설치되어 있지 않음)", "${kind.displayName}: $ver (not installed)"))
                     }
                 }
 
@@ -266,7 +277,7 @@ class ProjectSettingsActivity : AppCompatActivity() {
                 trySet(ToolchainManager.Kind.SDK, recommended.sdk)
                 
                 val progress = AlertDialog.Builder(this@ProjectSettingsActivity)
-                    .setMessage("Syncing project files...")
+                    .setMessage(getStringIfKorean("프로젝트 파일 동기화 중...", "Syncing project files..."))
                     .setCancelable(false)
                     .show()
 
@@ -279,10 +290,13 @@ class ProjectSettingsActivity : AppCompatActivity() {
                         dialog.dismiss()
                         if (results.isNotEmpty()) {
                             AlertDialog.Builder(this@ProjectSettingsActivity)
-                                .setTitle("Update Partial")
-                                .setMessage("Project build files updated to the recommended stack, but some tools could not be activated on this device because they are not installed yet:\n\n" +
-                                    results.joinToString("\n") + "\n\nPlease go to Build Tools to download them.")
-                                .setPositiveButton("OK", null)
+                                .setTitle(getStringIfKorean("부분 업데이트됨", "Update Partial"))
+                                .setMessage(getStringIfKorean(
+                                    "프로젝트 빌드 파일은 권장 스택으로 업데이트되었지만, 아직 설치되지 않은 일부 도구는 이 기기에서 활성화할 수 없습니다:\n\n" +
+                                        results.joinToString("\n") + "\n\n빌드 도구에서 다운로드해 주세요.",
+                                    "Project build files updated to the recommended stack, but some tools could not be activated on this device because they are not installed yet:\n\n" +
+                                        results.joinToString("\n") + "\n\nPlease go to Build Tools to download them."))
+                                .setPositiveButton(getStringIfKorean("확인", "OK"), null)
                                 .show()
                         } else {
                             Toast.makeText(this@ProjectSettingsActivity, getStringIfKorean("프로젝트 도구가 성공적으로 업데이트되었습니다", "Project tools updated successfully"), Toast.LENGTH_SHORT).show()

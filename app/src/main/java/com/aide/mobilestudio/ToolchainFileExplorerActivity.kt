@@ -122,7 +122,7 @@ class ToolchainFileExplorerActivity : AppCompatActivity(), ContextMenuUtils.File
 
         fun startExePicker(activity: androidx.appcompat.app.AppCompatActivity, requestCode: Int, startDir: File) {
             activity.startActivityForResult(Intent(activity, ToolchainFileExplorerActivity::class.java).apply {
-                putExtra(EXTRA_TITLE, "Select .exe to run")
+                putExtra(EXTRA_TITLE, activity.getStringIfKorean(".exe 실행 파일 선택", "Select .exe to run"))
                 putExtra(EXTRA_PATH, startDir.absolutePath)
                 putExtra(EXTRA_SELECTABLE, true)
                 putExtra(EXTRA_PICK_EXE, true)
@@ -189,7 +189,7 @@ class ToolchainFileExplorerActivity : AppCompatActivity(), ContextMenuUtils.File
         val ide = LocalIdeColors.current
 
         IdeMainLayout(
-            title = titleText ?: "Select ${kind.displayName} path",
+            title = titleText ?: getStringIfKorean("${kind.displayName} 경로 선택", "Select ${kind.displayName} path"),
             subtitle = currentPath,
             subtitleMono = true,
             showBack = true,
@@ -199,38 +199,38 @@ class ToolchainFileExplorerActivity : AppCompatActivity(), ContextMenuUtils.File
                 IdeDrawerMenu(
                     listOf(
                         IdeMenuGroup(
-                            "File",
+                            getStringIfKorean("파일", "File"),
                             buildList {
                                 if (selectionAllowed && !pickExeMode) {
-                                    add(IdeMenuItem("Use this folder", onClick = { useCurrentDirectory() }))
+                                    add(IdeMenuItem(getStringIfKorean("이 폴더 사용", "Use this folder"), onClick = { useCurrentDirectory() }))
                                 }
-                                add(IdeMenuItem("New folder", onClick = { showNewFolderDialog() }))
-                                add(IdeMenuItem("Upload files", onClick = { pickFilesToUpload() }))
+                                add(IdeMenuItem(getStringIfKorean("새 폴더", "New folder"), onClick = { showNewFolderDialog() }))
+                                add(IdeMenuItem(getStringIfKorean("파일 업로드", "Upload files"), onClick = { pickFilesToUpload() }))
                                 add(
                                     if (canPaste) {
-                                        IdeMenuItem("Paste", onClick = { pasteIntoCurrentDirectory() })
+                                        IdeMenuItem(getStringIfKorean("붙여넣기", "Paste"), onClick = { pasteIntoCurrentDirectory() })
                                     } else {
-                                        IdeMenuItem("Paste")
+                                        IdeMenuItem(getStringIfKorean("붙여넣기", "Paste"))
                                     },
                                 )
-                                add(IdeMenuItem("Compress to zip", onClick = { zipCurrentDirectory() }))
-                                add(IdeMenuItem("Refresh", onClick = { refreshDirectory() }))
+                                add(IdeMenuItem(getStringIfKorean("zip으로 압축", "Compress to zip"), onClick = { zipCurrentDirectory() }))
+                                add(IdeMenuItem(getStringIfKorean("새로고침", "Refresh"), onClick = { refreshDirectory() }))
                             },
                         ),
                         IdeMenuGroup(
-                            "View",
+                            getStringIfKorean("보기", "View"),
                             listOf(
-                                IdeMenuItem("Sort by name", checked = sortMode == 0, onClick = { sortMode = 0 }),
-                                IdeMenuItem("Sort by size", checked = sortMode == 1, onClick = { sortMode = 1 }),
-                                IdeMenuItem("Sort by modified", checked = sortMode == 2, onClick = { sortMode = 2 }),
-                                IdeMenuItem("Hidden files", checked = showHidden, onClick = { showHidden = !showHidden }),
+                                IdeMenuItem(getStringIfKorean("이름순 정렬", "Sort by name"), checked = sortMode == 0, onClick = { sortMode = 0 }),
+                                IdeMenuItem(getStringIfKorean("크기순 정렬", "Sort by size"), checked = sortMode == 1, onClick = { sortMode = 1 }),
+                                IdeMenuItem(getStringIfKorean("수정일순 정렬", "Sort by modified"), checked = sortMode == 2, onClick = { sortMode = 2 }),
+                                IdeMenuItem(getStringIfKorean("숨김 파일", "Hidden files"), checked = showHidden, onClick = { showHidden = !showHidden }),
                             ),
                         ),
                         IdeMenuGroup(
-                            "Navigate",
+                            getStringIfKorean("이동", "Navigate"),
                             listOf(
-                                IdeMenuItem("Up one level", onClick = { navigateUp() }),
-                                IdeMenuItem("App data", onClick = {
+                                IdeMenuItem(getStringIfKorean("상위 폴더로", "Up one level"), onClick = { navigateUp() }),
+                                IdeMenuItem(getStringIfKorean("앱 데이터", "App data"), onClick = {
                                     currentDir = File(applicationInfo.dataDir)
                                     refreshDirectory()
                                 }),
@@ -240,13 +240,13 @@ class ToolchainFileExplorerActivity : AppCompatActivity(), ContextMenuUtils.File
                                         refreshDirectory()
                                     }
                                 }),
-                                IdeMenuItem("Downloads", onClick = {
+                                IdeMenuItem(getStringIfKorean("다운로드", "Downloads"), onClick = {
                                     if (requestExternalStorageAccess()) {
                                         currentDir = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS)
                                         refreshDirectory()
                                     }
                                 }),
-                                IdeMenuItem("Tools", onClick = {
+                                IdeMenuItem(getStringIfKorean("도구", "Tools"), onClick = {
                                     currentDir = File(filesDir, "toolchain")
                                     refreshDirectory()
                                 }),
@@ -257,14 +257,14 @@ class ToolchainFileExplorerActivity : AppCompatActivity(), ContextMenuUtils.File
             },
             topActions = {
                 if (selectionAllowed && !pickExeMode) {
-                    IdeAction(text = "Use folder", onClick = { useCurrentDirectory() }, primary = true)
+                    IdeAction(text = getStringIfKorean("폴더 사용", "Use folder"), onClick = { useCurrentDirectory() }, primary = true)
                 }
                 IdeAction(
-                    text = "Paste",
+                    text = getStringIfKorean("붙여넣기", "Paste"),
                     onClick = { pasteIntoCurrentDirectory() },
                     enabled = clipboardFile != null || clipboardText != null,
                 )
-                IdeAction(text = "More", onClick = { showDirectoryMenu() }, iconRes = R.drawable.ic_ide_more, iconSize = 16.dp)
+                IdeAction(text = getStringIfKorean("더보기", "More"), onClick = { showDirectoryMenu() }, iconRes = R.drawable.ic_ide_more, iconSize = 16.dp)
             },
             secondaryActions = {
                 IdeIconButton(
@@ -274,14 +274,14 @@ class ToolchainFileExplorerActivity : AppCompatActivity(), ContextMenuUtils.File
                     contentDescription = "Refresh",
                 )
                 IdeAction(
-                    text = "New Folder",
+                    text = getStringIfKorean("새 폴더", "New Folder"),
                     onClick = { showNewFolderDialog() },
                     primary = false,
                     iconRes = R.drawable.ic_ide_add,
                     iconSize = 16.dp,
                 )
                 IdeAction(
-                    text = "Upload",
+                    text = getStringIfKorean("업로드", "Upload"),
                     onClick = { pickFilesToUpload() },
                     primary = false,
                     iconRes = R.drawable.ic_ide_upload,
@@ -303,10 +303,10 @@ class ToolchainFileExplorerActivity : AppCompatActivity(), ContextMenuUtils.File
                         )
                     },
                     right = {
-                        Text("${visibleFiles.size} items", style = IdeMono.log, color = ide.muted)
+                        Text(getStringIfKorean("${visibleFiles.size}개 항목", "${visibleFiles.size} items"), style = IdeMono.log, color = ide.muted)
                         if (isBusy) {
                             Spacer(Modifier.width(IdeDimens.space4))
-                            Text("working…", style = IdeMono.log, color = ide.accent)
+                            Text(getStringIfKorean("작업 중…", "working…"), style = IdeMono.log, color = ide.accent)
                         }
                     },
                 )
@@ -338,7 +338,7 @@ class ToolchainFileExplorerActivity : AppCompatActivity(), ContextMenuUtils.File
                 horizontalArrangement = Arrangement.spacedBy(IdeDimens.space3),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                IdeChip("App") {
+                IdeChip(getStringIfKorean("앱", "App")) {
                     currentDir = File(applicationInfo.dataDir)
                     refreshDirectory()
                 }
@@ -348,11 +348,11 @@ class ToolchainFileExplorerActivity : AppCompatActivity(), ContextMenuUtils.File
                         refreshDirectory()
                     }
                 }
-                IdeChip("Tools") {
+                IdeChip(getStringIfKorean("도구", "Tools")) {
                     currentDir = File(filesDir, "toolchain")
                     refreshDirectory()
                 }
-                IdeChip("Downloads") {
+                IdeChip(getStringIfKorean("다운로드", "Downloads")) {
                     if (requestExternalStorageAccess()) {
                         currentDir = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS)
                         refreshDirectory()
@@ -378,7 +378,7 @@ class ToolchainFileExplorerActivity : AppCompatActivity(), ContextMenuUtils.File
                         modifier = Modifier.fillMaxSize(),
                     )
                     Spacer(Modifier.width(IdeDimens.space4))
-                    IdeAction(text = "Paste here", onClick = { pasteIntoCurrentDirectory() })
+                    IdeAction(text = getStringIfKorean("여기에 붙여넣기", "Paste here"), onClick = { pasteIntoCurrentDirectory() })
                 }
             }
 
@@ -387,8 +387,8 @@ class ToolchainFileExplorerActivity : AppCompatActivity(), ContextMenuUtils.File
             Box(Modifier.weight(1f).fillMaxWidth()) {
                 if (visibleFiles.isEmpty()) {
                     IdeEmptyState(
-                        title = "Empty folder",
-                        hint = "The folder has no readable entries, or access was denied.",
+                        title = getStringIfKorean("빈 폴더", "Empty folder"),
+                        hint = getStringIfKorean("읽을 수 있는 항목이 없거나 접근이 거부된 폴더입니다.", "The folder has no readable entries, or access was denied."),
                     )
                 } else {
                     LazyColumn(Modifier.fillMaxSize()) {
@@ -555,10 +555,10 @@ class ToolchainFileExplorerActivity : AppCompatActivity(), ContextMenuUtils.File
         val validation = if (selectionAllowed) validatePath(kind, currentDir) else null
         statusOk = validation == null
         statusText = when {
-            pickExeMode -> "Tap any .exe file to run it. Long-press for copy, move, rename, delete, or permissions."
-            !selectionAllowed -> "Tap a folder to open it. Long-press or tap the menu button for copy, move, delete, rename, permissions, extract, APK install, or JAR run."
-            validation == null -> "OK: This folder can be used as ${kind.displayName}."
-            else -> "WARN: $validation"
+            pickExeMode -> getStringIfKorean(".exe 파일을 탭하면 실행됩니다. 길게 눌러 복사, 이동, 이름 바꾸기, 삭제 또는 권한을 사용할 수 있습니다.", "Tap any .exe file to run it. Long-press for copy, move, rename, delete, or permissions.")
+            !selectionAllowed -> getStringIfKorean("폴더를 탭하면 열립니다. 길게 누르거나 메뉴 버튼으로 복사, 이동, 삭제, 이름 바꾸기, 권한, 압축 해제, APK 설치, JAR 실행을 할 수 있습니다.", "Tap a folder to open it. Long-press or tap the menu button for copy, move, delete, rename, permissions, extract, APK install, or JAR run.")
+            validation == null -> getStringIfKorean("확인: 이 폴더는 ${kind.displayName}로 사용할 수 있습니다.", "OK: This folder can be used as ${kind.displayName}.")
+            else -> getStringIfKorean("경고: $validation", "WARN: $validation")
         }
         visibleFiles = currentDir.listFiles()
             ?.filter { showHidden || !it.name.startsWith(".") }
@@ -576,14 +576,14 @@ class ToolchainFileExplorerActivity : AppCompatActivity(), ContextMenuUtils.File
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
             if (Environment.isExternalStorageManager()) return true
             AlertDialog.Builder(this)
-                .setTitle("Storage Access Required")
-                .setMessage("This feature requires access to manage all files. Grant permission in Settings.")
-                .setPositiveButton("Open Settings") { _, _ ->
+                .setTitle(getStringIfKorean("저장소 접근 권한 필요", "Storage Access Required"))
+                .setMessage(getStringIfKorean("이 기능에는 모든 파일 관리 권한이 필요합니다. 설정에서 권한을 허용해 주세요.", "This feature requires access to manage all files. Grant permission in Settings."))
+                .setPositiveButton(getStringIfKorean("설정 열기", "Open Settings")) { _, _ ->
                     startActivity(Intent(Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION).apply {
                         data = Uri.parse("package:$packageName")
                     })
                 }
-                .setNegativeButton("Cancel", null)
+                .setNegativeButton(getStringIfKorean("취소", "Cancel"), null)
                 .show()
             return false
         }
@@ -592,7 +592,7 @@ class ToolchainFileExplorerActivity : AppCompatActivity(), ContextMenuUtils.File
 
     private fun fileSubtitle(file: File): String {
         val size = if (file.isDirectory) {
-            "${file.listFiles()?.size ?: 0} items"
+            getStringIfKorean("${file.listFiles()?.size ?: 0}개 항목", "${file.listFiles()?.size ?: 0} items")
         } else {
             formatSize(file.length())
         }
@@ -600,13 +600,13 @@ class ToolchainFileExplorerActivity : AppCompatActivity(), ContextMenuUtils.File
     }
 
     private fun showDirectoryMenu() {
-        val sortLabel = when (sortMode) { 0 -> "Name"; 1 -> "Size"; else -> "Modified" }
+        val sortLabel = when (sortMode) { 0 -> getStringIfKorean("이름", "Name"); 1 -> getStringIfKorean("크기", "Size"); else -> getStringIfKorean("수정일", "Modified") }
         val items = listOf(
-            "New File",
-            "New Folder",
-            "Compress folder to .zip",
-            "Sort: $sortLabel",
-            if (showHidden) "Hide hidden files" else "Show hidden files"
+            getStringIfKorean("새 파일", "New File"),
+            getStringIfKorean("새 폴더", "New Folder"),
+            getStringIfKorean("폴더를 .zip으로 압축", "Compress folder to .zip"),
+            getStringIfKorean("정렬: $sortLabel", "Sort: $sortLabel"),
+            if (showHidden) getStringIfKorean("숨김 파일 숨기기", "Hide hidden files") else getStringIfKorean("숨김 파일 표시", "Show hidden files")
         )
         AlertDialog.Builder(this)
             .setTitle(currentDir.name.ifEmpty { "/" })
@@ -618,7 +618,7 @@ class ToolchainFileExplorerActivity : AppCompatActivity(), ContextMenuUtils.File
                     3 -> {
                         sortMode = (sortMode + 1) % 3
                         refreshDirectory()
-                        toast("Sort: " + when (sortMode) { 0 -> "Name"; 1 -> "Size"; else -> "Modified" })
+                        toast(getStringIfKorean("정렬: ", "Sort: ") + when (sortMode) { 0 -> getStringIfKorean("이름", "Name"); 1 -> getStringIfKorean("크기", "Size"); else -> getStringIfKorean("수정일", "Modified") })
                     }
                     4 -> {
                         showHidden = !showHidden
@@ -633,7 +633,7 @@ class ToolchainFileExplorerActivity : AppCompatActivity(), ContextMenuUtils.File
         val density = resources.displayMetrics.density
         val pad = (16 * density).toInt()
         val input = EditText(this).apply {
-            hint = if (isFile) "file name (e.g. Main.kt)" else "folder name"
+            hint = if (isFile) getStringIfKorean("파일 이름 (예: Main.kt)", "file name (e.g. Main.kt)") else getStringIfKorean("폴더 이름", "folder name")
             isSingleLine = true
         }
         val wrapper = android.widget.FrameLayout(this).apply {
@@ -647,29 +647,29 @@ class ToolchainFileExplorerActivity : AppCompatActivity(), ContextMenuUtils.File
             )
         }
         AlertDialog.Builder(this)
-            .setTitle(if (isFile) "New File" else "New Folder")
+            .setTitle(if (isFile) getStringIfKorean("새 파일", "New File") else getStringIfKorean("새 폴더", "New Folder"))
             .setView(wrapper)
-            .setPositiveButton("Create") { _, _ ->
+            .setPositiveButton(getStringIfKorean("만들기", "Create")) { _, _ ->
                 val name = input.text.toString().trim()
                 if (name.isEmpty() || name.contains('/')) {
-                    toast("Invalid name")
+                    toast(getStringIfKorean("잘못된 이름입니다", "Invalid name"))
                     return@setPositiveButton
                 }
                 val target = File(currentDir, name)
                 if (target.exists()) {
-                    toast("Already exists: $name")
+                    toast(getStringIfKorean("이미 존재합니다: $name", "Already exists: $name"))
                     return@setPositiveButton
                 }
                 val ok = if (isFile) runCatching { target.createNewFile() }.getOrDefault(false)
                 else runCatching { target.mkdirs() }.getOrDefault(false)
                 if (ok) {
-                    toast("${if (isFile) "Created " else "Created folder "}$name")
+                    toast(getStringIfKorean("${if (isFile) "만들었습니다: " else "폴더를 만들었습니다: "}$name", "${if (isFile) "Created " else "Created folder "}$name"))
                     refreshDirectory()
                 } else {
-                    toast("Could not create $name")
+                    toast(getStringIfKorean("만들지 못했습니다: $name", "Could not create $name"))
                 }
             }
-            .setNegativeButton("Cancel", null)
+            .setNegativeButton(getStringIfKorean("취소", "Cancel"), null)
             .show()
     }
 
@@ -682,7 +682,7 @@ class ToolchainFileExplorerActivity : AppCompatActivity(), ContextMenuUtils.File
             (if (isDir) target.name.ifEmpty { "folder" } else target.nameWithoutExtension.ifEmpty { "file" }) + ".zip"
         )
         if (outFile.absolutePath == target.absolutePath) return
-        toast("Compressing to ${outFile.name} ...")
+        toast(getStringIfKorean("압축 중: ${outFile.name} ...", "Compressing to ${outFile.name} ..."))
         Thread {
             try {
                 java.util.zip.ZipOutputStream(java.io.BufferedOutputStream(outFile.outputStream())).use { zos ->
@@ -700,110 +700,110 @@ class ToolchainFileExplorerActivity : AppCompatActivity(), ContextMenuUtils.File
                     }
                 }
                 runOnUiThread {
-                    toast("Created ${outFile.name} (${formatSize(outFile.length())})")
+                    toast(getStringIfKorean("생성됨: ${outFile.name} (${formatSize(outFile.length())})", "Created ${outFile.name} (${formatSize(outFile.length())})"))
                     refreshDirectory()
                 }
             } catch (e: Exception) {
-                runOnUiThread { toast("Zip failed: ${e.message}") }
+                runOnUiThread { toast(getStringIfKorean("압축 실패: ${e.message}", "Zip failed: ${e.message}")) }
             }
         }.start()
     }
 
     private fun showFileActions(file: File) {
         val actions = buildList {
-            add("Open")
+            add(getStringIfKorean("열기", "Open"))
             if (file.extension.equals("exe", true)) {
                 add(if (AppLanguage.isKorean(this@ToolchainFileExplorerActivity)) "box64로 실행" else "Run with box64")
                 val hasSource = listOf("main.c", "main.cpp", "main.cc").any { File(file.parentFile, it).isFile }
                 if (hasSource) add(if (AppLanguage.isKorean(this@ToolchainFileExplorerActivity)) "box64 빌드 & 실행" else "Build & Run (box64)")
             }
-            if (isTextLike(file)) add("Open Text")
-            if (isImage(file)) add("Open Image")
+            if (isTextLike(file)) add(getStringIfKorean("텍스트로 열기", "Open Text"))
+            if (isImage(file)) add(getStringIfKorean("이미지로 열기", "Open Image"))
             if (file.extension.equals("apk", true)) {
-                add("Install APK")
+                add(getStringIfKorean("APK 설치", "Install APK"))
                 add(if (AppLanguage.isKorean(this@ToolchainFileExplorerActivity)) "디컴파일 (jadx)" else "Decompile (jadx)")
                 add(if (AppLanguage.isKorean(this@ToolchainFileExplorerActivity)) "APK 내용 보기" else "View contents")
                 add(if (AppLanguage.isKorean(this@ToolchainFileExplorerActivity)) "APK 서명 확인" else "Check signature")
             }
-            if (file.extension.equals("jar", true)) add("Run JAR")
-            if (selectionAllowed && file.isDirectory) add("Use as ${kind.displayName}")
+            if (file.extension.equals("jar", true)) add(getStringIfKorean("JAR 실행", "Run JAR"))
+            if (selectionAllowed && file.isDirectory) add(getStringIfKorean("${kind.displayName}(으)로 사용", "Use as ${kind.displayName}"))
             if (isArchive(file) && !file.extension.equals("apk", true)) {
                 add(if (AppLanguage.isKorean(this@ToolchainFileExplorerActivity)) "보기 (압축 해제 없이)" else "View contents")
-                add("Extract here")
+                add(getStringIfKorean("여기에 압축 풀기", "Extract here"))
             }
-            add("Compress to .zip")
-            add("Copy Path")
-            add("Copy")
-            add("Move")
-            add("Rename")
-            add("Delete")
-            add("Permissions")
-            add("Set executable")
+            add(getStringIfKorean(".zip으로 압축", "Compress to .zip"))
+            add(getStringIfKorean("경로 복사", "Copy Path"))
+            add(getStringIfKorean("복사", "Copy"))
+            add(getStringIfKorean("이동", "Move"))
+            add(getStringIfKorean("이름 바꾸기", "Rename"))
+            add(getStringIfKorean("삭제", "Delete"))
+            add(getStringIfKorean("권한", "Permissions"))
+            add(getStringIfKorean("실행 권한", "Set executable"))
         }
         AlertDialog.Builder(this)
             .setTitle(file.name)
             .setItems(actions.toTypedArray()) { _, which ->
                 when (actions[which]) {
-                    "Open" -> openFile(file)
-                    "Open Text" -> openTextFile(file)
-                    "Run with box64" -> runExeWithBox64(file)
-                    "Build & Run (box64)" -> {
+                    getStringIfKorean("열기", "Open") -> openFile(file)
+                    getStringIfKorean("텍스트로 열기", "Open Text") -> openTextFile(file)
+                    "Run with box64", "box64로 실행" -> runExeWithBox64(file)
+                    "Build & Run (box64)", "box64 빌드 & 실행" -> {
                         val src = listOf(File(file.parentFile, "main.c"), File(file.parentFile, "main.cpp"), File(file.parentFile, "main.cc"))
                             .firstOrNull { it.isFile }
                         if (src != null) {
-                            toast("Building ${src.name}...")
+                            toast(getStringIfKorean("빌드 중: ${src.name}...", "Building ${src.name}..."))
                             Thread {
                                 try {
                                     val env = WindowsExeEnvironment(this@ToolchainFileExplorerActivity)
                                     if (!env.isInstalled) {
-                                        runOnUiThread { toast("Wine/box64 not installed") }
+                                        runOnUiThread { toast(getStringIfKorean("Wine/box64가 설치되어 있지 않습니다", "Wine/box64 not installed")) }
                                         return@Thread
                                     }
                                     val built = env.buildWindowsExe(src, onLine = { })
                                     if (built != null) runOnUiThread { runExeWithBox64(built) }
-                                    else runOnUiThread { toast("Build failed") }
+                                    else runOnUiThread { toast(getStringIfKorean("빌드 실패", "Build failed")) }
                                 } catch (e: Exception) {
-                                    runOnUiThread { toast("Build error: ${e.message}") }
+                                    runOnUiThread { toast(getStringIfKorean("빌드 오류: ${e.message}", "Build error: ${e.message}")) }
                                 }
                             }.start()
                         } else runExeWithBox64(file)
                     }
-                    "Install APK" -> installApk(file)
-                    "Open Image" -> openImageFile(file)
-                    "Decompile (jadx)" -> decompileApk(file)
-                    "APK 서명 확인" -> checkApkSignature(file)
-                    "Run JAR" -> runJar(file)
-                    "Use as ${kind.displayName}" -> {
+                    getStringIfKorean("APK 설치", "Install APK") -> installApk(file)
+                    getStringIfKorean("이미지로 열기", "Open Image") -> openImageFile(file)
+                    "Decompile (jadx)", "디컴파일 (jadx)" -> decompileApk(file)
+                    "APK 서명 확인", "Check signature" -> checkApkSignature(file)
+                    getStringIfKorean("JAR 실행", "Run JAR") -> runJar(file)
+                    getStringIfKorean("${kind.displayName}(으)로 사용", "Use as ${kind.displayName}") -> {
                         currentDir = file
                         useCurrentDirectory()
                     }
-                    "Extract here" -> extractArchive(file)
+                    getStringIfKorean("여기에 압축 풀기", "Extract here") -> extractArchive(file)
                     // Two labels, one behaviour: an APK and a tar are both
                     // archives, and looking inside is the same question.
                     "View contents", "APK 내용 보기", "보기 (압축 해제 없이)" -> showArchiveContents(file)
-                    "Compress to .zip" -> zipEntry(file)
-                    "Copy Path" -> {
+                    getStringIfKorean(".zip으로 압축", "Compress to .zip") -> zipEntry(file)
+                    getStringIfKorean("경로 복사", "Copy Path") -> {
                         val path = file.absolutePath
                         val clipboard = getSystemService(Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
                         clipboard.setPrimaryClip(android.content.ClipData.newPlainText("FilePath", path))
-                        toast("Path copied: $path")
+                        toast(getStringIfKorean("경로 복사됨: $path", "Path copied: $path"))
                     }
-                    "Copy" -> {
+                    getStringIfKorean("복사", "Copy") -> {
                         clipboardFile = file
                         clipboardMove = false
-                        clipboardText = "Copy ready: ${file.name}"
-                        toast("Copied: ${file.name}. Open a folder and tap Paste.")
+                        clipboardText = getStringIfKorean("복사 준비됨: ${file.name}", "Copy ready: ${file.name}")
+                        toast(getStringIfKorean("복사됨: ${file.name}. 폴더를 열고 붙여넣기를 탭하세요.", "Copied: ${file.name}. Open a folder and tap Paste."))
                     }
-                    "Move" -> {
+                    getStringIfKorean("이동", "Move") -> {
                         clipboardFile = file
                         clipboardMove = true
-                        clipboardText = "Move ready: ${file.name}"
-                        toast("Move selected: ${file.name}. Open a folder and tap Paste.")
+                        clipboardText = getStringIfKorean("이동 준비됨: ${file.name}", "Move ready: ${file.name}")
+                        toast(getStringIfKorean("이동 선택됨: ${file.name}. 폴더를 열고 붙여넣기를 탭하세요.", "Move selected: ${file.name}. Open a folder and tap Paste."))
                     }
-                    "Rename" -> renameFile(file)
-                    "Delete" -> confirmDelete(file)
-                    "Permissions" -> showPermissions(file)
-                    "Set executable" -> setExecutable(file)
+                    getStringIfKorean("이름 바꾸기", "Rename") -> renameFile(file)
+                    getStringIfKorean("삭제", "Delete") -> confirmDelete(file)
+                    getStringIfKorean("권한", "Permissions") -> showPermissions(file)
+                    getStringIfKorean("실행 권한", "Set executable") -> setExecutable(file)
                 }
             }
             .show()
@@ -835,7 +835,7 @@ class ToolchainFileExplorerActivity : AppCompatActivity(), ContextMenuUtils.File
             isImage(file) -> openImageFile(file)
             isArchive(file) -> showArchiveContents(file)
             isTextLike(file) -> openTextFile(file)
-            else -> toast("No built-in opener for .${file.extension.ifBlank { "file" }}")
+            else -> toast(getStringIfKorean(".${file.extension.ifBlank { "file" }} 파일을 열 수 있는 기본 앱이 없습니다", "No built-in opener for .${file.extension.ifBlank { "file" }}"))
         }
     }
 
@@ -878,7 +878,7 @@ class ToolchainFileExplorerActivity : AppCompatActivity(), ContextMenuUtils.File
                     output.toByteArray()
                 }
                 String(bytes, Charsets.UTF_8)
-            }.getOrElse { "Failed to open: ${it.message}" }
+            }.getOrElse { getStringIfKorean("열기 실패: ${it.message}", "Failed to open: ${it.message}") }
             runOnUiThread {
                 val textView = TextView(this).apply {
                     text = result
@@ -891,7 +891,7 @@ class ToolchainFileExplorerActivity : AppCompatActivity(), ContextMenuUtils.File
                 AlertDialog.Builder(this)
                     .setTitle(file.name)
                     .setView(ScrollView(this).apply { addView(textView) })
-                    .setPositiveButton("Close", null)
+                    .setPositiveButton(getStringIfKorean("닫기", "Close"), null)
                     .show()
             }
         }.start()
@@ -905,7 +905,7 @@ class ToolchainFileExplorerActivity : AppCompatActivity(), ContextMenuUtils.File
             addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         }
         runCatching { startActivity(intent) }
-            .onFailure { toast("APK install failed: ${it.message}") }
+            .onFailure { toast(getStringIfKorean("APK 설치 실패: ${it.message}", "APK install failed: ${it.message}")) }
     }
 
     /**
@@ -931,7 +931,7 @@ class ToolchainFileExplorerActivity : AppCompatActivity(), ContextMenuUtils.File
                             "The APK's contents can still be listed without it."
                     },
                 )
-                .setPositiveButton("View contents") { _, _ -> showArchiveContents(file) }
+                .setPositiveButton(getStringIfKorean("내용 보기", "View contents")) { _, _ -> showArchiveContents(file) }
                 .setNegativeButton(android.R.string.cancel, null)
                 .show()
             return
@@ -947,8 +947,8 @@ class ToolchainFileExplorerActivity : AppCompatActivity(), ContextMenuUtils.File
                     "${file.name}\n\nOutput: ${outDir.name}/"
                 },
             )
-            .setPositiveButton("Decompile") { _, _ ->
-                toast("Decompiling ${file.name}...")
+            .setPositiveButton(getStringIfKorean("디컴파일", "Decompile")) { _, _ ->
+                toast(getStringIfKorean("디컴파일 중: ${file.name}...", "Decompiling ${file.name}..."))
                 Thread {
                     val result = runCatching {
                         val process = ProcessBuilder(
@@ -956,12 +956,12 @@ class ToolchainFileExplorerActivity : AppCompatActivity(), ContextMenuUtils.File
                         ).redirectErrorStream(true).start()
                         val out = process.inputStream.bufferedReader().readText()
                         val code = process.waitFor()
-                        if (code != 0) "jadx exited with $code\n$out" else null
-                    }.getOrElse { "jadx failed: ${it.message}" }
+                        if (code != 0) getStringIfKorean("jadx 종료 코드: $code\n$out", "jadx exited with $code\n$out") else null
+                    }.getOrElse { getStringIfKorean("jadx 실패: ${it.message}", "jadx failed: ${it.message}") }
 
                     runOnUiThread {
                         if (result == null) {
-                            toast("Decompiled to ${outDir.name}/")
+                            toast(getStringIfKorean("디컴파일 완료: ${outDir.name}/", "Decompiled to ${outDir.name}/"))
                             currentDir = outDir
                             refreshDirectory()
                         } else {
@@ -1017,13 +1017,13 @@ class ToolchainFileExplorerActivity : AppCompatActivity(), ContextMenuUtils.File
 
             runOnUiThread {
                 if (info == null) {
-                    toast("Could not read the APK")
+                    toast(getStringIfKorean("APK를 읽을 수 없습니다", "Could not read the APK"))
                     return@runOnUiThread
                 }
                 val body = StringBuilder()
-                body.append("package: ${info.packageName}\n")
-                body.append("version: ${info.versionName ?: "?"}\n")
-                body.append("signatures: ${info.signatures?.size ?: 0}\n\n")
+                body.append("${getStringIfKorean("패키지", "package")}: ${info.packageName}\n")
+                body.append("${getStringIfKorean("버전", "version")}: ${info.versionName ?: "?"}\n")
+                body.append("${getStringIfKorean("서명", "signatures")}: ${info.signatures?.size ?: 0}\n\n")
                 info.signatures?.forEach { signature ->
                     val digest = java.security.MessageDigest.getInstance("SHA-256")
                         .digest(signature.toByteArray())
@@ -1032,7 +1032,7 @@ class ToolchainFileExplorerActivity : AppCompatActivity(), ContextMenuUtils.File
                     )
                     body.append('\n')
                 }
-                openTextOutput("${file.name} — signature", body.toString())
+                openTextOutput(getStringIfKorean("${file.name} — 서명", "${file.name} — signature"), body.toString())
             }
         }.start()
     }
@@ -1065,9 +1065,9 @@ class ToolchainFileExplorerActivity : AppCompatActivity(), ContextMenuUtils.File
             text = output.toString()
         }
         val dialog = AlertDialog.Builder(this)
-            .setTitle("box64 Console")
+            .setTitle(getStringIfKorean("box64 콘솔", "box64 Console"))
             .setView(ScrollView(this).apply { addView(textView) })
-            .setNegativeButton("Close", null)
+            .setNegativeButton(getStringIfKorean("닫기", "Close"), null)
             .setCancelable(false)
             .show()
         Thread {
@@ -1077,7 +1077,7 @@ class ToolchainFileExplorerActivity : AppCompatActivity(), ContextMenuUtils.File
                     runOnUiThread {
                         output.append("\n> Wine/box64 environment not installed.\n")
                         textView.text = output.toString()
-                        toast("Wine/box64 not installed")
+                        toast(getStringIfKorean("Wine/box64가 설치되어 있지 않습니다", "Wine/box64 not installed"))
                     }
                     return@Thread
                 }
@@ -1100,12 +1100,12 @@ class ToolchainFileExplorerActivity : AppCompatActivity(), ContextMenuUtils.File
             File(filesDir, "toolchain/jdk/jdk-21/bin/java"),
             File(filesDir, "toolchain/jdk/shim/java-17-openjdk/bin/java")
         ).firstOrNull { java -> java.exists() } ?: run {
-            toast("JDK not found")
+            toast(getStringIfKorean("JDK를 찾을 수 없습니다", "JDK not found"))
             return
         }
         val output = StringBuilder("> ${javaBin.absolutePath} -jar ${file.absolutePath}\n")
         val dialog = AlertDialog.Builder(this)
-            .setTitle("JAR Console")
+            .setTitle(getStringIfKorean("JAR 콘솔", "JAR Console"))
             .setView(ScrollView(this).apply {
                 addView(TextView(this@ToolchainFileExplorerActivity).apply {
                     text = output.toString()
@@ -1117,7 +1117,7 @@ class ToolchainFileExplorerActivity : AppCompatActivity(), ContextMenuUtils.File
                     setPadding(dp(12), dp(12), dp(12), dp(12))
                 })
             })
-            .setPositiveButton("Close", null)
+            .setPositiveButton(getStringIfKorean("닫기", "Close"), null)
             .show()
         Thread {
             val env = mapOf(
@@ -1163,11 +1163,11 @@ class ToolchainFileExplorerActivity : AppCompatActivity(), ContextMenuUtils.File
 
     private fun pasteIntoCurrentDirectory() {
         val source = clipboardFile ?: run {
-            toast("Nothing to paste")
+            toast(getStringIfKorean("붙여넣을 항목이 없습니다", "Nothing to paste"))
             return
         }
         if (!source.exists()) {
-            toast("Source no longer exists")
+            toast(getStringIfKorean("원본이 더 이상 존재하지 않습니다", "Source no longer exists"))
             clipboardFile = null
             clipboardText = null
             return
@@ -1192,10 +1192,10 @@ class ToolchainFileExplorerActivity : AppCompatActivity(), ContextMenuUtils.File
                         clipboardFile = null
                         clipboardText = null
                     }
-                    toast(if (clipboardMove) "Moved to ${target.name}" else "Copied to ${target.name}")
+                    toast(if (clipboardMove) getStringIfKorean("이동됨: ${target.name}", "Moved to ${target.name}") else getStringIfKorean("복사됨: ${target.name}", "Copied to ${target.name}"))
                     refreshDirectory()
                 } else {
-                    toast("Paste failed: ${error.message}")
+                    toast(getStringIfKorean("붙여넣기 실패: ${error.message}", "Paste failed: ${error.message}"))
                 }
             }
         }.start()
@@ -1207,60 +1207,60 @@ class ToolchainFileExplorerActivity : AppCompatActivity(), ContextMenuUtils.File
             setSelection(text.length)
         }
         AlertDialog.Builder(this)
-            .setTitle("Rename")
+            .setTitle(getStringIfKorean("이름 바꾸기", "Rename"))
             .setView(input)
-            .setPositiveButton("Rename") { _, _ ->
+            .setPositiveButton(getStringIfKorean("이름 바꾸기", "Rename")) { _, _ ->
                 val name = input.text.toString().trim()
                 if (name.isBlank() || "/" in name) {
-                    toast("Invalid name")
+                    toast(getStringIfKorean("잘못된 이름입니다", "Invalid name"))
                     return@setPositiveButton
                 }
                 val target = File(file.parentFile, name)
                 if (target.exists()) {
-                    toast("Already exists")
+                    toast(getStringIfKorean("이미 존재합니다", "Already exists"))
                 } else if (file.renameTo(target)) {
-                    toast("Renamed")
+                    toast(getStringIfKorean("이름을 변경했습니다", "Renamed"))
                     refreshDirectory()
                 } else {
-                    toast("Rename failed")
+                    toast(getStringIfKorean("이름 바꾸기 실패", "Rename failed"))
                 }
             }
-            .setNegativeButton("Cancel", null)
+            .setNegativeButton(getStringIfKorean("취소", "Cancel"), null)
             .show()
     }
 
     private fun confirmDelete(file: File) {
         AlertDialog.Builder(this)
-            .setTitle("Delete ${file.name}?")
-            .setMessage("This cannot be undone.")
-            .setPositiveButton("Delete") { _, _ ->
+            .setTitle(getStringIfKorean("${file.name} 삭제할까요?", "Delete ${file.name}?"))
+            .setMessage(getStringIfKorean("이 작업은 되돌릴 수 없습니다.", "This cannot be undone."))
+            .setPositiveButton(getStringIfKorean("삭제", "Delete")) { _, _ ->
                 isBusy = true
                 Thread {
                     val ok = if (file.isDirectory) file.deleteRecursively() else file.delete()
                     runOnUiThread {
                         isBusy = false
-                        toast(if (ok) "Deleted" else "Delete failed")
+                        toast(if (ok) getStringIfKorean("삭제했습니다", "Deleted") else getStringIfKorean("삭제 실패", "Delete failed"))
                         refreshDirectory()
                     }
                 }.start()
             }
-            .setNegativeButton("Cancel", null)
+            .setNegativeButton(getStringIfKorean("취소", "Cancel"), null)
             .show()
     }
 
     private fun showPermissions(file: File) {
         val detail = buildString {
             appendLine(file.absolutePath)
-            appendLine("Readable: ${file.canRead()}")
-            appendLine("Writable: ${file.canWrite()}")
-            appendLine("Executable: ${file.canExecute()}")
+            appendLine("${getStringIfKorean("읽기", "Readable")}: ${file.canRead()}")
+            appendLine("${getStringIfKorean("쓰기", "Writable")}: ${file.canWrite()}")
+            appendLine("${getStringIfKorean("실행", "Executable")}: ${file.canExecute()}")
             appendLine("Unix: ${permissions(file)}")
-            appendLine("Size: ${if (file.isDirectory) "${file.listFiles()?.size ?: 0} items" else formatSize(file.length())}")
+            appendLine("${getStringIfKorean("크기", "Size")}: ${if (file.isDirectory) getStringIfKorean("${file.listFiles()?.size ?: 0}개 항목", "${file.listFiles()?.size ?: 0} items") else formatSize(file.length())}")
         }
         AlertDialog.Builder(this)
-            .setTitle("Permissions")
+            .setTitle(getStringIfKorean("권한", "Permissions"))
             .setMessage(detail)
-            .setPositiveButton("OK", null)
+            .setPositiveButton(getStringIfKorean("확인", "OK"), null)
             .show()
     }
 
@@ -1271,7 +1271,7 @@ class ToolchainFileExplorerActivity : AppCompatActivity(), ContextMenuUtils.File
             file.setExecutable(true, false)
             Os.chmod(file.absolutePath, if (file.isDirectory) 0b111_101_101 else 0b111_101_101)
         }.isSuccess
-        toast(if (ok) "Executable permission granted" else "Permission change failed")
+        toast(if (ok) getStringIfKorean("실행 권한을 부여했습니다", "Executable permission granted") else getStringIfKorean("권한 변경 실패", "Permission change failed"))
         refreshDirectory()
     }
 
@@ -1298,10 +1298,10 @@ class ToolchainFileExplorerActivity : AppCompatActivity(), ContextMenuUtils.File
             runOnUiThread {
                 isBusy = false
                 if (error == null) {
-                    toast("Extracted to ${dest.name}")
+                    toast(getStringIfKorean("압축 해제됨: ${dest.name}", "Extracted to ${dest.name}"))
                     refreshDirectory()
                 } else {
-                    toast("Extract failed: ${error.message}")
+                    toast(getStringIfKorean("압축 해제 실패: ${error.message}", "Extract failed: ${error.message}"))
                 }
             }
         }.start()
@@ -1381,10 +1381,10 @@ class ToolchainFileExplorerActivity : AppCompatActivity(), ContextMenuUtils.File
         val warning = validatePath(kind, currentDir)
         if (warning != null) {
             AlertDialog.Builder(this)
-                .setTitle("Use anyway?")
-                .setMessage("$warning\n\nUse this path anyway?")
-                .setPositiveButton("Use") { _, _ -> savePath() }
-                .setNegativeButton("Cancel", null)
+                .setTitle(getStringIfKorean("그래도 사용할까요?", "Use anyway?"))
+                .setMessage(getStringIfKorean("$warning\n\n그래도 이 경로를 사용할까요?", "$warning\n\nUse this path anyway?"))
+                .setPositiveButton(getStringIfKorean("사용", "Use")) { _, _ -> savePath() }
+                .setNegativeButton(getStringIfKorean("취소", "Cancel"), null)
                 .show()
             return
         }
@@ -1393,35 +1393,35 @@ class ToolchainFileExplorerActivity : AppCompatActivity(), ContextMenuUtils.File
 
     private fun savePath() {
         if (toolchain.setActivePath(kind, currentDir)) {
-            toast("Active ${kind.displayName}: ${currentDir.absolutePath}")
+            toast(getStringIfKorean("활성 ${kind.displayName}: ${currentDir.absolutePath}", "Active ${kind.displayName}: ${currentDir.absolutePath}"))
             MobileStudioCrashGuard.finishSafely(this)
         } else {
-            toast("Cannot use this path")
+            toast(getStringIfKorean("이 경로를 사용할 수 없습니다", "Cannot use this path"))
         }
     }
 
     private fun validatePath(kind: ToolchainManager.Kind, dir: File): String? {
-        if (!dir.isDirectory) return "Selected path is not a directory."
+        if (!dir.isDirectory) return getStringIfKorean("선택한 경로가 폴더가 아닙니다.", "Selected path is not a directory.")
         return when (kind) {
             ToolchainManager.Kind.JDK -> if (
                 File(dir, "bin/java").exists() &&
                 (File(dir, "lib/libjli.so").exists() || File(dir, "lib/jli/libjli.so").exists())
-            ) null else "JDK folder should contain bin/java and libjli.so."
+            ) null else getStringIfKorean("JDK 폴더에는 bin/java와 libjli.so가 있어야 합니다.", "JDK folder should contain bin/java and libjli.so.")
             ToolchainManager.Kind.GRADLE -> if (File(dir, "lib").listFiles()
                     ?.any { file -> (file.name.startsWith("gradle-launcher") || file.name.startsWith("gradle-gradle-cli-main")) && file.extension == "jar" } == true
-            ) null else "Gradle folder should contain lib/gradle-launcher*.jar."
+            ) null else getStringIfKorean("Gradle 폴더에는 lib/gradle-launcher*.jar가 있어야 합니다.", "Gradle folder should contain lib/gradle-launcher*.jar.")
             ToolchainManager.Kind.SDK -> if (
                 File(dir, "platforms").isDirectory || File(dir, "android.jar").exists()
-            ) null else "SDK folder should contain platforms/android-XX/android.jar."
+            ) null else getStringIfKorean("SDK 폴더에는 platforms/android-XX/android.jar가 있어야 합니다.", "SDK folder should contain platforms/android-XX/android.jar.")
             ToolchainManager.Kind.NDK -> if (
                 File(dir, "toolchains/llvm/prebuilt").isDirectory
-            ) null else "NDK folder should contain toolchains/llvm/prebuilt."
+            ) null else getStringIfKorean("NDK 폴더에는 toolchains/llvm/prebuilt가 있어야 합니다.", "NDK folder should contain toolchains/llvm/prebuilt.")
             ToolchainManager.Kind.CMAKE -> if (
                 File(dir, "bin/cmake").exists() || File(dir, "bin/cmake.exe").exists()
-            ) null else "CMake folder should contain bin/cmake."
+            ) null else getStringIfKorean("CMake 폴더에는 bin/cmake가 있어야 합니다.", "CMake folder should contain bin/cmake.")
             ToolchainManager.Kind.PYTHON -> if (
                 File(dir, "bin/python3").exists() || File(dir, "bin/python").exists()
-            ) null else "Python folder should contain bin/python3 or bin/python."
+            ) null else getStringIfKorean("Python 폴더에는 bin/python3 또는 bin/python이 있어야 합니다.", "Python folder should contain bin/python3 or bin/python.")
         }
     }
 
@@ -1441,7 +1441,7 @@ class ToolchainFileExplorerActivity : AppCompatActivity(), ContextMenuUtils.File
                 .getOrElse { null }
             runOnUiThread {
                 if (listing == null) {
-                    toast("Could not read ${file.name}")
+                    toast(getStringIfKorean("읽을 수 없습니다: ${file.name}", "Could not read ${file.name}"))
                     return@runOnUiThread
                 }
                 val body = StringBuilder()
@@ -1454,7 +1454,7 @@ class ToolchainFileExplorerActivity : AppCompatActivity(), ContextMenuUtils.File
                     body.append('\n')
                 }
                 if (listing.truncated) {
-                    body.append("\n… showing the first ${listing.entries.size} entries\n")
+                    body.append(getStringIfKorean("\n… 처음 ${listing.entries.size}개 항목만 표시\n", "\n… showing the first ${listing.entries.size} entries\n"))
                 }
 
                 val text = TextView(this).apply {
@@ -1465,14 +1465,14 @@ class ToolchainFileExplorerActivity : AppCompatActivity(), ContextMenuUtils.File
                     setPadding(dp(12), dp(12), dp(12), dp(12))
                     text = buildString {
                         append("${listing.format}  ·  ")
-                        append("${listing.fileCount} files")
+                        append(getStringIfKorean("${listing.fileCount}개 파일", "${listing.fileCount} files"))
                         if (listing.directoryCount > 0) {
-                            append(", ${listing.directoryCount} folders")
+                            append(getStringIfKorean(", ${listing.directoryCount}개 폴더", ", ${listing.directoryCount} folders"))
                         }
                         append('\n')
-                        append("contents ")
+                        append(getStringIfKorean("내용 ", "contents "))
                         append(ArchiveInspector.humanBytes(listing.totalUncompressed))
-                        append("  ·  archive ")
+                        append(getStringIfKorean("  ·  압축 ", "  ·  archive "))
                         append(ArchiveInspector.humanBytes(listing.totalCompressed))
                         append("\n\n")
                         append(body)
@@ -1496,7 +1496,7 @@ class ToolchainFileExplorerActivity : AppCompatActivity(), ContextMenuUtils.File
             val bitmap = runCatching { decodeScaledBitmap(file, 2048) }.getOrNull()
             runOnUiThread {
                 if (bitmap == null) {
-                    toast("Could not decode ${file.name}")
+                    toast(getStringIfKorean("디코드할 수 없습니다: ${file.name}", "Could not decode ${file.name}"))
                     return@runOnUiThread
                 }
                 val zoom = ZoomableImageView(this).apply {

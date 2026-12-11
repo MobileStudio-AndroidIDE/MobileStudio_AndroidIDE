@@ -84,16 +84,16 @@ object TodoExplorer {
         if (dir == null) {
             android.app.AlertDialog.Builder(context)
                 .setTitle("TODO / FIXME")
-                .setMessage("Open a project first.")
-                .setPositiveButton("OK", null)
+                .setMessage(context.getStringIfKorean("먼저 프로젝트를 열어 주세요.", "Open a project first."))
+                .setPositiveButton(context.getStringIfKorean("확인", "OK"), null)
                 .show()
             return
         }
 
         android.app.AlertDialog.Builder(context).apply {
-            setTitle("Scanning...")
-            setMessage("Looking for TODO / FIXME markers in\n${dir.name}")
-            setNegativeButton("Cancel", null)
+            setTitle(context.getStringIfKorean("검색 중...", "Scanning..."))
+            setMessage(context.getStringIfKorean("${dir.name}\n프로젝트에서 TODO / FIXME 마커를 찾는 중입니다", "Looking for TODO / FIXME markers in\n${dir.name}"))
+            setNegativeButton(context.getStringIfKorean("취소", "Cancel"), null)
         }.show().also { dialog ->
             object : Thread() {
                 override fun run() {
@@ -103,8 +103,8 @@ object TodoExplorer {
                         if (items.isEmpty()) {
                             android.app.AlertDialog.Builder(context)
                                 .setTitle("TODO / FIXME")
-                                .setMessage("Nothing found.")
-                                .setPositiveButton("OK", null)
+                                .setMessage(context.getStringIfKorean("결과가 없습니다.", "Nothing found."))
+                                .setPositiveButton(context.getStringIfKorean("확인", "OK"), null)
                                 .show()
                             return@runOnUi
                         }
@@ -129,7 +129,7 @@ object TodoExplorer {
         }
 
         val summary = TextView(context).apply {
-            text = "${items.size} items: ${grouped.keys.joinToString(", ") { "$it:${grouped[it]!!.size}" }}"
+            text = context.getStringIfKorean("${items.size}개 항목: ${grouped.keys.joinToString(", ") { "$it:${grouped[it]!!.size}" }}", "${items.size} items: ${grouped.keys.joinToString(", ") { "$it:${grouped[it]!!.size}" }}")
             textSize = 11f
             typeface = Typeface.MONOSPACE
             setTextColor(StudioUi.palette.muted)

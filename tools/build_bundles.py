@@ -24,7 +24,7 @@ APP = ROOT / "app"
 MAIN_JNI = APP / "src/main/jniLibs/arm64-v8a"
 SCI_JNI = APP / "src/python/jniLibs/arm64-v8a"
 BASE_ZIP = APP / "src/main/assets/mobilestudio-python.zip"
-SCI_ZIP = APP / "src/python/assets/mobilestudio-science.zip"
+SCI_ZIP = APP / "src/pythonFull/assets/mobilestudio-science.zip"
 
 NDK = Path("/home/limsemin/Android/Sdk/ndk/28.2.13676358")
 TOOL = NDK / "toolchains/llvm/prebuilt/linux-x86_64/bin"

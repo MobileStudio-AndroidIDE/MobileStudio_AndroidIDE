@@ -6,6 +6,7 @@ import android.view.ViewGroup
 import android.widget.Button
 import android.widget.LinearLayout
 import android.widget.TextView
+import com.aide.mobilestudio.getStringIfKorean
 
 /**
  * Run Configuration - base data class for run/debug configurations.
@@ -52,14 +53,14 @@ class RunConfigurationsToolWindow(
 
         // Header
         val titleTv = TextView(context)
-        titleTv.text = "Run Configurations"
+        titleTv.text = context.getStringIfKorean("실행 구성", "Run Configurations")
         titleTv.textSize = 18f
         titleTv.setPadding(16, 16, 16, 8)
         layout.addView(titleTv)
 
         // Config list
         val configs = if (configurations.isEmpty()) {
-            listOf(RunConfiguration("default", "Default Android App", "ANDROID_APP"))
+            listOf(RunConfiguration("default", context.getStringIfKorean("기본 Android 앱", "Default Android App"), "ANDROID_APP"))
         } else {
             configurations
         }
@@ -86,15 +87,15 @@ class RunConfigurationsToolWindow(
 
         // Add button — prompts for a name and appends a new configuration
         val addBtn = Button(context)
-        addBtn.text = "Add Configuration"
+        addBtn.text = context.getStringIfKorean("구성 추가", "Add Configuration")
         addBtn.setPadding(16, 8, 16, 8)
         addBtn.setOnClickListener {
-            val input = android.widget.EditText(context).apply { hint = "Configuration name" }
+            val input = android.widget.EditText(context).apply { hint = context.getStringIfKorean("구성 이름", "Configuration name") }
             androidx.appcompat.app.AlertDialog.Builder(context)
-                .setTitle("New Run Configuration")
+                .setTitle(context.getStringIfKorean("새 실행 구성", "New Run Configuration"))
                 .setView(input)
-                .setPositiveButton("Add") { _, _ ->
-                    val name = input.text.toString().trim().ifBlank { "Unnamed" }
+                .setPositiveButton(context.getStringIfKorean("추가", "Add")) { _, _ ->
+                    val name = input.text.toString().trim().ifBlank { context.getStringIfKorean("이름 없음", "Unnamed") }
                     configurations.add(RunConfiguration(
                         id = "cfg_${System.currentTimeMillis()}",
                         name = name,
@@ -107,7 +108,7 @@ class RunConfigurationsToolWindow(
                         parent.addView(createContent(context), idx)
                     }
                 }
-                .setNegativeButton("Cancel", null)
+                .setNegativeButton(context.getStringIfKorean("취소", "Cancel"), null)
                 .show()
         }
         layout.addView(addBtn)

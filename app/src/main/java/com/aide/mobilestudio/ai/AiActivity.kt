@@ -23,6 +23,7 @@ import android.widget.TextView
 import android.widget.Toast
 import androidx.appcompat.app.AppCompatActivity
 import com.aide.mobilestudio.MainActivity
+import com.aide.mobilestudio.getStringIfKorean
 import org.json.JSONArray
 import org.json.JSONObject
 import java.util.concurrent.ConcurrentHashMap
@@ -128,7 +129,7 @@ class AiActivity : AppCompatActivity() {
         }
 
         statusText = TextView(this).apply {
-            text = "Initializing..."
+            text = getStringIfKorean("초기화 중...", "Initializing...")
             setTextColor(Color.parseColor("#ABB2BF"))
             textSize = 12f
             gravity = Gravity.CENTER
@@ -145,7 +146,7 @@ class AiActivity : AppCompatActivity() {
                 layoutParams = LinearLayout.LayoutParams(40, 40).apply { marginEnd = 12 }
             })
             addView(TextView(this@AiActivity).apply {
-                text = "Starting opencode..."
+                text = getStringIfKorean("opencode 시작 중...", "Starting opencode...")
                 setTextColor(Color.parseColor("#ABB2BF"))
                 textSize = 13f
             })
@@ -194,12 +195,12 @@ class AiActivity : AppCompatActivity() {
             setPadding(12, 8, 12, 8)
             setBackgroundColor(Color.parseColor("#21252B"))
         }
-        row.addView(toolButton("Sessions") { pickSession() })
-        row.addView(toolButton("Agent") { pickAgent() })
-        row.addView(toolButton("Model") { pickModel() })
-        row.addView(toolButton("Command") { pickCommand() })
+        row.addView(toolButton(getStringIfKorean("세션", "Sessions")) { pickSession() })
+        row.addView(toolButton(getStringIfKorean("에이전트", "Agent")) { pickAgent() })
+        row.addView(toolButton(getStringIfKorean("모델", "Model")) { pickModel() })
+        row.addView(toolButton(getStringIfKorean("명령", "Command")) { pickCommand() })
         row.addView(toolButton("TUI") { openTui() })
-        row.addView(toolButton("Stop") { stopGeneration() })
+        row.addView(toolButton(getStringIfKorean("중지", "Stop")) { stopGeneration() })
         return HorizontalScrollView(this).apply {
             isHorizontalScrollBarEnabled = false
             addView(row)
@@ -214,7 +215,7 @@ class AiActivity : AppCompatActivity() {
             setBackgroundColor(Color.parseColor("#21252B"))
         }
         input = EditText(this).apply {
-            hint = "Ask opencode..."
+            hint = getStringIfKorean("opencode에게 물어보세요...", "Ask opencode...")
             setHintTextColor(Color.parseColor("#6E7681"))
             setTextColor(Color.parseColor("#E6EDF3"))
             setBackgroundColor(Color.parseColor("#282C34"))
@@ -227,7 +228,7 @@ class AiActivity : AppCompatActivity() {
             layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
         }
         val send = Button(this).apply {
-            text = "Send"
+            text = getStringIfKorean("전송", "Send")
             setTextColor(Color.WHITE)
             setBackgroundColor(Color.parseColor("#238636"))
             textSize = 12f
@@ -251,22 +252,22 @@ class AiActivity : AppCompatActivity() {
     private fun initialize() {
         Thread {
             showProgress(true)
-            updateStatus("Installing opencode...")
+            updateStatus(getStringIfKorean("opencode 설치 중...", "Installing opencode..."))
             val ok = env.installAll { msg -> updateStatus(msg) }
             if (!ok) {
                 mainHandler.post {
-                    updateStatus("Install failed — see logcat (OpencodeEnvironment)")
+                    updateStatus(getStringIfKorean("설치 실패 — logcat을 확인하세요 (OpencodeEnvironment)", "Install failed — see logcat (OpencodeEnvironment)"))
                     showProgress(false)
                 }
                 return@Thread
             }
 
-            updateStatus("Starting opencode serve...")
+            updateStatus(getStringIfKorean("opencode serve 시작 중...", "Starting opencode serve..."))
             val cwd = intent.getStringExtra("project_dir")?.let { java.io.File(it) }
             val serve = env.startServe(cwd)
             if (serve == null) {
                 mainHandler.post {
-                    updateStatus("Failed to start opencode serve (see logcat)")
+                    updateStatus(getStringIfKorean("opencode serve 시작 실패 (logcat 확인)", "Failed to start opencode serve (see logcat)"))
                     showProgress(false)
                 }
                 return@Thread
@@ -285,7 +286,10 @@ class AiActivity : AppCompatActivity() {
             if (!healthy) {
                 val tail = serve.output().takeLast(1500)
                 mainHandler.post {
-                    updateStatus("opencode did not answer (exit=${serve.exitCode ?: "running"})")
+                    updateStatus(getStringIfKorean(
+                        "opencode가 응답하지 않습니다 (exit=${serve.exitCode ?: "running"})",
+                        "opencode did not answer (exit=${serve.exitCode ?: "running"})",
+                    ))
                     if (tail.isNotBlank()) addMessage("system", tail)
                     showProgress(false)
                 }
@@ -304,14 +308,18 @@ class AiActivity : AppCompatActivity() {
 
             mainHandler.post {
                 showProgress(false)
-                updateStatus("Connected" + (version?.let { " — opencode $it" } ?: ""))
+                updateStatus(getStringIfKorean("연결됨", "Connected") + (version?.let { " — opencode $it" } ?: ""))
                 if (sessionId == null) {
-                    addMessage("system", "No session available. Check the server logs.")
+                    addMessage("system", getStringIfKorean("사용 가능한 세션이 없습니다. 서버 로그를 확인하세요.", "No session available. Check the server logs."))
                 } else if (chatContainer.childCount == 0) {
                     addMessage(
                         "system",
-                        "Ready. Ask anything, or open the TUI in the terminal tab.\n" +
-                            "Model: ${model ?: "server default"} · Agent: ${agent ?: "build"}"
+                        getStringIfKorean(
+                            "준비됐습니다. 무엇이든 물어보거나 터미널 탭에서 TUI를 여세요.\n" +
+                                "모델: ${model ?: "서버 기본값"} · 에이전트: ${agent ?: "build"}",
+                            "Ready. Ask anything, or open the TUI in the terminal tab.\n" +
+                                "Model: ${model ?: "server default"} · Agent: ${agent ?: "build"}",
+                        ),
                     )
                 }
             }
@@ -376,7 +384,7 @@ class AiActivity : AppCompatActivity() {
                     }
                 }
                 bubbles.values.forEach { refreshMessageClamp(it) }
-                updateStatus("Ready")
+                updateStatus(getStringIfKorean("준비됨", "Ready"))
             }
         }
     }
@@ -389,7 +397,7 @@ class AiActivity : AppCompatActivity() {
         if (role != "assistant") return
         mainHandler.post {
             bubbles.computeIfAbsent(id) { createBubble() }
-            updateStatus("Thinking...")
+            updateStatus(getStringIfKorean("생각 중...", "Thinking..."))
         }
     }
 
@@ -404,12 +412,12 @@ class AiActivity : AppCompatActivity() {
         if (part.optString("type") == "reasoning") {
             mainHandler.post {
                 updateThinking(messageId, text)
-                updateStatus("Thinking...")
+                updateStatus(getStringIfKorean("생각 중...", "Thinking..."))
             }
             return
         }
         if (part.optString("type") == "tool") {
-            val label = "▸ tool: " + part.optString("tool")
+            val label = getStringIfKorean("▸ 도구: ", "▸ tool: ") + part.optString("tool")
             mainHandler.post {
                 val bubble = bubbles.computeIfAbsent(messageId) { createBubble() }
                 val current = bubble.text?.toString() ?: ""
@@ -442,7 +450,7 @@ class AiActivity : AppCompatActivity() {
             }
             refreshMessageClamp(bubble)
             scrollView.post { scrollView.fullScroll(View.FOCUS_DOWN) }
-            updateStatus("Streaming...")
+            updateStatus(getStringIfKorean("스트리밍 중...", "Streaming..."))
         }
     }
 
@@ -453,7 +461,7 @@ class AiActivity : AppCompatActivity() {
         val status = permission.optString("status", "")
         if (status.isNotEmpty() && status != "pending") return
         val title = permission.optString("title").takeIf { it.isNotEmpty() }
-            ?: permission.optString("type", "Permission request")
+            ?: permission.optString("type", getStringIfKorean("권한 요청", "Permission request"))
         val pattern = permission.optString("pattern")
         val kind = permission.optString("type")
         val sid = permission.optString("sessionID").takeIf { it.isNotEmpty() } ?: sessionId ?: return
@@ -463,14 +471,14 @@ class AiActivity : AppCompatActivity() {
                 .setTitle(title)
                 .setMessage(
                     buildString {
-                        append("opencode requests permission.")
-                        if (kind.isNotEmpty()) append("\nType: $kind")
-                        if (pattern.isNotEmpty()) append("\nPattern: $pattern")
+                        append(getStringIfKorean("opencode에서 권한을 요청합니다.", "opencode requests permission."))
+                        if (kind.isNotEmpty()) append(getStringIfKorean("\n유형: $kind", "\nType: $kind"))
+                        if (pattern.isNotEmpty()) append(getStringIfKorean("\n패턴: $pattern", "\nPattern: $pattern"))
                     }
                 )
-                .setPositiveButton("Allow once") { _, _ -> answer(sid, id, "once") }
-                .setNeutralButton("Always") { _, _ -> answer(sid, id, "always") }
-                .setNegativeButton("Deny") { _, _ -> answer(sid, id, "reject") }
+                .setPositiveButton(getStringIfKorean("1회 허용", "Allow once")) { _, _ -> answer(sid, id, "once") }
+                .setNeutralButton(getStringIfKorean("항상 허용", "Always")) { _, _ -> answer(sid, id, "always") }
+                .setNegativeButton(getStringIfKorean("거부", "Deny")) { _, _ -> answer(sid, id, "reject") }
                 .setCancelable(false)
                 .show()
         }
@@ -493,17 +501,17 @@ class AiActivity : AppCompatActivity() {
         val text = input.text?.toString()?.trim().orEmpty()
         if (text.isEmpty()) return
         if (!connected) {
-            Toast.makeText(this, "Not connected yet", Toast.LENGTH_SHORT).show()
+            Toast.makeText(this, getStringIfKorean("아직 연결되지 않았습니다", "Not connected yet"), Toast.LENGTH_SHORT).show()
             return
         }
         val id = sessionId
         if (id == null) {
-            Toast.makeText(this, "No session", Toast.LENGTH_SHORT).show()
+            Toast.makeText(this, getStringIfKorean("세션이 없습니다", "No session"), Toast.LENGTH_SHORT).show()
             return
         }
         input.setText("")
         addMessage("user", text)
-        updateStatus("Sending...")
+        updateStatus(getStringIfKorean("전송 중...", "Sending..."))
         val pending = createBubble()
 
         Thread {
@@ -519,15 +527,15 @@ class AiActivity : AppCompatActivity() {
                 val response = service.sendMessage(id, text, model, agent)
                 mainHandler.post {
                     val reply = extractReply(response)
-                    pending.text = if (reply.isNotBlank()) reply else "(no response)"
+                    pending.text = if (reply.isNotBlank()) reply else getStringIfKorean("(응답 없음)", "(no response)")
                     bubbles.remove("_pending")
-                    updateStatus("Ready")
+                    updateStatus(getStringIfKorean("준비됨", "Ready"))
                 }
             } catch (e: Exception) {
                 Log.e(TAG, "send failed", e)
                 mainHandler.post {
-                    pending.text = "Error: ${e.message}"
-                    updateStatus("Error")
+                    pending.text = getStringIfKorean("오류: ${e.message}", "Error: ${e.message}")
+                    updateStatus(getStringIfKorean("오류", "Error"))
                 }
             }
         }.start()
@@ -548,7 +556,7 @@ class AiActivity : AppCompatActivity() {
         val id = sessionId ?: return
         Thread {
             runCatching { service.abortSession(id) }
-            mainHandler.post { updateStatus("Stopped") }
+            mainHandler.post { updateStatus(getStringIfKorean("중지됨", "Stopped")) }
         }.start()
     }
 
@@ -586,7 +594,7 @@ class AiActivity : AppCompatActivity() {
 
     private fun createThinkingCard(messageId: String): ThinkingCard {
         val header = TextView(this).apply {
-            text = "🧠 Thinking ▾ streaming · tap to expand"
+            text = getStringIfKorean("🧠 생각 ▾ 스트리밍 중 · 탭하여 펼치기", "🧠 Thinking ▾ streaming · tap to expand")
             setTextColor(Color.parseColor("#C678DD"))
             textSize = 11f
             setTypeface(null, Typeface.BOLD)
@@ -633,15 +641,15 @@ class AiActivity : AppCompatActivity() {
         }
         tc.card.visibility = View.VISIBLE
         val capped = if (full.length > THINKING_MAX_CHARS) {
-            "…(earlier thinking truncated)\n" + full.takeLast(THINKING_MAX_CHARS)
+            getStringIfKorean("…(앞부분 생각은 잘렸습니다)\n", "…(earlier thinking truncated)\n") + full.takeLast(THINKING_MAX_CHARS)
         } else {
             full
         }
         tc.body.text = if (tc.expanded) capped else thinkingTail(capped)
         tc.header.text = when {
-            tc.expanded -> "🧠 Thinking ▴ (tap to collapse)"
-            tc.done -> "🧠 Thinking ▾ done · tap to expand"
-            else -> "🧠 Thinking ▾ streaming · tap to expand"
+            tc.expanded -> getStringIfKorean("🧠 생각 ▴ (탭하여 접기)", "🧠 Thinking ▴ (tap to collapse)")
+            tc.done -> getStringIfKorean("🧠 생각 ▾ 완료 · 탭하여 펼치기", "🧠 Thinking ▾ done · tap to expand")
+            else -> getStringIfKorean("🧠 생각 ▾ 스트리밍 중 · 탭하여 펼치기", "🧠 Thinking ▾ streaming · tap to expand")
         }
     }
 
@@ -660,7 +668,7 @@ class AiActivity : AppCompatActivity() {
         if (card.findViewById<TextView>(ID_SHOW_MORE) != null) return
         val toggle = TextView(this).apply {
             id = ID_SHOW_MORE
-            this.text = "Show more ⌵"
+            this.text = getStringIfKorean("더 보기 ⌵", "Show more ⌵")
             textSize = 11f
             setTextColor(Color.parseColor("#6E7681"))
             setPadding(0, 8, 0, 0)
@@ -669,12 +677,12 @@ class AiActivity : AppCompatActivity() {
                 if (tag == true) {
                     content.maxLines = MESSAGE_CLAMP_LINES
                     content.ellipsize = android.text.TextUtils.TruncateAt.END
-                    this.text = "Show more ⌵"
+                    this.text = getStringIfKorean("더 보기 ⌵", "Show more ⌵")
                     tag = false
                 } else {
                     content.maxLines = Int.MAX_VALUE
                     content.ellipsize = null
-                    this.text = "Show less ▴"
+                    this.text = getStringIfKorean("접기 ▴", "Show less ▴")
                     tag = true
                 }
             }
@@ -746,8 +754,8 @@ class AiActivity : AppCompatActivity() {
         }
         val roleLabel = TextView(this).apply {
             this.text = when (role) {
-                "user" -> "You"
-                "system" -> "System"
+                "user" -> getStringIfKorean("나", "You")
+                "system" -> getStringIfKorean("시스템", "System")
                 else -> "opencode"
             }
             setTextColor(
@@ -789,10 +797,10 @@ class AiActivity : AppCompatActivity() {
                     ?: s.optString("time", id)
                 entries.add(title to id)
             }
-            val labels = (listOf("+ New session") + entries.map { it.first }).toTypedArray()
+            val labels = (listOf(getStringIfKorean("+ 새 세션", "+ New session")) + entries.map { it.first }).toTypedArray()
             mainHandler.post {
                 AlertDialog.Builder(this)
-                    .setTitle("Sessions")
+                    .setTitle(getStringIfKorean("세션", "Sessions"))
                     .setItems(labels) { _, which ->
                         if (which == 0) {
                             Thread {
@@ -806,7 +814,7 @@ class AiActivity : AppCompatActivity() {
                                     rendered.clear()
                                     mainHandler.post {
                                         chatContainer.removeAllViews()
-                                        updateStatus("New session")
+                                        updateStatus(getStringIfKorean("새 세션", "New session"))
                                     }
                                 }
                             }.start()
@@ -819,7 +827,7 @@ class AiActivity : AppCompatActivity() {
                             rendered.clear()
                             chatContainer.removeAllViews()
                             loadHistory()
-                            updateStatus("Session switched")
+                            updateStatus(getStringIfKorean("세션 전환됨", "Session switched"))
                         }
                     }
                     .show()
@@ -836,16 +844,16 @@ class AiActivity : AppCompatActivity() {
             }
             mainHandler.post {
                 if (names.isEmpty()) {
-                    Toast.makeText(this, "No agents reported by server", Toast.LENGTH_SHORT).show()
+                    Toast.makeText(this, getStringIfKorean("서버가 보고한 에이전트가 없습니다", "No agents reported by server"), Toast.LENGTH_SHORT).show()
                     return@post
                 }
                 AlertDialog.Builder(this)
-                    .setTitle("Agent")
+                    .setTitle(getStringIfKorean("에이전트", "Agent"))
                     .setSingleChoiceItems(names.toTypedArray(), names.indexOf(agent)) { d, which ->
                         agent = names[which]
                         getSharedPreferences(PREFS, MODE_PRIVATE)
                             .edit().putString(KEY_AGENT, agent).apply()
-                        updateStatus("Agent: $agent")
+                        updateStatus(getStringIfKorean("에이전트: $agent", "Agent: $agent"))
                         d.dismiss()
                     }
                     .show()
@@ -877,25 +885,31 @@ class AiActivity : AppCompatActivity() {
             mainHandler.post {
                 if (labels.isEmpty()) {
                     AlertDialog.Builder(this)
-                        .setTitle("Model")
+                        .setTitle(getStringIfKorean("모델", "Model"))
                         .setMessage(
-                            "No models available.\n\n" +
-                                "Connect a provider first:\n" +
-                                "  opencode auth login\n" +
-                                "or add credentials to ~/.config/opencode/opencode.json"
+                            getStringIfKorean(
+                                "사용 가능한 모델이 없습니다.\n\n" +
+                                    "먼저 제공자를 연결하세요:\n" +
+                                    "  opencode auth login\n" +
+                                    "또는 ~/.config/opencode/opencode.json에 자격 증명을 추가하세요",
+                                "No models available.\n\n" +
+                                    "Connect a provider first:\n" +
+                                    "  opencode auth login\n" +
+                                    "or add credentials to ~/.config/opencode/opencode.json",
+                            )
                         )
-                        .setPositiveButton("OK", null)
+                        .setPositiveButton(getStringIfKorean("확인", "OK"), null)
                         .show()
                     return@post
                 }
                 val currentLabel = choices.indexOfFirst { it.second == model }
                 AlertDialog.Builder(this)
-                    .setTitle("Model")
+                    .setTitle(getStringIfKorean("모델", "Model"))
                     .setSingleChoiceItems(labels, currentLabel) { d, which ->
                         model = choices[which].second
                         getSharedPreferences(PREFS, MODE_PRIVATE)
                             .edit().putString(KEY_MODEL, model).apply()
-                        updateStatus("Model: $model")
+                        updateStatus(getStringIfKorean("모델: $model", "Model: $model"))
                         d.dismiss()
                     }
                     .show()
@@ -917,11 +931,11 @@ class AiActivity : AppCompatActivity() {
             }
             mainHandler.post {
                 if (entries.isEmpty()) {
-                    Toast.makeText(this, "No slash commands available", Toast.LENGTH_SHORT).show()
+                    Toast.makeText(this, getStringIfKorean("사용 가능한 슬래시 명령이 없습니다", "No slash commands available"), Toast.LENGTH_SHORT).show()
                     return@post
                 }
                 AlertDialog.Builder(this)
-                    .setTitle("Commands")
+                    .setTitle(getStringIfKorean("명령", "Commands"))
                     .setItems(entries.map { it.first }.toTypedArray()) { _, which ->
                         val command = entries[which].second
                         Thread {
@@ -929,7 +943,7 @@ class AiActivity : AppCompatActivity() {
                                 service.runCommand(id, command, emptyList(), agent, model)
                             }.onFailure { e ->
                                 mainHandler.post {
-                                    Toast.makeText(this, "Command failed: ${e.message}", Toast.LENGTH_SHORT).show()
+                                    Toast.makeText(this, getStringIfKorean("명령 실행 실패: ${e.message}", "Command failed: ${e.message}"), Toast.LENGTH_SHORT).show()
                                 }
                             }
                         }.start()
@@ -947,9 +961,9 @@ class AiActivity : AppCompatActivity() {
         }
         runCatching {
             startActivity(intent)
-            Toast.makeText(this, "TUI launched in terminal", Toast.LENGTH_SHORT).show()
+            Toast.makeText(this, getStringIfKorean("터미널에서 TUI가 실행되었습니다", "TUI launched in terminal"), Toast.LENGTH_SHORT).show()
         }.onFailure {
-            Toast.makeText(this, "TUI failed: ${it.message}", Toast.LENGTH_SHORT).show()
+            Toast.makeText(this, getStringIfKorean("TUI 실행 실패: ${it.message}", "TUI failed: ${it.message}"), Toast.LENGTH_SHORT).show()
         }
     }
 

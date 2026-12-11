@@ -56,8 +56,8 @@ class SupabaseCommunityActivity : AppCompatActivity() {
         super.onCreate(savedInstanceState)
         client = SupabaseCommunityClient(this)
         runCatching { intent?.data?.let { client.handleOAuthRedirect(it) } }
-            .onSuccess { if (it == true) toast("Google α Ϸ") }
-            .onFailure { toast(it.message ?: "Google login failed") }
+            .onSuccess { if (it == true) toast(getStringIfKorean("Google 로그인 성공", "Google sign-in succeeded")) }
+            .onFailure { toast(it.message ?: getStringIfKorean("Google 로그인 실패", "Google login failed")) }
         setContentView(buildUi())
         refreshRooms()
         startAutoRefresh()
@@ -69,11 +69,11 @@ class SupabaseCommunityActivity : AppCompatActivity() {
         runCatching { intent.data?.let { client.handleOAuthRedirect(it) } }
             .onSuccess {
                 if (it == true) {
-                    toast("Google α Ϸ")
+                    toast(getStringIfKorean("Google 로그인 성공", "Google sign-in succeeded"))
                     refreshRooms()
                 }
             }
-            .onFailure { toast(it.message ?: "Google login failed") }
+            .onFailure { toast(it.message ?: getStringIfKorean("Google 로그인 실패", "Google login failed")) }
     }
 
     override fun onDestroy() {
@@ -97,7 +97,7 @@ class SupabaseCommunityActivity : AppCompatActivity() {
         background = StudioUi.gradient(this@SupabaseCommunityActivity, "#08111E", "#12151C")
         addView(topBar(), LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(54)))
         addView(TextView(this@SupabaseCommunityActivity).apply {
-            text = "äù濡 Ʈ ϰ ڵ ̾߱⸦ ."
+            text = getStringIfKorean("커뮤니티 방을 선택하고 메시지를 주고받으세요.", "Select a community room and exchange messages.")
             textSize = 12f
             setTextColor(c("#8B949E"))
             setPadding(dp(14), dp(8), dp(14), dp(6))
@@ -145,7 +145,7 @@ class SupabaseCommunityActivity : AppCompatActivity() {
             setPadding(dp(8), 0, 0, 0)
         }, LinearLayout.LayoutParams(dp(124), ViewGroup.LayoutParams.WRAP_CONTENT))
         status = TextView(this@SupabaseCommunityActivity).apply {
-            text = if (client.signedIn) "Online" else "Login"
+            text = if (client.signedIn) getStringIfKorean("온라인", "Online") else getStringIfKorean("로그인", "Login")
             textSize = 10f
             gravity = Gravity.CENTER
             setTextColor(c("#46C07D"))
@@ -158,14 +158,14 @@ class SupabaseCommunityActivity : AppCompatActivity() {
                 orientation = LinearLayout.HORIZONTAL
                 gravity = Gravity.CENTER_VERTICAL
                 loginButton = Button(this@SupabaseCommunityActivity).apply {
-                    text = if (client.signedIn) "Me" else "Google"
+                    text = if (client.signedIn) getStringIfKorean("내 계정", "Me") else "Google"
                     textSize = 11f
                     studioButton(fill = "#202A38", text = StudioUi.Text, accent = StudioUi.Blue)
                     setOnClickListener { showAccountDialog() }
                 }
                 addView(loginButton, LinearLayout.LayoutParams(dp(78), dp(40)))
                 joinButton = Button(this@SupabaseCommunityActivity).apply {
-                    text = "Join"
+                    text = getStringIfKorean("참여", "Join")
                     textSize = 11f
                     studioButton(fill = "#123323", text = StudioUi.Green, accent = StudioUi.Green)
                     setOnClickListener { toggleJoinLeave() }
@@ -211,7 +211,7 @@ class SupabaseCommunityActivity : AppCompatActivity() {
             setOnClickListener { pickAttachments() }
         }, LinearLayout.LayoutParams(dp(42), ViewGroup.LayoutParams.MATCH_PARENT))
         input = EditText(this@SupabaseCommunityActivity).apply {
-            hint = "1000 Ϸ Է..."
+            hint = getStringIfKorean("1000자 이내로 입력...", "Type up to 1000 characters...")
             minLines = 1
             maxLines = 3
             textSize = 14f
@@ -224,7 +224,7 @@ class SupabaseCommunityActivity : AppCompatActivity() {
                 override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {
                     if ((s?.length ?: 0) > SupabaseCommunityClient.MAX_MESSAGE_CHARS && !lengthToastShown) {
                         lengthToastShown = true
-                        toast("1000 Ϸ Էּ.")
+                        toast(getStringIfKorean("메시지는 최대 1000자까지 입력할 수 있습니다.", "Messages are limited to 1000 characters."))
                     }
                     if ((s?.length ?: 0) <= SupabaseCommunityClient.MAX_MESSAGE_CHARS) lengthToastShown = false
                 }
@@ -236,7 +236,7 @@ class SupabaseCommunityActivity : AppCompatActivity() {
             rightMargin = dp(6)
         })
         sendButton = Button(this@SupabaseCommunityActivity).apply {
-            text = "Send"
+            text = getStringIfKorean("보내기", "Send")
             studioButton(fill = "#1F3A5F", text = StudioUi.Text, accent = StudioUi.Blue)
             setOnClickListener { sendMessage() }
         }
@@ -257,77 +257,77 @@ class SupabaseCommunityActivity : AppCompatActivity() {
                     background = StudioUi.rounded(this@SupabaseCommunityActivity, fill = "#FFFFFF", stroke = "#DADCE0", radiusDp = 22)
                 }, LinearLayout.LayoutParams(dp(44), dp(44)))
                 addView(TextView(this@SupabaseCommunityActivity).apply {
-                    text = " ϼ."
+                    text = getStringIfKorean("로그인", "Sign in")
                     textSize = 20f
                     typeface = Typeface.DEFAULT_BOLD
                     setTextColor(c(StudioUi.Text))
                     setPadding(0, dp(14), 0, dp(4))
                 })
                 addView(TextView(this@SupabaseCommunityActivity).apply {
-                    text = "Google α â  MobileStudio Community   մϴ."
+                    text = getStringIfKorean("Google 계정으로 로그인하면 MobileStudio Community를 이용할 수 있습니다.", "Sign in with Google to use MobileStudio Community.")
                     textSize = 13f
                     setTextColor(c(StudioUi.TextSoft))
                 })
                 addView(TextView(this@SupabaseCommunityActivity).apply {
-                    text = "ʼ : Supabase Auth > URL Configuration mobilestudio://community-auth  Redirect URL ߰ϼ."
+                    text = getStringIfKorean("참고: Supabase Auth > URL Configuration에 mobilestudio://community-auth를 Redirect URL로 추가하세요.", "Note: add mobilestudio://community-auth as a Redirect URL in Supabase Auth > URL Configuration.")
                     textSize = 12f
                     setTextColor(c(StudioUi.Muted))
                     setPadding(0, dp(12), 0, 0)
                 })
             }
             AlertDialog.Builder(this)
-                .setTitle("Google  α")
+                .setTitle(getStringIfKorean("Google 로그인", "Google sign-in"))
                 .setView(loginView)
-                .setPositiveButton("Google ") { _, _ -> openGoogleLogin() }
-                .setNeutralButton("Supabase ") { _, _ -> showSetupDialog() }
-                .setNegativeButton("ݱ", null)
+                .setPositiveButton(getStringIfKorean("Google 로그인", "Google sign-in")) { _, _ -> openGoogleLogin() }
+                .setNeutralButton(getStringIfKorean("Supabase 설정", "Supabase setup")) { _, _ -> showSetupDialog() }
+                .setNegativeButton(getStringIfKorean("취소", "Cancel"), null)
                 .show()
             return
         }
         val inputName = EditText(this).apply {
-            hint = "nickname"
+            hint = getStringIfKorean("닉네임", "nickname")
             setText(client.displayName)
         }
         AlertDialog.Builder(this)
-            .setTitle(client.userEmail.ifBlank { " " })
+            .setTitle(client.userEmail.ifBlank { getStringIfKorean("내 계정", "My account") })
             .setView(inputName)
-            .setPositiveButton("г ") { _, _ ->
+            .setPositiveButton(getStringIfKorean("저장", "Save")) { _, _ ->
                 client.saveNickname(inputName.text.toString())
                 refreshRooms()
             }
-            .setNeutralButton("α׾ƿ") { _, _ ->
+            .setNeutralButton(getStringIfKorean("로그아웃", "Sign out")) { _, _ ->
                 client.signOut()
                 selectedRoom = null
                 refreshRooms()
             }
-            .setNegativeButton("ݱ", null)
+            .setNegativeButton(getStringIfKorean("취소", "Cancel"), null)
             .show()
     }
 
     private fun openGoogleLogin() {
         loginButton.isEnabled = false
-        statusText("Checking")
+        statusText(getStringIfKorean("확인 중", "Checking"))
         scope.launch {
             val setupError = withContext(Dispatchers.IO) {
                 runCatching { client.googleProviderSetupErrorOrNull() }
                     .getOrElse { it.message ?: "Google login setup check failed." }
             }
             loginButton.isEnabled = true
-            statusText(if (client.signedIn) "Online" else "Login")
+            statusText(if (client.signedIn) getStringIfKorean("온라인", "Online") else getStringIfKorean("로그인", "Login"))
             if (setupError != null) {
                 AlertDialog.Builder(this@SupabaseCommunityActivity)
-                    .setTitle("Google α  ʿ")
+                    .setTitle(getStringIfKorean("Google 로그인 설정 필요", "Google sign-in setup needed"))
                     .setMessage(setupError)
-                    .setPositiveButton("Supabase ") { _, _ -> showSetupDialog() }
-                    .setNeutralButton("SQL ") { _, _ -> showSqlDialog() }
-                    .setNegativeButton("ݱ", null)
+                    .setPositiveButton(getStringIfKorean("Supabase 설정", "Supabase setup")) { _, _ -> showSetupDialog() }
+                    .setNeutralButton(getStringIfKorean("SQL 안내", "SQL guide")) { _, _ -> showSqlDialog() }
+                    .setNegativeButton(getStringIfKorean("취소", "Cancel"), null)
                     .show()
                 return@launch
             }
             runCatching {
                 startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(client.googleSignInUrl())))
             }.onFailure {
-                toast(it.message ?: "Cannot open browser")
+                toast(it.message ?: getStringIfKorean("브라우저를 열 수 없습니다", "Cannot open browser"))
             }
         }
     }
@@ -346,44 +346,44 @@ class SupabaseCommunityActivity : AppCompatActivity() {
             setText(client.anonKey)
         }
         val name = EditText(this).apply {
-            hint = "nickname"
+            hint = getStringIfKorean("닉네임", "nickname")
             setText(client.displayName)
         }
-        box.addView(label("Project URL")); box.addView(url)
+        box.addView(label(getStringIfKorean("프로젝트 URL", "Project URL"))); box.addView(url)
         box.addView(label("Anon public key")); box.addView(key)
-        box.addView(label("Display name")); box.addView(name)
+        box.addView(label(getStringIfKorean("표시 이름", "Display name"))); box.addView(name)
         AlertDialog.Builder(this)
-            .setTitle("Supabase Community Setup")
-            .setMessage("service_role/secret key ۿ  . Google α Supabase Auth Google Provider Redirect URL  ʿմϴ.")
+            .setTitle(getStringIfKorean("Supabase 커뮤니티 설정", "Supabase Community Setup"))
+            .setMessage(getStringIfKorean("service_role/secret key는 입력하지 마세요. Google 로그인에는 Supabase Auth의 Google Provider와 Redirect URL 설정이 필요합니다.", "Do not enter the service_role/secret key. Google sign-in needs the Google Provider and Redirect URL configured in Supabase Auth."))
             .setView(box)
-            .setPositiveButton("Save") { _, _ ->
+            .setPositiveButton(getStringIfKorean("저장", "Save")) { _, _ ->
                 runCatching { client.saveConfig(url.text.toString(), key.text.toString(), name.text.toString()) }
                     .onSuccess {
-                        toast("Supabase  ߽ϴ.")
+                        toast(getStringIfKorean("Supabase 설정을 저장했습니다.", "Supabase settings saved."))
                         refreshRooms()
                     }
-                    .onFailure { toast(it.message ?: "Invalid Supabase settings") }
+                    .onFailure { toast(it.message ?: getStringIfKorean("잘못된 Supabase 설정입니다", "Invalid Supabase settings")) }
             }
             .setNeutralButton("SQL") { _, _ -> showSqlDialog() }
-            .setNegativeButton("Cancel", null)
+            .setNegativeButton(getStringIfKorean("취소", "Cancel"), null)
             .show()
     }
 
     private fun showSqlDialog() {
         AlertDialog.Builder(this)
-            .setTitle("Run this in Supabase SQL Editor")
+            .setTitle(getStringIfKorean("Supabase SQL 편집기에서 실행하세요", "Run this in Supabase SQL Editor"))
             .setMessage(
-                "1) Supabase SQL Editor Ʒ SQL ϼ.\n" +
-                    "2) Auth > Providers Google Ѽ.\n" +
-                    "3) Auth > URL Configuration > Redirect URLs ${SupabaseCommunityClient.OAUTH_REDIRECT_URI}  ߰ϼ.\n\n" +
+                getStringIfKorean("1) Supabase SQL Editor에서 SQL을 실행하세요.\n", "1) Run the SQL in the Supabase SQL Editor.\n") +
+                    getStringIfKorean("2) Auth > Providers에서 Google을 활성화하세요.\n", "2) Enable Google under Auth > Providers.\n") +
+                    getStringIfKorean("3) Auth > URL Configuration > Redirect URLs에 ${SupabaseCommunityClient.OAUTH_REDIRECT_URI}를 추가하세요.\n\n", "3) Add ${SupabaseCommunityClient.OAUTH_REDIRECT_URI} under Auth > URL Configuration > Redirect URLs.\n\n") +
                     SupabaseCommunityClient.setupSql
             )
-            .setPositiveButton("Copy") { _, _ ->
+            .setPositiveButton(getStringIfKorean("복사", "Copy")) { _, _ ->
                 val clipboard = getSystemService(CLIPBOARD_SERVICE) as android.content.ClipboardManager
                 clipboard.setPrimaryClip(android.content.ClipData.newPlainText("MobileStudio Community SQL", SupabaseCommunityClient.setupSql))
-                toast("SQL copied")
+                toast(getStringIfKorean("SQL을 복사했습니다", "SQL copied"))
             }
-            .setNegativeButton("Close", null)
+            .setNegativeButton(getStringIfKorean("닫기", "Close"), null)
             .show()
     }
 
@@ -396,14 +396,14 @@ class SupabaseCommunityActivity : AppCompatActivity() {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(8), 0, dp(8), 0)
         }
-        val name = EditText(this).apply { hint = "äù ̸" }
+        val name = EditText(this).apply { hint = getStringIfKorean("방 이름", "Room name") }
         val desc = EditText(this).apply { hint = "" }
-        box.addView(label("Name")); box.addView(name)
-        box.addView(label("Description")); box.addView(desc)
+        box.addView(label(getStringIfKorean("이름", "Name"))); box.addView(name)
+        box.addView(label(getStringIfKorean("설명", "Description"))); box.addView(desc)
         AlertDialog.Builder(this)
-            .setTitle("äù ")
+            .setTitle(getStringIfKorean("방 만들기", "Create room"))
             .setView(box)
-            .setPositiveButton("Create") { _, _ ->
+            .setPositiveButton(getStringIfKorean("만들기", "Create")) { _, _ ->
                 scope.launch {
                     val result = withContext(Dispatchers.IO) {
                         runCatching { client.createRoom(name.text.toString(), desc.text.toString()) }
@@ -411,10 +411,10 @@ class SupabaseCommunityActivity : AppCompatActivity() {
                     result.onSuccess {
                         selectedRoom = it
                         refreshRooms()
-                    }.onFailure { toast(it.message ?: "Room create failed") }
+                    }.onFailure { toast(it.message ?: getStringIfKorean("방 만들기 실패", "Room create failed")) }
                 }
             }
-            .setNegativeButton("Cancel", null)
+            .setNegativeButton(getStringIfKorean("취소", "Cancel"), null)
             .show()
     }
 
@@ -429,8 +429,8 @@ class SupabaseCommunityActivity : AppCompatActivity() {
     }
 
     private fun refreshRooms() {
-        loginButton.text = if (client.signedIn) "Me" else "Google"
-        statusText(if (client.signedIn) "Online" else "Login")
+        loginButton.text = if (client.signedIn) getStringIfKorean("내 계정", "Me") else "Google"
+        statusText(if (client.signedIn) getStringIfKorean("온라인", "Online") else getStringIfKorean("로그인", "Login"))
         scope.launch {
             val result = withContext(Dispatchers.IO) { runCatching { client.fetchRooms() } }
             result.onSuccess { rooms ->
@@ -443,7 +443,7 @@ class SupabaseCommunityActivity : AppCompatActivity() {
                 refreshCurrent()
             }.onFailure {
                 roomsRow.removeAllViews()
-                renderInfo("Ŀ´Ƽ ε : ${it.message}")
+                renderInfo(getStringIfKorean("방 목록 불러오기 실패: ${it.message}", "Failed to load rooms: ${it.message}"))
             }
         }
     }
@@ -451,7 +451,7 @@ class SupabaseCommunityActivity : AppCompatActivity() {
     private fun renderRooms(rooms: List<CommunityRoom>) {
         roomsRow.removeAllViews()
         if (rooms.isEmpty()) {
-            roomsRow.addView(label("äù ϴ. + ư ."))
+            roomsRow.addView(label(getStringIfKorean("방이 없습니다. + 버튼으로 만드세요.", "No rooms yet. Create one with +.")))
             return
         }
         rooms.forEach { room ->
@@ -484,22 +484,22 @@ class SupabaseCommunityActivity : AppCompatActivity() {
 
     private fun renderRoomState(room: CommunityRoom?) {
         if (room == null) {
-            renderInfo(" äù ϼ.")
+            renderInfo(getStringIfKorean("방을 선택하세요.", "Select a room."))
             return
         }
-        statusText(if (room.joined) room.role ?: "member" else "Not joined")
+        statusText(if (room.joined) room.role ?: getStringIfKorean("멤버", "member") else getStringIfKorean("미참여", "Not joined"))
         if (!::joinButton.isInitialized) return
         joinButton.text = when {
-            room.banned -> "Banned"
-            room.joined -> "Leave"
-            else -> "Join"
+            room.banned -> getStringIfKorean("차단됨", "Banned")
+            room.joined -> getStringIfKorean("나가기", "Leave")
+            else -> getStringIfKorean("참여", "Join")
         }
         joinButton.isEnabled = !room.banned && client.signedIn
     }
 
     private fun refreshCurrent(silent: Boolean = false) {
         val room = selectedRoom ?: return
-        if (!silent) statusText("Loading")
+        if (!silent) statusText(getStringIfKorean("불러오는 중", "Loading"))
         scope.launch {
             val messageResult = withContext(Dispatchers.IO) {
                 runCatching { if (room.joined) client.fetchMessages(room.id) else emptyList() }
@@ -507,19 +507,19 @@ class SupabaseCommunityActivity : AppCompatActivity() {
             messageResult.onSuccess { list ->
                 messages.removeAllViews()
                 if (!client.signedIn) {
-                    renderInfo("Google α  äÿ   ֽϴ.")
+                    renderInfo(getStringIfKorean("Google 로그인이 필요합니다.", "Google sign-in is required."))
                 } else if (!room.joined) {
-                    renderInfo("${room.name} Ϸ Join .")
+                    renderInfo(getStringIfKorean("${room.name}에 참여하려면 Join을 누르세요.", "Press Join to enter ${room.name}."))
                 } else if (list.isEmpty()) {
-                    renderInfo(" ȭ ϴ. ù ޽ ܺ.")
+                    renderInfo(getStringIfKorean("메시지가 없습니다. 첫 메시지를 보내세요.", "No messages yet. Send the first one."))
                 } else {
                     list.forEach { messages.addView(messageBubble(it, room)) }
                 }
-                statusText(if (room.joined) "Online" else "Join")
+                statusText(if (room.joined) getStringIfKorean("온라인", "Online") else getStringIfKorean("참여", "Join"))
                 scroll.post { scroll.fullScroll(View.FOCUS_DOWN) }
             }.onFailure {
-                statusText("Error")
-                renderInfo("޽ ε : ${it.message}")
+                statusText(getStringIfKorean("오류", "Error"))
+                renderInfo(getStringIfKorean("메시지 불러오기 실패: ${it.message}", "Failed to load messages: ${it.message}"))
             }
             refreshPolls(room)
         }
@@ -550,7 +550,7 @@ class SupabaseCommunityActivity : AppCompatActivity() {
                 }
             }
             result.onSuccess { refreshRooms() }
-                .onFailure { toast(it.message ?: "Action failed") }
+                .onFailure { toast(it.message ?: getStringIfKorean("작업 실패", "Action failed")) }
         }
     }
 
@@ -559,15 +559,15 @@ class SupabaseCommunityActivity : AppCompatActivity() {
         val text = input.text.toString().trim()
         if (text.isBlank() && pendingAttachments.isEmpty()) return
         if (text.length > SupabaseCommunityClient.MAX_MESSAGE_CHARS) {
-            toast("1000 Ϸ Էּ.")
+            toast(getStringIfKorean("메시지는 최대 1000자까지 입력할 수 있습니다.", "Messages are limited to 1000 characters."))
             return
         }
         if (!client.signedIn || !room.joined) {
-            toast("Google α  äù濡 ϼ.")
+            toast(getStringIfKorean("Google 로그인 후 방에 참여해야 메시지를 보낼 수 있습니다.", "Sign in with Google and join the room to send messages."))
             return
         }
         if (sending) return
-        statusText("Sending")
+        statusText(getStringIfKorean("보내는 중", "Sending"))
         sending = true
         sendButton.isEnabled = false
         val attachments = pendingAttachments.toList()
@@ -577,12 +577,12 @@ class SupabaseCommunityActivity : AppCompatActivity() {
                     attachments.mapIndexed { index, attachment ->
                         client.uploadAttachment(attachment.uri, attachment.name, attachment.mime, attachment.size) { sent, total ->
                             val percent = if (total > 0) ((sent * 100) / total).coerceIn(0, 100) else 0
-                            runOnUiThread { statusText("Upload ${index + 1}/${attachments.size} $percent%") }
+                            runOnUiThread { statusText(getStringIfKorean("업로드 ${index + 1}/${attachments.size} $percent%", "Upload ${index + 1}/${attachments.size} $percent%")) }
                         }
                     }
                 }
                 withContext(Dispatchers.IO) {
-                    client.sendMessage(room.id, text.ifBlank { "÷  ߽ϴ." }, uploaded)
+                    client.sendMessage(room.id, text.ifBlank { getStringIfKorean("첨부 파일", "Attachment") }, uploaded)
                 }
                 Result.success(Unit)
             } catch (failure: Throwable) {
@@ -594,8 +594,8 @@ class SupabaseCommunityActivity : AppCompatActivity() {
                 updateAttachmentStatus()
                 refreshCurrent()
             }.onFailure {
-                statusText("Error")
-                toast(it.message ?: "Send failed")
+                statusText(getStringIfKorean("오류", "Error"))
+                toast(it.message ?: getStringIfKorean("보내기 실패", "Send failed"))
             }
             sending = false
             sendButton.isEnabled = true
@@ -616,7 +616,7 @@ class SupabaseCommunityActivity : AppCompatActivity() {
         val optionInputs = (1..5).map { index -> EditText(this).apply { hint = "׸ $index" } }
         val durations = listOf(5 to "5분", 10 to "10분", 30 to "30분", 60 to "1시간", 300 to "5시간", 1440 to "1일", 4320 to "3일")
         var selectedDuration = 60
-        box.addView(label("Question")); box.addView(question)
+        box.addView(label(getStringIfKorean("질문", "Question"))); box.addView(question)
         optionInputs.forEach { box.addView(it) }
         val durationRow = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
@@ -634,17 +634,17 @@ class SupabaseCommunityActivity : AppCompatActivity() {
         AlertDialog.Builder(this)
             .setTitle("투표 만들기")
             .setView(box)
-            .setPositiveButton("Create") { _, _ ->
+            .setPositiveButton(getStringIfKorean("만들기", "Create")) { _, _ ->
                 val options = optionInputs.map { it.text.toString().trim() }.filter { it.isNotBlank() }.distinct().take(5)
                 scope.launch {
                     val result = withContext(Dispatchers.IO) {
                         runCatching { client.createPoll(room.id, question.text.toString(), options, selectedDuration) }
                     }
                     result.onSuccess { refreshPolls(room) }
-                        .onFailure { toast(it.message ?: "Poll create failed") }
+                        .onFailure { toast(it.message ?: getStringIfKorean("투표 만들기 실패", "Poll create failed")) }
                 }
             }
-            .setNegativeButton("Cancel", null)
+            .setNegativeButton(getStringIfKorean("취소", "Cancel"), null)
             .show()
     }
 
@@ -702,23 +702,23 @@ class SupabaseCommunityActivity : AppCompatActivity() {
     private fun addAttachments(uris: List<Uri>) {
         uris.forEach { uri ->
             if (pendingAttachments.size >= SupabaseCommunityClient.MAX_ATTACHMENTS) {
-                toast("÷δ ִ ${SupabaseCommunityClient.MAX_ATTACHMENTS} մϴ.")
+                toast(getStringIfKorean("첨부는 최대 ${SupabaseCommunityClient.MAX_ATTACHMENTS}개까지 가능합니다.", "You can attach up to ${SupabaseCommunityClient.MAX_ATTACHMENTS} files."))
                 return@forEach
             }
             val picked = describe(uri)
             val ext = picked.name.substringAfterLast('.', "").lowercase(Locale.US)
             when {
-                picked.size <= 0L -> toast(" ũ⸦ Ȯ  ϴ: ${picked.name}")
-                picked.size > SupabaseCommunityClient.MAX_TOTAL_BYTES -> toast(" ʹ Ůϴ: ${picked.name}")
-                ext !in SupabaseCommunityClient.ALLOWED_EXTENSIONS -> toast(" ʴ Դϴ: ${picked.name}")
-                pendingAttachments.any { it.name == picked.name && it.size == picked.size } -> toast("̹ ÷ Դϴ: ${picked.name}")
+                picked.size <= 0L -> toast(getStringIfKorean("빈 파일은 첨부할 수 없습니다: ${picked.name}", "Cannot attach an empty file: ${picked.name}"))
+                picked.size > SupabaseCommunityClient.MAX_TOTAL_BYTES -> toast(getStringIfKorean("파일이 너무 큽니다: ${picked.name}", "File is too large: ${picked.name}"))
+                ext !in SupabaseCommunityClient.ALLOWED_EXTENSIONS -> toast(getStringIfKorean("지원하지 않는 파일 형식입니다: ${picked.name}", "Unsupported file type: ${picked.name}"))
+                pendingAttachments.any { it.name == picked.name && it.size == picked.size } -> toast(getStringIfKorean("이미 첨부된 파일입니다: ${picked.name}", "Already attached: ${picked.name}"))
                 else -> pendingAttachments.add(picked)
             }
         }
         val total = pendingAttachments.sumOf { it.size.coerceAtLeast(0L) }
         if (total > SupabaseCommunityClient.MAX_TOTAL_BYTES) {
             pendingAttachments.clear()
-            toast(" հ 300MB Ͽ մϴ.")
+            toast(getStringIfKorean("첨부 파일 총량은 300MB를 초과할 수 없습니다.", "Total attachments cannot exceed 300MB."))
         }
         updateAttachmentStatus()
     }
@@ -741,7 +741,7 @@ class SupabaseCommunityActivity : AppCompatActivity() {
     private fun updateAttachmentStatus() {
         val totalMb = pendingAttachments.sumOf { it.size.coerceAtLeast(0L) } / 1024 / 1024
         attachStatus.text = if (pendingAttachments.isEmpty()) "" else
-            "${pendingAttachments.size}/5 files · ${totalMb}MB / 300MB · ${pendingAttachments.joinToString { it.name }}"
+            getStringIfKorean("${pendingAttachments.size}/5개 파일 · ${totalMb}MB / 300MB · ${pendingAttachments.joinToString { it.name }}", "${pendingAttachments.size}/5 files · ${totalMb}MB / 300MB · ${pendingAttachments.joinToString { it.name }}")
     }
 
     private fun messageBubble(message: CommunityMessage, room: CommunityRoom): View {
@@ -839,7 +839,7 @@ class SupabaseCommunityActivity : AppCompatActivity() {
                 scope.launch {
                     runCatching { withContext(Dispatchers.IO) { client.deleteMessage(message.id) } }
                         .onSuccess { refreshCurrent(silent = true) }
-                        .onFailure { toast(it.message ?: "Delete failed") }
+                        .onFailure { toast(it.message ?: getStringIfKorean("삭제 실패", "Delete failed")) }
                 }
             }
             .setNegativeButton("취소", null)
@@ -862,7 +862,7 @@ class SupabaseCommunityActivity : AppCompatActivity() {
                         }
                     }
                     result.onSuccess { refreshCurrent() }
-                        .onFailure { toast(it.message ?: "Moderation failed") }
+                        .onFailure { toast(it.message ?: getStringIfKorean("관리 작업 실패", "Moderation failed")) }
                 }
             }
             .show()

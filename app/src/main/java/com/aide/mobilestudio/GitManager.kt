@@ -107,7 +107,7 @@ class GitManager(private val context: Context) {
     fun getDiff(projectDir: File, file: String? = null): String {
         val args = if (file != null) listOf("diff", file) else listOf("diff")
         val result = runGit(projectDir, *args.toTypedArray())
-        return result.output.ifEmpty { "No changes" }
+        return result.output.ifEmpty { context.getStringIfKorean("변경 사항 없음", "No changes") }
     }
 
     fun getBranches(projectDir: File): List<String> {
@@ -134,8 +134,8 @@ class GitManager(private val context: Context) {
         if (!isGitInstalled(projectDir)) {
             AlertDialog.Builder(context)
                 .setTitle("Git")
-                .setMessage("Git is not installed or not available in PATH.")
-                .setPositiveButton("OK", null)
+                .setMessage(context.getStringIfKorean("Git이 설치되어 있지 않거나 PATH에서 찾을 수 없습니다.", "Git is not installed or not available in PATH."))
+                .setPositiveButton(context.getStringIfKorean("확인", "OK"), null)
                 .show()
             return
         }
@@ -148,23 +148,23 @@ class GitManager(private val context: Context) {
         }
 
         // Branch info
-        root.addView(sectionLabel("Branch"))
-        root.addView(infoRow("Current", status.currentBranch))
+        root.addView(sectionLabel(context.getStringIfKorean("브랜치", "Branch")))
+        root.addView(infoRow(context.getStringIfKorean("현재", "Current"), status.currentBranch))
 
         // Status summary
-        root.addView(sectionLabel("Changes"))
+        root.addView(sectionLabel(context.getStringIfKorean("변경 사항", "Changes")))
         val changes = mutableListOf<String>()
-        if (status.modified.isNotEmpty()) changes.add("${status.modified.size} modified")
-        if (status.added.isNotEmpty()) changes.add("${status.added.size} staged")
-        if (status.deleted.isNotEmpty()) changes.add("${status.deleted.size} deleted")
-        if (status.untracked.isNotEmpty()) changes.add("${status.untracked.size} untracked")
-        if (changes.isEmpty()) changes.add("Clean working tree")
-        root.addView(infoRow("Status", changes.joinToString(", ")))
+        if (status.modified.isNotEmpty()) changes.add(context.getStringIfKorean("${status.modified.size}개 수정됨", "${status.modified.size} modified"))
+        if (status.added.isNotEmpty()) changes.add(context.getStringIfKorean("${status.added.size}개 스테이징됨", "${status.added.size} staged"))
+        if (status.deleted.isNotEmpty()) changes.add(context.getStringIfKorean("${status.deleted.size}개 삭제됨", "${status.deleted.size} deleted"))
+        if (status.untracked.isNotEmpty()) changes.add(context.getStringIfKorean("${status.untracked.size}개 추적 안 됨", "${status.untracked.size} untracked"))
+        if (changes.isEmpty()) changes.add(context.getStringIfKorean("변경 사항 없음", "Clean working tree"))
+        root.addView(infoRow(context.getStringIfKorean("상태", "Status"), changes.joinToString(", ")))
 
         // Recent commits
         val commits = getLog(projectDir, 5)
         if (commits.isNotEmpty()) {
-            root.addView(sectionLabel("Recent Commits"))
+            root.addView(sectionLabel(context.getStringIfKorean("최근 커밋", "Recent Commits")))
             for (commit in commits) {
                 root.addView(TextView(context).apply {
                     text = "${commit.hash} ${commit.message}"
@@ -177,44 +177,44 @@ class GitManager(private val context: Context) {
         }
 
         val dialog = AlertDialog.Builder(context)
-            .setTitle("Git Status")
+            .setTitle(context.getStringIfKorean("Git 상태", "Git Status"))
             .setView(ScrollView(context).apply {
                 addView(root)
                 setBackgroundColor(StudioUi.color(StudioUi.Surface2))
             })
-            .setPositiveButton("Commit All") { _, _ ->
+            .setPositiveButton(context.getStringIfKorean("모두 커밋", "Commit All")) { _, _ ->
                 showCommitDialog(projectDir)
             }
             .setNeutralButton("Diff") { _, _ ->
                 showDiffDialog(projectDir)
             }
-            .setNegativeButton("Close", null)
+            .setNegativeButton(context.getStringIfKorean("닫기", "Close"), null)
             .show()
     }
 
     internal fun showCommitDialog(projectDir: File) {
         val input = android.widget.EditText(context).apply {
-            hint = "Commit message"
+            hint = context.getStringIfKorean("커밋 메시지", "Commit message")
             setPadding(48, 24, 48, 24)
             setBackgroundColor(StudioUi.color(StudioUi.Surface2))
             setTextColor(Color.WHITE)
         }
         AlertDialog.Builder(context)
-            .setTitle("Git Commit")
+            .setTitle(context.getStringIfKorean("Git 커밋", "Git Commit"))
             .setView(input)
-            .setPositiveButton("Commit") { _, _ ->
+            .setPositiveButton(context.getStringIfKorean("커밋", "Commit")) { _, _ ->
                 val msg = input.text.toString().trim()
                 if (msg.isNotEmpty()) {
                     addAll(projectDir)
                     val result = commit(projectDir, msg)
                     AlertDialog.Builder(context)
-                        .setTitle("Commit Result")
+                        .setTitle(context.getStringIfKorean("커밋 결과", "Commit Result"))
                         .setMessage(result.output)
-                        .setPositiveButton("OK", null)
+                        .setPositiveButton(context.getStringIfKorean("확인", "OK"), null)
                         .show()
                 }
             }
-            .setNegativeButton("Cancel", null)
+            .setNegativeButton(context.getStringIfKorean("취소", "Cancel"), null)
             .show()
     }
 
@@ -233,7 +233,7 @@ class GitManager(private val context: Context) {
                 addView(tv)
                 setBackgroundColor(StudioUi.color(StudioUi.Surface2))
             })
-            .setPositiveButton("Close", null)
+            .setPositiveButton(context.getStringIfKorean("닫기", "Close"), null)
             .show()
     }
 

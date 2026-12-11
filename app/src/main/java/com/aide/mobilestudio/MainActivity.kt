@@ -90,6 +90,11 @@ class MainActivity : AppCompatActivity(), ContextMenuUtils.FileContextMenuHandle
         private const val MAX_CAPTURED_BUILD_OUTPUT_CHARS = 1_200_000
         private const val MAX_RETAINED_BUILD_OUTPUT_CHARS = 900_000
         private const val MAX_BUILD_LINE_CHARS = 4_000
+        private const val KEY_RESTORE_PROJECT = "studio_restore_project"
+        private const val KEY_RESTORE_TABS = "studio_restore_tabs"
+        private const val KEY_RESTORE_TAB = "studio_restore_tab"
+        private const val KEY_RESTORE_FILE = "studio_restore_file"
+        private const val KEY_RESTORE_LINE = "studio_restore_line"
         private const val VIRTUAL_TRIGGER = 300
         private const val VIRTUAL_BUFFER = 100
     }
@@ -164,6 +169,8 @@ class MainActivity : AppCompatActivity(), ContextMenuUtils.FileContextMenuHandle
     /** Result of the build that just ended, handed to extensions via onBuildFinish. */
     private var pendingBuildSuccess: Boolean = false
     private var unsavedChanges = false
+    /** Monotonic editor revision used to avoid clearing edits made during an async save. */
+    private var editRevision = 0L
     private var suppressEditorChange = false
     private var isProgrammaticScroll = false
     private val unsavedFiles = mutableSetOf<String>()            // absolute paths
@@ -285,7 +292,15 @@ class MainActivity : AppCompatActivity(), ContextMenuUtils.FileContextMenuHandle
 
     override var studioFileContent: String
         get() = fileContent
-        set(value) { fileContent = value }
+        set(value) {
+            if (fileContent == value) return
+            fileContent = value
+            EditorPaneState.content = value
+            EditorPaneState.unsaved = true
+            unsavedChanges = true
+            editRevision++
+            currentFile?.let { unsavedFiles.add(it.absolutePath) }
+        }
 
     override val studioTreeItems: SnapshotStateList<FileItem>
         get() = treeItems
@@ -351,31 +366,131 @@ class MainActivity : AppCompatActivity(), ContextMenuUtils.FileContextMenuHandle
     override fun studioOpenFileInEditor(file: File) { openFile(file) }
 
     override fun studioNewEditorTab(name: String) {
-        val root = currentProjectDir ?: filesDir
-        val file = File(root, name)
+        val root = (currentProjectDir ?: filesDir).canonicalFile
+        val file = File(root, name).canonicalFile
+        if (!file.absolutePath.startsWith(root.absolutePath + File.separator)) {
+            showToast("Invalid file name")
+            return
+        }
+        val tabLabel = file.relativeTo(root).path
+        val existingIndex = tabs.indexOf(tabLabel)
+        if (existingIndex >= 0) {
+            studioSelectTab(existingIndex)
+            return
+        }
         try {
             file.parentFile?.mkdirs()
-            if (!file.exists()) file.writeText("")
-        } catch (_: Exception) { }
-        // sys_new_file_encoding (Settings → System): encoding the first save
-        // of a brand-new file uses.
-        currentFileEncoding = EditorSettings.newFileEncoding(this)
-        tabs.add(name)
-        selectedTab = tabs.lastIndex
-        pathText = name
-        fileContent = ""
-        EditorPaneState.content = ""
-        EditorPaneState.unsaved = false
-        loadFileTree(root)
+            val existed = file.exists()
+            if (!existed) file.writeText("")
+            if (existed) {
+                openFile(file)
+            } else {
+                saveCurrentFile()
+                currentFile = file
+                if (!openTabs.contains(file)) openTabs.add(file)
+                currentFileEncoding = EditorSettings.newFileEncoding(this)
+                tabs.add(tabLabel)
+                selectedTab = tabs.lastIndex
+                pathText = file.absolutePath
+                fileContent = ""
+                EditorPaneState.content = ""
+                EditorPaneState.unsaved = false
+                unsavedChanges = false
+                unsavedFiles.remove(file.absolutePath)
+            }
+            loadFileTree(root)
+        } catch (e: Exception) {
+            showToast("Cannot create file: ${e.message ?: e.javaClass.simpleName}")
+        }
     }
 
     override fun studioCloseEditorTab(index: Int) {
         if (index !in tabs.indices) return
+        val root = currentProjectDir ?: filesDir
+        val closingFile = File(root, tabs[index]).absoluteFile
+        val dirty = unsavedFiles.contains(closingFile.absolutePath) ||
+            (index == selectedTab && (unsavedChanges || EditorPaneState.unsaved))
+        if (!dirty) {
+            closeEditorTabNow(index)
+            return
+        }
+        AlertDialog.Builder(this)
+            .setTitle(AppLanguage.string(this, R.string.dialog_unsaved_changes))
+            .setMessage(AppLanguage.string(this, R.string.dialog_save_changes))
+            .setPositiveButton(AppLanguage.string(this, R.string.action_save)) { _, _ ->
+                if (index == selectedTab) {
+                    saveCurrentFile(showFeedback = true) { success ->
+                        if (success) closeEditorTabNow(index)
+                    }
+                } else {
+                    studioSelectTab(index)
+                    saveCurrentFile(showFeedback = true) { success ->
+                        if (success) closeEditorTabNow(index)
+                    }
+                }
+            }
+            .setNegativeButton(AppLanguage.string(this, R.string.dialog_discard)) { _, _ ->
+                if (index == selectedTab) {
+                    unsavedChanges = false
+                    EditorPaneState.unsaved = false
+                }
+                unsavedFiles.remove(closingFile.absolutePath)
+                closeEditorTabNow(index)
+            }
+            .setNeutralButton(AppLanguage.string(this, R.string.action_cancel), null)
+            .show()
+    }
+
+    private fun closeEditorTabNow(index: Int) {
+        if (index !in tabs.indices) return
+        val root = currentProjectDir ?: filesDir
+        val closingFile = File(root, tabs[index]).absoluteFile
+        val closingCurrent = index == selectedTab
+        openTabs.removeAll { it.absolutePath == closingFile.absolutePath }
+        unsavedFiles.remove(closingFile.absolutePath)
         tabs.removeAt(index)
-        if (tabs.isEmpty()) tabs.add("MainActivity.kt")
-        selectedTab = selectedTab.coerceAtMost(tabs.lastIndex)
-        pathText = tabs[selectedTab]
-        loadFileContentForTab(tabs[selectedTab])
+        if (tabs.isEmpty()) {
+            selectedTab = 0
+            currentFile = null
+            pathText = ""
+            fileContent = ""
+            EditorPaneState.content = ""
+            EditorPaneState.unsaved = false
+            EditorPaneState.currentFilePath = ""
+            unsavedChanges = false
+            return
+        }
+        selectedTab = when {
+            closingCurrent -> index.coerceAtMost(tabs.lastIndex)
+            index < selectedTab -> selectedTab - 1
+            else -> selectedTab
+        }.coerceIn(0, tabs.lastIndex)
+        if (closingCurrent) {
+            unsavedChanges = false
+            EditorPaneState.unsaved = false
+            pathText = tabs[selectedTab]
+            loadFileContentForTab(tabs[selectedTab])
+        }
+    }
+
+    internal fun closeAllEditorTabsAfterSave() {
+        saveCurrentFile(showFeedback = true) { success ->
+            if (success) closeAllEditorTabs()
+        }
+    }
+
+    internal fun closeAllEditorTabs() {
+        tabs.clear()
+        openTabs.clear()
+        unsavedFiles.clear()
+        selectedTab = 0
+        currentFile = null
+        pathText = ""
+        fileContent = ""
+        EditorPaneState.content = ""
+        EditorPaneState.currentFilePath = ""
+        EditorPaneState.unsaved = false
+        unsavedChanges = false
     }
 
     override fun studioSelectTab(index: Int) {
@@ -407,7 +522,7 @@ class MainActivity : AppCompatActivity(), ContextMenuUtils.FileContextMenuHandle
         currentProjectDir?.let { loadFileTree(it) }
     }
 
-    override fun studioSaveCurrentFile() { saveCurrentFile() }
+    override fun studioSaveCurrentFile() { saveCurrentFile(showFeedback = true) }
 
     override fun studioRequestLiveDiagnostics() {
         val file = currentFile ?: return
@@ -460,17 +575,40 @@ class MainActivity : AppCompatActivity(), ContextMenuUtils.FileContextMenuHandle
     }
 
     override val studioTabDirty: Boolean
-        get() = unsavedChanges
+        get() = unsavedChanges || EditorPaneState.unsaved
+
+    private val gitBranchState = mutableStateOf<String?>(null)
+    private val connectedDeviceState = mutableStateOf<String?>(null)
+    private var environmentStatusJob: Job? = null
 
     override val studioGitBranch: String?
-        get() = currentProjectDir?.let { GitManager(this).getStatus(it).currentBranch.takeIf { it.isNotBlank() } }
+        get() = gitBranchState.value
 
     override val studioConnectedDevice: String?
-        get() {
-            return runCatching {
-                AdbDeviceManager.listDevices().firstOrNull()?.serial
-            }.getOrNull()
+        get() = connectedDeviceState.value
+
+    /** Refresh expensive process-backed status off the main thread, never during composition. */
+    internal fun refreshStudioEnvironmentStatus() {
+        if (environmentStatusJob?.isActive == true) return
+        val project = currentProjectDir
+        environmentStatusJob = scope.launch {
+            val branch = withContext(Dispatchers.IO) {
+                project?.let {
+                    runCatching { GitManager(this@MainActivity).getStatus(it).currentBranch }
+                        .getOrNull()?.takeIf { value -> value.isNotBlank() && value != "unknown" }
+                }
+            }
+            val device = withContext(Dispatchers.IO) {
+                runCatching {
+                    if (AdbDeviceManager.getAdbInfo() == null) AdbDeviceManager.resolveAdbBinary(this@MainActivity)
+                    AdbDeviceManager.getDevices().firstOrNull()?.serial
+                        ?: AdbDeviceManager.listDevices().firstOrNull()?.serial
+                }.getOrNull()
+            }
+            gitBranchState.value = branch
+            connectedDeviceState.value = device
         }
+    }
 
     override val studioPackageName: String?
         get() = packageName
@@ -931,6 +1069,40 @@ class MainActivity : AppCompatActivity(), ContextMenuUtils.FileContextMenuHandle
         }
         val filter = IntentFilter("com.aide.mobilestudio.SETTINGS_CHANGED")
         registerReceiver(settingsChangeReceiver, filter, Context.RECEIVER_NOT_EXPORTED)
+
+        // Restore the editor after configuration changes. Cold launch intentionally
+        // stays on Welcome (auto-reopen is disabled), but rotation should not lose
+        // an open project or the currently selected buffer.
+        savedInstanceState?.getString(KEY_RESTORE_PROJECT)?.let { path ->
+            val dir = File(path)
+            if (dir.isDirectory) {
+                openProjectInternal(dir)
+                val restoredTabs = savedInstanceState.getStringArrayList(KEY_RESTORE_TABS).orEmpty()
+                if (restoredTabs.isNotEmpty()) {
+                    tabs.clear()
+                    tabs.addAll(restoredTabs)
+                    selectedTab = savedInstanceState.getInt(KEY_RESTORE_TAB, 0).coerceIn(0, tabs.lastIndex)
+                    pathText = tabs[selectedTab]
+                    val restoredFile = savedInstanceState.getString(KEY_RESTORE_FILE)
+                    if (restoredFile != null && File(restoredFile).isFile) {
+                        openFileAtLine(File(restoredFile), savedInstanceState.getInt(KEY_RESTORE_LINE, 1).coerceAtLeast(1))
+                    } else if (selectedTab in tabs.indices) {
+                        loadFileContentForTab(tabs[selectedTab])
+                    }
+                }
+            }
+        }
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        if (unsavedChanges || EditorPaneState.unsaved) saveCurrentFile()
+        currentProjectDir?.let { outState.putString(KEY_RESTORE_PROJECT, it.absolutePath) }
+        if (tabs.isNotEmpty()) outState.putStringArrayList(KEY_RESTORE_TABS, ArrayList(tabs))
+        outState.putInt(KEY_RESTORE_TAB, selectedTab)
+        currentFile?.let { file ->
+            outState.putString(KEY_RESTORE_FILE, file.absolutePath)
+        }
+        super.onSaveInstanceState(outState)
     }
 
     private var settingsChangeReceiver: BroadcastReceiver? = null
@@ -1255,6 +1427,7 @@ Long press: Toggle Shell panel"""
         handleRunCommandIntent()
         handleTerminalSelfTestIntent()
         setupKeyboardListener()
+        refreshStudioEnvironmentStatus()
     }
 
     override fun onConfigurationChanged(newConfig: Configuration) {
@@ -3141,6 +3314,7 @@ Long press: Toggle Shell panel"""
                 codeEditor.clearGhostText()
                 if (suppressEditorChange || autoPairEdit) return
                 handleAutoPair(s)
+                editRevision++
                 if (!unsavedChanges) {
                     unsavedChanges = true
                     currentFile?.let { unsavedFiles.add(it.absolutePath) }
@@ -5077,18 +5251,34 @@ Long press: Toggle Shell panel"""
         }
     }
 
-    internal fun saveCurrentFile() {
-        val file = currentFile ?: return
-        if (!unsavedChanges) return
-        if (!::codeEditor.isInitialized) return
+    internal fun saveCurrentFile(
+        showFeedback: Boolean = false,
+        onComplete: ((Boolean) -> Unit)? = null,
+    ) {
+        val file = currentFile
+        if (file == null) {
+            onComplete?.invoke(false)
+            return
+        }
+        if (!unsavedChanges && !EditorPaneState.unsaved) {
+            onComplete?.invoke(true)
+            return
+        }
+        val activeEditor = EditorPaneState.editor ?: if (::codeEditor.isInitialized) codeEditor else null
+        if (activeEditor == null) {
+            onComplete?.invoke(false)
+            return
+        }
+        val revisionAtStart = editRevision
         try {
             val contentToSave = if (isVirtualScroll && virtualLines != null) {
                 mergeVirtualEdits()
                 virtualLines!!.joinToString("\n")
             } else {
-                codeEditor.text.toString()
+                activeEditor.text.toString()
             }
             scope.launch(Dispatchers.IO) {
+                try {
                 val charset = Charset.forName(currentFileEncoding)
                 // sys_line_separator (Settings → System): "\n" (default) or
                 // "\r\n" for Windows-convention projects.
@@ -5119,32 +5309,73 @@ Long press: Toggle Shell panel"""
                         file.writeBytes(bytes)
                         tmpFile.delete()
                     }
-                    finishSaveUi(file)
+                    finishSaveUi(file, revisionAtStart, showFeedback, onComplete)
                 } catch (e: Exception) {
                     tmpFile.delete()
-                    withContext(Dispatchers.Main) { setStatus("Save failed: ${e.message}") }
+                    failSave(file, e, showFeedback, onComplete)
+                }
+                } catch (e: Exception) {
+                    failSave(file, e, showFeedback, onComplete)
                 }
             }
         } catch (e: Exception) {
             setStatus("Save failed: ${e.message}")
+            if (showFeedback) showToast(getStringIfKorean("저장 실패: ${e.message}", "Save failed: ${e.message}"))
+            onComplete?.invoke(false)
         }
     }
 
-    private suspend fun finishSaveUi(file: File) {
+    private suspend fun failSave(
+        file: File,
+        error: Exception,
+        showFeedback: Boolean,
+        onComplete: ((Boolean) -> Unit)?,
+    ) {
         withContext(Dispatchers.Main) {
-            unsavedChanges = false
-            unsavedFiles.remove(file.absolutePath)
+            if (currentFile == file) {
+                unsavedChanges = true
+                EditorPaneState.unsaved = true
+            }
+            unsavedFiles.add(file.absolutePath)
+            setStatus("Save failed: ${error.message}")
+            if (showFeedback) {
+                showToast(getStringIfKorean("저장 실패: ${error.message}", "Save failed: ${error.message}"))
+            }
+            onComplete?.invoke(false)
+        }
+    }
+
+    private suspend fun finishSaveUi(
+        file: File,
+        revisionAtStart: Long,
+        showFeedback: Boolean,
+        onComplete: ((Boolean) -> Unit)?,
+    ) {
+        withContext(Dispatchers.Main) {
+            val changedWhileSaving = currentFile == file && editRevision != revisionAtStart
+            if (currentFile == file && !changedWhileSaving) {
+                unsavedChanges = false
+                EditorPaneState.unsaved = false
+            }
+            if (!changedWhileSaving) unsavedFiles.remove(file.absolutePath)
             updateTabTitle()
             setStatus("Saved: ${file.name}")
+            if (showFeedback) {
+                Toast.makeText(
+                    this@MainActivity,
+                    getStringIfKorean("저장됨: ${file.name}", "Saved: ${file.name}"),
+                    Toast.LENGTH_SHORT,
+                ).show()
+            }
             // Extension lifecycle: onFileSave (line counters, formatters, linters).
             runCatching { ExtensionHost.dispatchFileSaveForAll(file) }
-            if (isGradleSyncFile(file)) {
-                markGradleSyncNeeded(file)
-            }
-            if (!isAppDataExplorerMode()) {
+            if (isGradleSyncFile(file)) markGradleSyncNeeded(file)
+            if (!isAppDataExplorerMode() && ::buildScheduler.isInitialized) {
                 buildScheduler.schedule(setOf(file))
             }
-            maybeOfferLanguageConversion()
+            if (currentFile == file) maybeOfferLanguageConversion()
+            refreshStudioEnvironmentStatus()
+            onComplete?.invoke(!changedWhileSaving)
         }
     }
 
@@ -5275,7 +5506,7 @@ Long press: Toggle Shell panel"""
         autoSaveJob = scope.launch {
             delay(delayMs)
             val file = currentFile
-            if (unsavedChanges && file != null) {
+            if ((unsavedChanges || EditorPaneState.unsaved) && file != null) {
                 saveCurrentFile()
             }
         }
@@ -8352,6 +8583,8 @@ Long press: Toggle Shell panel"""
 
         // Extension lifecycle: onProjectOpen (project is fully wired up by now).
         runCatching { ExtensionHost.dispatchProjectOpenForAll(targetDir) }
+        gitBranchState.value = null
+        refreshStudioEnvironmentStatus()
     }
 
     private fun closeCurrentProjectState() {
@@ -8364,6 +8597,7 @@ Long press: Toggle Shell panel"""
         analysisEngine?.stopAll()
         analysisEngine = null
         currentFile = null
+        gitBranchState.value = null
         expandedFileTreePaths.clear()
         openTabs.clear()
         unsavedFiles.clear()

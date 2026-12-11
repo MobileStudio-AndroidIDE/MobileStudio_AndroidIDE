@@ -39,7 +39,7 @@ class SplitEditorActivity : AppCompatActivity() {
 
         // Header
         val header = TextView(this).apply {
-            text = "Split Editor"
+            text = getStringIfKorean("분할 에디터", "Split Editor")
             textSize = 18f
             setTypeface(null, android.graphics.Typeface.BOLD)
             setPadding(0, 0, 0, dp(8))
@@ -52,9 +52,9 @@ class SplitEditorActivity : AppCompatActivity() {
             orientation = LinearLayout.HORIZONTAL
             setPadding(0, 0, 0, dp(8))
         }
-        actionRow.addView(makeBtn("Open Left") { openFile(true) })
-        actionRow.addView(makeBtn("Open Right") { openFile(false) })
-        actionRow.addView(makeBtn("Swap") { swapEditors() })
+        actionRow.addView(makeBtn(getStringIfKorean("왼쪽 열기", "Open Left")) { openFile(true) })
+        actionRow.addView(makeBtn(getStringIfKorean("오른쪽 열기", "Open Right")) { openFile(false) })
+        actionRow.addView(makeBtn(getStringIfKorean("바꾸기", "Swap")) { swapEditors() })
         root.addView(actionRow)
 
         // Split pane
@@ -97,7 +97,7 @@ class SplitEditorActivity : AppCompatActivity() {
         }
 
         val label = TextView(this).apply {
-            text = if (isLeft) "Left" else "Right"
+            text = if (isLeft) getStringIfKorean("왼쪽", "Left") else getStringIfKorean("오른쪽", "Right")
             textSize = 12f
             setPadding(dp(4), dp(4), dp(4), dp(2))
             setTextColor(StudioUi.color(StudioUi.TextSoft))
@@ -126,7 +126,7 @@ class SplitEditorActivity : AppCompatActivity() {
             addCategory(Intent.CATEGORY_OPENABLE)
             type = "*/*"
         }
-        val picker = Intent.createChooser(intent, "Select file")
+        val picker = Intent.createChooser(intent, getStringIfKorean("파일 선택", "Select file"))
         // We can't easily get the result back to a specific side without activity result API,
         // so just open a simple dialog instead
         showOpenDialog(isLeft)
@@ -135,19 +135,19 @@ class SplitEditorActivity : AppCompatActivity() {
     private fun showOpenDialog(isLeft: Boolean) {
         val home = System.getProperty("user.home")
         val dirs = listOf(
-            "Documents" to home,
-            "Downloads" to File(home, "Downloads").absolutePath,
-            "App Files" to filesDir.absolutePath
+            getStringIfKorean("문서", "Documents") to home,
+            getStringIfKorean("다운로드", "Downloads") to File(home, "Downloads").absolutePath,
+            getStringIfKorean("앱 파일", "App Files") to filesDir.absolutePath
         )
         val items = dirs.map { it.first }.toTypedArray()
         val paths = dirs.map { it.second }
         AlertDialog.Builder(this)
-            .setTitle("Open file from")
+            .setTitle(getStringIfKorean("파일 열기 위치", "Open file from"))
             .setItems(items) { _, which ->
                 val dir = File(paths[which])
                 listFilesForOpen(dir, isLeft)
             }
-            .setNegativeButton("Cancel", null)
+            .setNegativeButton(getStringIfKorean("취소", "Cancel"), null)
             .show()
     }
 
@@ -160,7 +160,7 @@ class SplitEditorActivity : AppCompatActivity() {
             .setItems(items) { _, which ->
                 loadFileInto(File(paths[which]), isLeft)
             }
-            .setNegativeButton("Cancel", null)
+            .setNegativeButton(getStringIfKorean("취소", "Cancel"), null)
             .show()
     }
 
@@ -178,7 +178,7 @@ class SplitEditorActivity : AppCompatActivity() {
                 rightPathLabel.text = file.name
             }
         } catch (e: Exception) {
-            Toast.makeText(this, "Failed to read: ${e.message}", Toast.LENGTH_SHORT).show()
+            Toast.makeText(this, getStringIfKorean("읽기 실패: ${e.message}", "Failed to read: ${e.message}"), Toast.LENGTH_SHORT).show()
         }
     }
 

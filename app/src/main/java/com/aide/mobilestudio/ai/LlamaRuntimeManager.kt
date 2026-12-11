@@ -39,11 +39,27 @@ class LlamaRuntimeManager private constructor(private val context: Context?) {
             "https://github.com/MobileStudio-AndroidIDE/MobileStudio_AndroidIDE/releases/download/llama-vulkan-android-v0.0.1-beta/llama-vulkan-android-arm64.tar.gz"
         const val EXPECTED_SHA256 = "f04f0e15c55b38170a86dcfede1f75fc718aef250b2c5f6a00d85831a28bfc1a"
 
-        /** Libraries that must be usable after extraction. */
-        val REQUIRED_LIBS = listOf(
-            "libllama.so", "libggml.so", "libggml-base.so", "libggml-cpu.so",
-            "libggml-vulkan.so", "libggml-hexagon.so"
+        /**
+         * Libraries that MUST exist after extraction for the runtime to load.
+         *
+         * Only the core trio is mandatory: release archives differ in which
+         * ggml backends they ship (Vulkan/Hexagon builds, merged vs split
+         * libggml), so requiring the full historical list produced false
+         * "Extraction incomplete: required libraries missing" errors for a
+         * perfectly usable runtime. Backend variants are in [OPTIONAL_LIBS]
+         * and are reported but never fail the install.
+         */
+        val CORE_LIBS = listOf(
+            "libllama.so", "libggml-base.so", "libggml-cpu.so",
         )
+
+        /** Backend/compat variants that may or may not ship in a given archive. */
+        val OPTIONAL_LIBS = listOf(
+            "libggml.so", "libggml-vulkan.so", "libggml-hexagon.so",
+        )
+
+        /** Kept for the install log: everything the runtime may provide. */
+        val REQUIRED_LIBS = CORE_LIBS + OPTIONAL_LIBS
 
         /** Actual archive size (verified against the GitHub release). */
         const val ESTIMATED_ARCHIVE_BYTES = 22_891_054L
@@ -82,9 +98,26 @@ class LlamaRuntimeManager private constructor(private val context: Context?) {
     private val markerFile get() = File(versionDir, ".runtime-version")
     private val tmpFile get() = File(llamaRoot, "download.tmp")
 
-    /** True when all required libs exist in [dir] (directly). */
+    /** True when all CORE libs exist in [dir] (directly). Backends are optional. */
     private fun libsIn(dir: File): Boolean =
-        dir.isDirectory && REQUIRED_LIBS.all { File(dir, it).isFile }
+        dir.isDirectory && CORE_LIBS.all { File(dir, it).isFile }
+
+    /** Core libs that are missing from [dir] — for actionable error messages. */
+    private fun missingIn(dir: File): List<String> =
+        if (!dir.isDirectory) CORE_LIBS.toList()
+        else CORE_LIBS.filter { !File(dir, it).isFile }
+
+    /**
+     * Finds the directory that actually holds the runtime: [libDir] first,
+     * then anywhere under [versionDir] (archives vary between a flat layout
+     * and a nested <archiveRoot>/lib one).
+     */
+    private fun findLibDir(): File? {
+        if (libsIn(libDir)) return libDir
+        return versionDir.walkTopDown()
+            .filter { it.isDirectory }
+            .firstOrNull { libsIn(it) }
+    }
 
     /**
      * The app's own native lib dir when the llama.cpp runtime was BUILT INTO
@@ -106,14 +139,7 @@ class LlamaRuntimeManager private constructor(private val context: Context?) {
      */
     fun runtimeLibDir(): File = when {
         bundledLibDir() != null -> bundledLibDir()!!
-        libsIn(libDir) -> libDir
-        else -> {
-            val nested = versionDir.listFiles()
-                ?.filter { it.isDirectory }
-                ?.firstOrNull { libsIn(File(it, "lib")) || libsIn(it) }
-                ?.let { if (libsIn(File(it, "lib"))) File(it, "lib") else it }
-            nested ?: libDir
-        }
+        else -> findLibDir() ?: libDir
     }
 
     /** The app's native lib dir (used to preload libc++_shared.so). */
@@ -196,10 +222,12 @@ class LlamaRuntimeManager private constructor(private val context: Context?) {
                 if (!libsIn(libTarget)) {
                     val found = versionDir.walkTopDown().filter { it.isFile }
                         .map { it.name }.toList()
+                    val missing = missingIn(libTarget)
                     onLog("[AI Runtime ERROR] Extraction incomplete — required libs missing")
                     onLog("[AI Runtime ERROR]   lib dir: $libTarget")
-                    onLog("[AI Runtime ERROR]   found: ${found.take(20).joinToString(", ")}")
-                    onDone(false, "Extraction incomplete: required libraries missing")
+                    onLog("[AI Runtime ERROR]   missing: ${missing.joinToString(", ")}")
+                    onLog("[AI Runtime ERROR]   found(${found.size}): ${found.take(20).joinToString(", ")}")
+                    onDone(false, "Extraction incomplete: missing ${missing.joinToString(", ")}")
                     return@Thread
                 }
 

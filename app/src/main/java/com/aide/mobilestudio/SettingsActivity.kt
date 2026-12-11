@@ -35,6 +35,8 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
@@ -273,6 +275,12 @@ internal class SettingsController(
         }
         termOpts.apply()
 
+        // ThemeManager owns the actual runtime palette. Keep its preference and
+        // observers in sync instead of merely writing a display-only setting.
+        (draft["theme"] as? String)?.let { label ->
+            ThemeManager.setTheme(host, ThemeManager.themeFromLabel(label))
+        }
+
         // Let Compose panes (terminal font/colours, etc.) re-read live prefs
         // without waiting for an activity restart.
         EditorPaneState.settingsRevision.value++
@@ -324,55 +332,64 @@ internal class SettingsController(
     )
 
     private val pages: List<SPage> = listOf(
-        SPage("appearance_behavior", "Appearance & Behavior",
-            desc = "Configure the look and feel of the IDE, notifications, and system behavior",
+        SPage("appearance_behavior", getStringIfKorean("모양 및 동작", "Appearance & Behavior"),
+            desc = getStringIfKorean(
+                "IDE의 룩앤필, 알림, 시스템 동작을 설정합니다",
+                "Configure the look and feel of the IDE, notifications, and system behavior",
+            ),
             children = listOf(
-                SPage("appearance", "Appearance"),
-                SPage("menus_toolbars", "Menus and Toolbars"),
-                SPage("system_settings", "System Settings"),
-                SPage("file_colors", "File Colors"),
-                SPage("scopes", "Scopes"),
-                SPage("notifications", "Notifications"),
-                SPage("data_editor", "Data Editor and Viewer"),
-                SPage("quick_lists", "Quick Lists"),
-                SPage("required_plugins", "Required Plugins"),
-                SPage("trusted_locations", "Trusted Locations"),
-                SPage("path_variables", "Path Variables"),
-                SPage("presentation_assistant", "Presentation Assistant"),
+                SPage("appearance", getStringIfKorean("모양", "Appearance")),
+                SPage("menus_toolbars", getStringIfKorean("메뉴 및 도구 모음", "Menus and Toolbars")),
+                SPage("system_settings", getStringIfKorean("시스템 설정", "System Settings")),
+                SPage("file_colors", getStringIfKorean("파일 색상", "File Colors")),
+                SPage("scopes", getStringIfKorean("범위", "Scopes")),
+                SPage("notifications", getStringIfKorean("알림", "Notifications")),
+                SPage("data_editor", getStringIfKorean("데이터 편집기 및 뷰어", "Data Editor and Viewer")),
+                SPage("quick_lists", getStringIfKorean("빠른 목록", "Quick Lists")),
+                SPage("required_plugins", getStringIfKorean("필수 플러그인", "Required Plugins")),
+                SPage("trusted_locations", getStringIfKorean("신뢰할 수 있는 위치", "Trusted Locations")),
+                SPage("path_variables", getStringIfKorean("경로 변수", "Path Variables")),
+                SPage("presentation_assistant", getStringIfKorean("발표 도우미", "Presentation Assistant")),
             )),
-        SPage("keymap", "Keymap"),
-        SPage("editor", "Editor",
-            desc = "Customize the editor behavior, code style, and appearance",
+        SPage("keymap", getStringIfKorean("키맵", "Keymap")),
+        SPage("editor", getStringIfKorean("편집기", "Editor"),
+            desc = getStringIfKorean(
+                "편집기 동작, 코드 스타일, 모양을 사용자 지정합니다",
+                "Customize the editor behavior, code style, and appearance",
+            ),
             children = listOf(
-                SPage("ed_general", "General"),
-                SPage("ed_code_editing", "Code Editing"),
-                SPage("ed_font", "Font"),
-                SPage("ed_color_scheme", "Color Scheme"),
-                SPage("ed_code_style", "Code Style"),
-                SPage("ed_inspections", "Inspections"),
-                SPage("ed_file_templates", "File and Code Templates"),
-                SPage("ed_encodings", "File Encodings"),
-                SPage("ed_live_templates", "Live Templates"),
-                SPage("ed_file_types", "File Types"),
-                SPage("ed_ui_tools", "UI Tools"),
-                SPage("ed_copyright", "Copyright"),
-                SPage("ed_inlay_hints", "Inlay Hints"),
+                SPage("ed_general", getStringIfKorean("일반", "General")),
+                SPage("ed_code_editing", getStringIfKorean("코드 편집", "Code Editing")),
+                SPage("ed_font", getStringIfKorean("글꼴", "Font")),
+                SPage("ed_color_scheme", getStringIfKorean("색 구성표", "Color Scheme")),
+                SPage("ed_code_style", getStringIfKorean("코드 스타일", "Code Style")),
+                SPage("ed_inspections", getStringIfKorean("검사", "Inspections")),
+                SPage("ed_file_templates", getStringIfKorean("파일 및 코드 템플릿", "File and Code Templates")),
+                SPage("ed_encodings", getStringIfKorean("파일 인코딩", "File Encodings")),
+                SPage("ed_live_templates", getStringIfKorean("라이브 템플릿", "Live Templates")),
+                SPage("ed_file_types", getStringIfKorean("파일 형식", "File Types")),
+                SPage("ed_ui_tools", getStringIfKorean("UI 도구", "UI Tools")),
+                SPage("ed_copyright", getStringIfKorean("저작권", "Copyright")),
+                SPage("ed_inlay_hints", getStringIfKorean("인레이 힌트", "Inlay Hints")),
                 SPage("ed_emmet", "Emmet"),
-                SPage("ed_intentions", "Intentions"),
-                SPage("ed_language_injections", "Language Injections"),
-                SPage("ed_live_edit", "Live Edit"),
-                SPage("ed_natural_languages", "Natural Languages"),
+                SPage("ed_intentions", getStringIfKorean("인텐션", "Intentions")),
+                SPage("ed_language_injections", getStringIfKorean("언어 삽입", "Language Injections")),
+                SPage("ed_live_edit", getStringIfKorean("라이브 편집", "Live Edit")),
+                SPage("ed_natural_languages", getStringIfKorean("자연 언어", "Natural Languages")),
             )),
-        SPage("plugins", "Plugins"),
-        SPage("version_control", "Version Control",
-            desc = "Configure the settings related to version control used in your project",
+        SPage("plugins", getStringIfKorean("플러그인", "Plugins")),
+        SPage("version_control", getStringIfKorean("버전 관리", "Version Control"),
+            desc = getStringIfKorean(
+                "프로젝트에서 사용하는 버전 관리 관련 설정을 구성합니다",
+                "Configure the settings related to version control used in your project",
+            ),
             children = listOf(
-                SPage("vc_changelists", "Changelists"),
-                SPage("vc_commit", "Commit"),
-                SPage("vc_confirmation", "Confirmation"),
-                SPage("vc_directory_mappings", "Directory Mappings"),
-                SPage("vc_file_status_colors", "File Status Colors"),
-                SPage("vc_issue_navigation", "Issue Navigation"),
+                SPage("vc_changelists", getStringIfKorean("변경 목록", "Changelists")),
+                SPage("vc_commit", getStringIfKorean("커밋", "Commit")),
+                SPage("vc_confirmation", getStringIfKorean("확인", "Confirmation")),
+                SPage("vc_directory_mappings", getStringIfKorean("디렉터리 매핑", "Directory Mappings")),
+                SPage("vc_file_status_colors", getStringIfKorean("파일 상태 색상", "File Status Colors")),
+                SPage("vc_issue_navigation", getStringIfKorean("이슈 탐색", "Issue Navigation")),
                 SPage("vc_shelf", "Shelf"),
                 SPage("vc_git", "Git"),
                 SPage("vc_github", "GitHub"),
@@ -381,71 +398,89 @@ internal class SettingsController(
                 SPage("vc_perforce", "Perforce"),
                 SPage("vc_subversion", "Subversion"),
             )),
-        SPage("build_deploy", "Build, Execution, Deployment",
-            desc = "Configure project execution settings, deployment options, and the debugger behavior",
+        SPage("build_deploy", getStringIfKorean("빌드, 실행, 배포", "Build, Execution, Deployment"),
+            desc = getStringIfKorean(
+                "프로젝트 실행 설정, 배포 옵션, 디버거 동작을 구성합니다",
+                "Configure project execution settings, deployment options, and the debugger behavior",
+            ),
             children = listOf(
-                SPage("b_tools", "Build Tools"),
-                SPage("b_coverage", "Coverage"),
-                SPage("b_debugger", "Debugger"),
-                SPage("b_deployment", "Deployment"),
-                SPage("b_gradle_android_compiler", "Gradle-Android Compiler"),
-                SPage("b_remote_repos", "Remote Jar Repositories"),
+                SPage("b_tools", getStringIfKorean("빌드 도구", "Build Tools")),
+                SPage("b_coverage", getStringIfKorean("커버리지", "Coverage")),
+                SPage("b_debugger", getStringIfKorean("디버거", "Debugger")),
+                SPage("b_deployment", getStringIfKorean("배포", "Deployment")),
+                SPage("b_gradle_android_compiler", getStringIfKorean("Gradle-Android 컴파일러", "Gradle-Android Compiler")),
+                SPage("b_remote_repos", getStringIfKorean("원격 Jar 저장소", "Remote Jar Repositories")),
             )),
-        SPage("languages_frameworks", "Languages & Frameworks",
-            desc = "Configure language-specific settings, code insight, and formatting",
+        SPage("languages_frameworks", getStringIfKorean("언어 및 프레임워크", "Languages & Frameworks"),
+            desc = getStringIfKorean(
+                "언어별 설정, 코드 인사이트, 포매팅을 구성합니다",
+                "Configure language-specific settings, code insight, and formatting",
+            ),
             children = listOf(
                 SPage("l_cpp", "C/C++",
-                    desc = "Configure the settings related to C/C++ code insight, formatting, and language support",
+                    desc = getStringIfKorean(
+                        "C/C++ 코드 인사이트, 포매팅, 언어 지원 관련 설정을 구성합니다",
+                        "Configure the settings related to C/C++ code insight, formatting, and language support",
+                    ),
                     children = listOf(
                         SPage("clang_tidy", "Clang-Tidy"),
                         SPage("clangd", "Clangd"),
                         SPage("cling", "Cling"),
                     )),
                 SPage("l_android_sdk", "Android SDK"),
-                SPage("l_jvm_logging", "JVM Logging"),
+                SPage("l_jvm_logging", getStringIfKorean("JVM 로깅", "JVM Logging")),
                 SPage("l_kotlin", "Kotlin",
                     children = listOf(
                         SPage("kotlin_scripting", "Kotlin Scripting"),
                     )),
                 SPage("l_markdown", "Markdown"),
                 SPage("l_mermaid", "Mermaid"),
-                SPage("l_schemas", "Schemas and DTDs",
-                    desc = "Manage external schemas and DTDs used for XML validation",
+                SPage("l_schemas", getStringIfKorean("스키마 및 DTD", "Schemas and DTDs"),
+                    desc = getStringIfKorean(
+                        "XML 유효성 검사에 사용되는 외부 스키마와 DTD를 관리합니다",
+                        "Manage external schemas and DTDs used for XML validation",
+                    ),
                     children = listOf(
-                        SPage("schemas_external", "External Schemas and DTDs"),
-                        SPage("schemas_ignored", "Ignored Schemas"),
+                        SPage("schemas_external", getStringIfKorean("외부 스키마 및 DTD", "External Schemas and DTDs")),
+                        SPage("schemas_ignored", getStringIfKorean("무시된 스키마", "Ignored Schemas")),
                     )),
-                SPage("l_template_data", "Template Data Languages"),
+                SPage("l_template_data", getStringIfKorean("템플릿 데이터 언어", "Template Data Languages")),
             )),
-        SPage("tools", "Tools",
-            desc = "Configure tools integrated with the IDE",
+        SPage("tools", getStringIfKorean("도구", "Tools"),
+            desc = getStringIfKorean("IDE에 통합된 도구를 구성합니다", "Configure tools integrated with the IDE"),
             children = listOf(
-                SPage("actions_on_save", "Actions on Save"),
+                SPage("actions_on_save", getStringIfKorean("저장 시 작업", "Actions on Save")),
                 SPage("ai", "AI"),
-                SPage("app_links", "App Links Assistant"),
-                SPage("csv_formats", "CSV Formats"),
-                SPage("database_inspector", "Database Inspector"),
-                SPage("device_explorer", "Device Explorer"),
-                SPage("device_mirroring", "Device Mirroring"),
-                SPage("diff_merge", "Diff & Merge"),
-                SPage("emulator", "Emulator"),
-                SPage("external_tools", "External Tools"),
-                SPage("google_accounts", "Google Accounts"),
-                SPage("gradle_decl_focus", "Gradle Declarative Focus"),
-                SPage("layout_inspector", "Layout Inspector"),
+                SPage("app_links", getStringIfKorean("앱 링크 어시스턴트", "App Links Assistant")),
+                SPage("csv_formats", getStringIfKorean("CSV 형식", "CSV Formats")),
+                SPage("database_inspector", getStringIfKorean("데이터베이스 검사기", "Database Inspector")),
+                SPage("device_explorer", getStringIfKorean("기기 탐색기", "Device Explorer")),
+                SPage("device_mirroring", getStringIfKorean("기기 미러링", "Device Mirroring")),
+                SPage("diff_merge", getStringIfKorean("Diff 및 병합", "Diff & Merge")),
+                SPage("emulator", getStringIfKorean("에뮬레이터", "Emulator")),
+                SPage("external_tools", getStringIfKorean("외부 도구", "External Tools")),
+                SPage("google_accounts", getStringIfKorean("Google 계정", "Google Accounts")),
+                SPage("gradle_decl_focus", getStringIfKorean("Gradle 선언적 포커스", "Gradle Declarative Focus")),
+                SPage("layout_inspector", getStringIfKorean("레이아웃 검사기", "Layout Inspector")),
                 SPage("logcat", "Logcat"),
-                SPage("screenshots_recordings", "Screenshots & Screen Recordings"),
-                SPage("startup_tasks", "Startup Tasks"),
-                SPage("terminal", "Terminal"),
+                SPage("screenshots_recordings", getStringIfKorean("스크린샷 및 화면 녹화", "Screenshots & Screen Recordings")),
+                SPage("startup_tasks", getStringIfKorean("시작 작업", "Startup Tasks")),
+                SPage("terminal", getStringIfKorean("터미널", "Terminal")),
             )),
-        SPage("backup_sync", "Backup and Sync"),
-        SPage("privacy", "Privacy",
-            desc = "Manage data collection preferences and privacy related settings"),
-        SPage("advanced", "Advanced Settings"),
-        SPage("other_settings", "Other Settings",
-            desc = "Additional settings that do not fit into other categories",
+        SPage("backup_sync", getStringIfKorean("백업 및 동기화", "Backup and Sync")),
+        SPage("privacy", getStringIfKorean("개인정보 보호", "Privacy"),
+            desc = getStringIfKorean(
+                "데이터 수집 환경설정 및 개인정보 보호 관련 설정을 관리합니다",
+                "Manage data collection preferences and privacy related settings",
+            )),
+        SPage("advanced", getStringIfKorean("고급 설정", "Advanced Settings")),
+        SPage("other_settings", getStringIfKorean("기타 설정", "Other Settings"),
+            desc = getStringIfKorean(
+                "다른 카테고리에 속하지 않는 추가 설정입니다",
+                "Additional settings that do not fit into other categories",
+            ),
             children = listOf(
-                SPage("experimental", "Experimental"),
+                SPage("experimental", getStringIfKorean("실험적", "Experimental")),
                 SPage("studio_labs", "Studio Labs", flask = true),
             )),
     )
@@ -611,6 +646,10 @@ internal class SettingsController(
         }
         var idx by remember { mutableStateOf(0) }
         var pinTick by remember { mutableStateOf(0) }
+        val compact = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp < 600
+        var showTree by androidx.compose.runtime.saveable.rememberSaveable(compact) {
+            mutableStateOf(compact)
+        }
 
         fun navTo(target: List<String>) {
             if (target.isEmpty() || target == path) return
@@ -619,6 +658,7 @@ internal class SettingsController(
             val stack: List<List<String>> = backStack.take(idx + 1) + listOf(target)
             backStack = stack
             idx = stack.lastIndex
+            if (compact) showTree = false
         }
 
         fun goBack() {
@@ -647,7 +687,7 @@ internal class SettingsController(
             Row(Modifier.weight(1f).fillMaxWidth()) {
 
                 // ---------------- left: search + tree + help ----------------
-                Column(Modifier.weight(1f).fillMaxHeight().background(Palette.panel)) {
+                if (!compact || showTree) Column(Modifier.weight(1f).fillMaxHeight().background(Palette.panel)) {
                     SearchBox(query, placeholder = "Search settings") { query = it }
                     HLine()
                     Column(
@@ -676,16 +716,16 @@ internal class SettingsController(
                     HelpRow { showHelpDialog(current) }
                 }
 
-                Box(Modifier.fillMaxHeight().width(1.dp).background(Palette.divider))
+                if (!compact) Box(Modifier.fillMaxHeight().width(1.dp).background(Palette.divider))
 
                 // ---------------- right: header + content + footer ----------------
-                Column(Modifier.weight(1.35f).fillMaxHeight().background(Palette.bg)) {
+                if (!compact || !showTree) Column(Modifier.weight(1.35f).fillMaxHeight().background(Palette.bg)) {
                     Row(
                         Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Breadcrumb(path)
-                        Spacer(Modifier.weight(1f))
+                        if (compact) NavGlyph("☰", enabled = true, onClick = { showTree = true })
+                        Box(Modifier.weight(1f)) { Breadcrumb(path) }
                         NavGlyph("←", enabled = idx > 0, onClick = { goBack() })
                         NavGlyph("→", enabled = idx < backStack.lastIndex, onClick = { goForward() })
                         if (currentId.isNotEmpty()) {
@@ -693,7 +733,7 @@ internal class SettingsController(
                             val pinned = getBool(pinKey, false)
                             Box(
                                 Modifier
-                                    .size(30.dp)
+                                    .size(48.dp)
                                     .then(
                                         if (pinned) Modifier.background(
                                             Palette.fieldBg,
@@ -708,7 +748,7 @@ internal class SettingsController(
                             ) {
                                 Text(
                                     "📌",
-                                    fontSize = 13.sp,
+                                    fontSize = 15.sp,
                                     color = if (pinned) Palette.link else Palette.dimText,
                                 )
                             }
@@ -735,7 +775,7 @@ internal class SettingsController(
                         onApply = {
                             put(KEY_LAST_PAGE, currentId)
                             commitDraft()
-                            toast("Settings applied")
+                            toast(getStringIfKorean("설정이 적용되었습니다", "Settings applied"))
                         },
                     )
                 }
@@ -749,7 +789,7 @@ internal class SettingsController(
     // ------------------------------------------------------------
     @Composable
     private fun TitleBar(onClose: () -> Unit) {
-        Box(Modifier.fillMaxWidth().height(36.dp).background(Palette.titleBar)) {
+        Box(Modifier.fillMaxWidth().height(48.dp).background(Palette.titleBar)) {
             Text(
                 "Settings – MobileStudio",
                 color = Palette.titleText,
@@ -768,10 +808,10 @@ internal class SettingsController(
     @Composable
     private fun WindowGlyph(glyph: String, onClick: () -> Unit) {
         Box(
-            Modifier.width(34.dp).fillMaxHeight().clickable { onClick() },
+            Modifier.width(48.dp).fillMaxHeight().clickable { onClick() }.semantics { contentDescription = "Close settings" },
             contentAlignment = Alignment.Center,
         ) {
-            Text(glyph, color = Palette.titleText, fontSize = 13.sp)
+            Text(glyph, color = Palette.titleText, fontSize = 15.sp)
         }
     }
 
@@ -839,7 +879,7 @@ internal class SettingsController(
             }
             Text(
                 row.page.label,
-                color = if (selected) Color.White else Palette.text,
+                color = Palette.text,
                 fontSize = 13.sp,
                 fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
                 maxLines = 1,
@@ -859,9 +899,10 @@ internal class SettingsController(
         Row(Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 6.dp)) {
             Box(
                 Modifier
-                    .size(26.dp)
+                    .size(48.dp)
                     .border(1.dp, Palette.border, RoundedCornerShape(13.dp))
-                    .clickable { onClick() },
+                    .clickable { onClick() }
+                    .semantics { contentDescription = "Help" },
                 contentAlignment = Alignment.Center,
             ) {
                 Text("?", color = Palette.text, fontSize = 13.sp)
@@ -873,8 +914,9 @@ internal class SettingsController(
     private fun NavGlyph(glyph: String, enabled: Boolean, onClick: () -> Unit) {
         Box(
             Modifier
-                .size(30.dp)
-                .clickable(enabled = enabled) { onClick() },
+                .size(48.dp)
+                .clickable(enabled = enabled) { onClick() }
+                .semantics { contentDescription = if (glyph == "←") "Back" else "Forward" },
             contentAlignment = Alignment.Center,
         ) {
             Text(
@@ -902,7 +944,7 @@ internal class SettingsController(
                 }
                 Text(
                     findPage(id)?.label ?: id,
-                    color = Color.White,
+                    color = Palette.text,
                     fontSize = 15.sp,
                     fontWeight = FontWeight.Bold,
                     maxLines = 1,
@@ -924,7 +966,7 @@ internal class SettingsController(
                 onClick = onOk,
                 colors = ButtonDefaults.buttonColors(
                     containerColor = Palette.okBlue,
-                    contentColor = Color.White,
+                    contentColor = Palette.onAccent,
                 ),
                 contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
                 shape = RoundedCornerShape(4.dp),
@@ -944,7 +986,7 @@ internal class SettingsController(
                 enabled = dirty,
                 colors = ButtonDefaults.buttonColors(
                     containerColor = Palette.okBlue,
-                    contentColor = Color.White,
+                    contentColor = Palette.onAccent,
                     disabledContainerColor = Palette.fieldBg,
                     disabledContentColor = Palette.disabledText,
                 ),
@@ -1103,7 +1145,7 @@ internal class SettingsController(
         ) {
             Text(
                 loc("MobileStudio Analytics", "MobileStudio 분석"),
-                color = Color.White,
+                color = Palette.text,
                 fontSize = 20.sp,
                 fontWeight = FontWeight.Bold,
                 modifier = Modifier.padding(top = 8.dp, bottom = 6.dp),
@@ -1142,7 +1184,7 @@ internal class SettingsController(
                         colors = CheckboxDefaults.colors(
                             checkedColor = Palette.link,
                             uncheckedColor = Palette.border,
-                            checkmarkColor = Color.White,
+                            checkmarkColor = Palette.onAccent,
                         ),
                         modifier = Modifier.padding(top = 2.dp),
                     )
@@ -1278,7 +1320,7 @@ internal class SettingsController(
             Modifier.fillMaxWidth().padding(top = 18.dp, bottom = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Text(label, color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+            Text(label, color = Palette.text, fontSize = 14.sp, fontWeight = FontWeight.Bold)
             Spacer(Modifier.width(10.dp))
             Box(Modifier.weight(1f).height(1.dp).background(Palette.divider))
         }
@@ -1301,7 +1343,7 @@ internal class SettingsController(
                 colors = CheckboxDefaults.colors(
                     checkedColor = Palette.link,
                     uncheckedColor = Palette.border,
-                    checkmarkColor = Color.White,
+                    checkmarkColor = Palette.onAccent,
                 ),
                 modifier = Modifier.padding(top = 1.dp),
             )
@@ -1355,7 +1397,7 @@ internal class SettingsController(
                             KeyboardOptions(keyboardType = KeyboardType.Number)
                         } else KeyboardOptions.Default,
                         textStyle = TextStyle(
-                            color = Color.White,
+                            color = Palette.text,
                             fontSize = 13.sp,
                             fontFamily = FontFamily.Monospace,
                         ),
@@ -1407,7 +1449,7 @@ internal class SettingsController(
                         singleLine = true,
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                         textStyle = TextStyle(
-                            color = Color.White,
+                            color = Palette.text,
                             fontSize = 13.sp,
                             fontFamily = FontFamily.Monospace,
                         ),
@@ -1456,7 +1498,7 @@ internal class SettingsController(
                     ) {
                         Text(
                             value,
-                            color = Color.White,
+                            color = Palette.text,
                             fontSize = 13.sp,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
@@ -1542,7 +1584,7 @@ internal class SettingsController(
         ) {
             Text(if (open) "▾" else "▸", color = Palette.dimText, fontSize = 11.sp)
             Spacer(Modifier.width(6.dp))
-            Text(title, color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+            Text(title, color = Palette.text, fontSize = 14.sp, fontWeight = FontWeight.Bold)
             Spacer(Modifier.width(10.dp))
             Box(Modifier.weight(1f).height(1.dp).background(Palette.divider))
         }
@@ -1558,44 +1600,46 @@ internal class SettingsController(
     private fun AppearancePage(go: (String) -> Unit) {
         Column(Modifier.fillMaxWidth()) {
             Text(
-                "Configure the appearance of the IDE.",
+                loc("Configure the appearance of the IDE.", "IDE의 외형을 설정합니다."),
                 color = Palette.desc,
                 fontSize = 14.sp,
                 lineHeight = 20.sp,
                 modifier = Modifier.padding(bottom = 6.dp),
             )
-            SectionRow("Theme")
+            SectionRow(loc("Theme", "테마"))
             ComboRow(
-                label = "Theme:",
+                label = loc("Theme:", "테마:"),
                 options = listOf("Dark", "Light", "Dracula", "Monokai", "Nord", "One Dark Pro"),
                 value = get("theme", "Dark"),
-                desc = "Takes effect after restarting the app.",
+                desc = loc("Applied immediately to the IDE and editor.", "IDE와 편집기에 즉시 적용됩니다."),
             ) { put("theme", it) }
             ComboRow(
-                label = "Color scheme:",
+                label = loc("Color scheme:", "색 구성표:"),
                 options = listOf("Darcula", "Dark", "Light"),
                 value = get("color_scheme", "Darcula"),
                 desc = "",
             ) { put("color_scheme", it) }
-            SectionRow("Editor")
-            LinkRow("Font") { go("ed_font") }
-            LinkRow("Color Scheme") { go("ed_color_scheme") }
-            SectionRow("System")
-            LinkRow("System Settings") { go("system_settings") }
-            LinkRow("Notifications") { go("notifications") }
-            SectionRow("Language")
+            SectionRow(loc("Editor", "편집기"))
+            LinkRow(loc("Font", "글꼴")) { go("ed_font") }
+            LinkRow(loc("Color Scheme", "색 구성표")) { go("ed_color_scheme") }
+            SectionRow(loc("System", "시스템"))
+            LinkRow(loc("System Settings", "시스템 설정")) { go("system_settings") }
+            LinkRow(loc("Notifications", "알림")) { go("notifications") }
+            SectionRow(loc("Language", "언어"))
             val languages = AppLanguage.supported
             val currentCode = AppLanguage.current(host).code
             ComboRow(
-                label = "Language:",
+                label = loc("Language:", "언어:"),
                 options = languages.map { it.nativeName },
-                value = languages.first { it.code == currentCode }.nativeName,
-                desc = "Changes take effect immediately.",
+                value = languages.firstOrNull { it.code == currentCode }?.nativeName
+                    ?: languages.first().nativeName,
+                desc = loc("Changes take effect immediately.", "변경 사항이 즉시 적용됩니다."),
             ) { selectedName ->
-                val selected = languages.first { it.nativeName == selectedName }
+                val selected = languages.firstOrNull { it.nativeName == selectedName } ?: return@ComboRow
                 if (selected.code != currentCode) {
                     AppLanguage.set(host, selected.code)
-                    (host as SettingsActivity).recreate()
+                    // Settings is hosted by both SettingsActivity and MainActivity's overlay.
+                    host.recreate()
                 }
             }
         }
@@ -1853,7 +1897,7 @@ internal class SettingsController(
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Column(Modifier.weight(1f)) {
-                        Text(name, color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Medium)
+                        Text(name, color = Palette.text, fontSize = 14.sp, fontWeight = FontWeight.Medium)
                         Text(desc, color = Palette.dimText, fontSize = 12.sp, lineHeight = 16.sp)
                     }
                     Spacer(Modifier.width(8.dp))
@@ -2032,7 +2076,10 @@ internal class SettingsController(
                                 ToolchainManager(host)
                                     .setActiveVersion(ToolchainManager.Kind.GRADLE, v)
                             }
-                            toast(if (ok) "Active Gradle: $v" else "Could not activate $v")
+                            toast(
+                                if (ok) getStringIfKorean("활성 Gradle: $v", "Active Gradle: $v")
+                                else getStringIfKorean("$v 활성화 실패", "Could not activate $v")
+                            )
                             tick++
                         }
                     }
@@ -2065,7 +2112,10 @@ internal class SettingsController(
                                 ToolchainManager(host)
                                     .setActiveVersion(ToolchainManager.Kind.JDK, jdk.version)
                             }
-                            toast(if (ok) "Active JDK: ${jdk.version}" else "Could not activate ${jdk.version}")
+                            toast(
+                                if (ok) getStringIfKorean("활성 JDK: ${jdk.version}", "Active JDK: ${jdk.version}")
+                                else getStringIfKorean("${jdk.version} 활성화 실패", "Could not activate ${jdk.version}")
+                            )
                             tick++
                         }
                     }
@@ -2160,7 +2210,7 @@ internal class SettingsController(
             Column(Modifier.weight(1f)) {
                 Text(
                     label,
-                    color = if (selected) Color.White else Palette.text,
+                    color = Palette.text,
                     fontSize = 14.sp,
                     fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
                 )
@@ -2301,15 +2351,15 @@ internal class SettingsController(
                             val input = android.widget.EditText(host)
                             input.setHint("ghp_...")
                             android.app.AlertDialog.Builder(host)
-                                .setTitle("GitHub Personal Access Token")
+                                .setTitle(getStringIfKorean("GitHub 개인 액세스 토큰", "GitHub Personal Access Token"))
                                 .setView(input)
-                                .setPositiveButton("Save") { _, _ ->
+                                .setPositiveButton(getStringIfKorean("저장", "Save")) { _, _ ->
                                     host.getSharedPreferences("github_settings", Context.MODE_PRIVATE)
                                         .edit().putString("github_token", input.text.toString().trim()).apply()
-                                    toast("Token saved. Refresh to see versions.")
+                                    toast(getStringIfKorean("토큰이 저장되었습니다. 새로고침하면 버전이 표시됩니다.", "Token saved. Refresh to see versions."))
                                     tick++
                                 }
-                                .setNegativeButton("Cancel", null)
+                                .setNegativeButton(getStringIfKorean("취소", "Cancel"), null)
                                 .show()
                         }
                     } else {
@@ -2476,7 +2526,10 @@ internal class SettingsController(
                             ToolchainManager(host)
                                 .setActiveVersion(ToolchainManager.Kind.NDK, version)
                         }
-                        toast(if (ok) "Active NDK: $version" else "Could not activate $version")
+                        toast(
+                            if (ok) getStringIfKorean("활성 NDK: $version", "Active NDK: $version")
+                            else getStringIfKorean("$version 활성화 실패", "Could not activate $version")
+                        )
                         tick++
                     }
                 }
@@ -2495,7 +2548,10 @@ internal class SettingsController(
                             ToolchainManager(host)
                                 .setActiveVersion(ToolchainManager.Kind.CMAKE, version)
                         }
-                        toast(if (ok) "Active CMake: $version" else "Could not activate $version")
+                        toast(
+                            if (ok) getStringIfKorean("활성 CMake: $version", "Active CMake: $version")
+                            else getStringIfKorean("$version 활성화 실패", "Could not activate $version")
+                        )
                         tick++
                     }
                 }
@@ -2686,7 +2742,7 @@ internal class SettingsController(
             ) { putBool("md_detect_commands", it) }
             Text(
                 "Markdown Extensions:",
-                color = Color.White,
+                color = Palette.text,
                 fontSize = 14.sp,
                 fontWeight = FontWeight.Bold,
                 modifier = Modifier.padding(top = 14.dp, bottom = 4.dp),
@@ -2701,7 +2757,7 @@ internal class SettingsController(
                     colors = CheckboxDefaults.colors(
                         checkedColor = Palette.link,
                         uncheckedColor = Palette.border,
-                        checkmarkColor = Color.White,
+                        checkmarkColor = Palette.onAccent,
                     ),
                 )
                 Text("PlantUML", color = Palette.text, fontSize = 14.sp)
@@ -2745,7 +2801,7 @@ internal class SettingsController(
         runCatching {
             host.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
         }.onFailure {
-            toast("No application can open $url")
+            toast(getStringIfKorean("${url}을(를) 열 수 있는 앱이 없습니다", "No application can open $url"))
         }
     }
 
@@ -2796,10 +2852,10 @@ internal class SettingsController(
             ActionRow(if (serviceOn) "Stop background service" else "Start background service") {
                 if (serviceOn) {
                     AIBackgroundService.stopService(host)
-                    toast("Background AI service stopped")
+                    toast(getStringIfKorean("백그라운드 AI 서비스가 중지되었습니다", "Background AI service stopped"))
                 } else {
                     AIBackgroundService.startService(host)
-                    toast("Background AI service started")
+                    toast(getStringIfKorean("백그라운드 AI 서비스가 시작되었습니다", "Background AI service started"))
                 }
                 tick++
             }
@@ -2920,7 +2976,7 @@ internal class SettingsController(
                     Column(Modifier.weight(1f)) {
                         Text(
                             d.model.ifBlank { d.serial },
-                            color = Color.White,
+                            color = Palette.text,
                             fontSize = 14.sp,
                             fontWeight = FontWeight.Medium,
                         )
@@ -2981,10 +3037,10 @@ internal class SettingsController(
                     }
                     result.fold(
                         onSuccess = { ok ->
-                            if (ok) toast("Connected to $targetHost:$targetPort")
-                            else toast("Connect failed: no response from adb")
+                            if (ok) toast(getStringIfKorean("$targetHost:${targetPort}에 연결되었습니다", "Connected to $targetHost:$targetPort"))
+                            else toast(getStringIfKorean("연결 실패: adb 응답 없음", "Connect failed: no response from adb"))
                         },
-                        onFailure = { toast("Connect failed: ${it.message}") },
+                        onFailure = { toast(getStringIfKorean("연결 실패: ${it.message}", "Connect failed: ${it.message}")) },
                     )
                     tick++
                 }
@@ -3267,7 +3323,7 @@ internal class SettingsController(
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     SchemaToolGlyph("+") {
-                        showSchemaInputDialog("Add schema or DTD", "") { value ->
+                        showSchemaInputDialog(getStringIfKorean("스키마 또는 DTD 추가", "Add schema or DTD"), "") { value ->
                             put(key, (items + value).joinToString("\n"))
                             selected = items.size
                         }
@@ -3280,7 +3336,7 @@ internal class SettingsController(
                     }
                     SchemaToolGlyph("✎", enabled = selected in items.indices) {
                         if (selected in items.indices) {
-                            showSchemaInputDialog("Edit schema or DTD", items[selected]) { value ->
+                            showSchemaInputDialog(getStringIfKorean("스키마 또는 DTD 편집", "Edit schema or DTD"), items[selected]) { value ->
                                 put(
                                     key,
                                     items.mapIndexed { i, old -> if (i == selected) value else old }
@@ -3351,11 +3407,11 @@ internal class SettingsController(
         AlertDialog.Builder(host)
             .setTitle(title)
             .setView(input)
-            .setPositiveButton("OK") { _, _ ->
+            .setPositiveButton(getStringIfKorean("확인", "OK")) { _, _ ->
                 val value = input.text.toString().trim()
                 if (value.isNotEmpty()) onSave(value)
             }
-            .setNegativeButton("Cancel", null)
+            .setNegativeButton(getStringIfKorean("취소", "Cancel"), null)
             .show()
     }
 
@@ -3426,7 +3482,7 @@ internal class SettingsController(
                         onValueChange = { newItem = it },
                         singleLine = true,
                         textStyle = TextStyle(
-                            color = Color.White,
+                            color = Palette.text,
                             fontSize = 13.sp,
                             fontFamily = FontFamily.Monospace,
                         ),
@@ -3463,486 +3519,502 @@ internal class SettingsController(
     private fun rowsFor(id: String): List<RowItem> = when (id) {
         // Appearance & Behavior
         "menus_toolbars" -> listOf(
-            RowItem.Nte("Menu and toolbar customization is inherited from the built-in layout."),
-            RowItem.Chk("mt_show_icons", "Show icons in menus", def = true),
-            RowItem.Chk("mt_show_shortcuts", "Show shortcuts in menus", def = true),
+            RowItem.Nte(getStringIfKorean("메뉴와 도구 모음 사용자 지정은 기본 제공 레이아웃을 따릅니다.", "Menu and toolbar customization is inherited from the built-in layout.")),
+            RowItem.Chk("mt_show_icons", getStringIfKorean("메뉴에 아이콘 표시", "Show icons in menus"), def = true),
+            RowItem.Chk("mt_show_shortcuts", getStringIfKorean("메뉴에 바로 가기 표시", "Show shortcuts in menus"), def = true),
         )
         "file_colors" -> listOf(
-            RowItem.Nte("File colors mark files by scope in the project tree."),
-            RowItem.Chk("fc_enabled", "Enable file colors", def = true),
-            RowItem.Cbo("fc_source", "Source files:", listOf("#2E7D32", "#1565C0", "#6A1B9A"), "#2E7D32"),
-            RowItem.Cbo("fc_tests", "Test files:", listOf("#AD1457", "#EF6C00", "#00838F"), "#AD1457"),
+            RowItem.Nte(getStringIfKorean("파일 색상은 프로젝트 트리에서 범위별로 파일을 표시합니다.", "File colors mark files by scope in the project tree.")),
+            RowItem.Chk("fc_enabled", getStringIfKorean("파일 색상 사용", "Enable file colors"), def = true),
+            RowItem.Cbo("fc_source", getStringIfKorean("소스 파일:", "Source files:"), listOf("#2E7D32", "#1565C0", "#6A1B9A"), "#2E7D32"),
+            RowItem.Cbo("fc_tests", getStringIfKorean("테스트 파일:", "Test files:"), listOf("#AD1457", "#EF6C00", "#00838F"), "#AD1457"),
         )
         "scopes" -> listOf(
-            RowItem.Nte("Scopes restrict searches and inspections to a subset of files."),
-            RowItem.Chk("scope_project_files", "Include project files in default scope", def = true),
+            RowItem.Nte(getStringIfKorean("범위는 검색과 검사를 일부 파일로 제한합니다.", "Scopes restrict searches and inspections to a subset of files.")),
+            RowItem.Chk("scope_project_files", getStringIfKorean("기본 범위에 프로젝트 파일 포함", "Include project files in default scope"), def = true),
         )
         "notifications" -> listOf(
-            RowItem.Nte("In-app tips and promos (house ads) rotate one per day and stay "
-                + "available on the main screen and in the AI workspace. Closing one hides "
-                + "it for 24 hours; closing all of them hides every banner until reset."),
-            RowItem.Chk("notify_balloon", "Show notification balloons", def = true),
-            RowItem.Chk("notify_sound", "Play notification sound", def = false),
-            RowItem.Cbo("notify_duration", "Balloon duration:",
+            RowItem.Nte(getStringIfKorean(
+                "앱 내 팁과 프로모션(자체 광고)은 하루에 하나씩 표시되며 메인 화면과 AI 작업 공간에 나타납니다. " +
+                    "하나를 닫으면 초기화할 때까지 숨겨집니다.",
+                "In-app tips and promos (house ads) rotate one per day and stay " +
+                    "available on the main screen and in the AI workspace. Closing one hides " +
+                    "it until you reset hidden tips from this page.",
+            )),
+            RowItem.Chk("housead_enabled", getStringIfKorean("앱 내 팁과 프로모션 표시", "Show in-app tips and promos"), def = true),
+            RowItem.Chk("notify_balloon", getStringIfKorean("알림 풍선 표시", "Show notification balloons"), def = true),
+            RowItem.Chk("notify_sound", getStringIfKorean("알림 소리 재생", "Play notification sound"), def = false),
+            RowItem.Cbo("notify_duration", getStringIfKorean("풍선 지속 시간:", "Balloon duration:"),
                 listOf("1 second", "3 seconds", "5 seconds", "10 seconds"), "3 seconds"),
-            RowItem.Chk("notify_non_modal", "Show non-modal notifications", def = true),
-            RowItem.Act("Reset hidden in-app tips & promos") {
+            RowItem.Chk("notify_non_modal", getStringIfKorean("비모달 알림 표시", "Show non-modal notifications"), def = true),
+            RowItem.Act(getStringIfKorean("숨긴 앱 내 팁 및 프로모션 초기화", "Reset hidden in-app tips & promos")) {
                 HouseAds.resetDismissed(this)
             },
         )
         "quick_lists" -> listOf(
-            RowItem.Nte("Quick lists are shortcut-driven popups of grouped actions."),
-            RowItem.Chk("ql_enabled", "Enable quick lists", def = true),
+            RowItem.Nte(getStringIfKorean("빠른 목록은 바로 가기 기반으로 그룹화된 작업을 표시하는 팝업입니다.", "Quick lists are shortcut-driven popups of grouped actions.")),
+            RowItem.Chk("ql_enabled", getStringIfKorean("빠른 목록 사용", "Enable quick lists"), def = true),
         )
         "required_plugins" -> listOf(
-            RowItem.Nte("No plugins are marked as required in this build."),
+            RowItem.Nte(getStringIfKorean("이 빌드에는 필수로 표시된 플러그인이 없습니다.", "No plugins are marked as required in this build.")),
         )
         "trusted_locations" -> listOf(
-            RowItem.Nte("Projects opened from untrusted locations require confirmation."),
-            RowItem.Chk("trust_remember", "Remember my choices for untrusted projects", def = true),
-            RowItem.Chk("trust_default_off", "Default to untrusted", def = false),
+            RowItem.Nte(getStringIfKorean("신뢰할 수 없는 위치에서 연 프로젝트는 확인이 필요합니다.", "Projects opened from untrusted locations require confirmation.")),
+            RowItem.Chk("trust_remember", getStringIfKorean("신뢰할 수 없는 프로젝트에 대한 선택 기억", "Remember my choices for untrusted projects"), def = true),
+            RowItem.Chk("trust_default_off", getStringIfKorean("기본적으로 신뢰 안 함", "Default to untrusted"), def = false),
         )
         "path_variables" -> listOf(
-            RowItem.Nte("Path variables can be used in run configurations and templates."),
+            RowItem.Nte(getStringIfKorean("경로 변수는 실행 구성과 템플릿에서 사용할 수 있습니다.", "Path variables can be used in run configurations and templates.")),
             RowItem.Txt("pv_sdk", "ANDROID_SDK_ROOT:", def = ""),
             RowItem.Txt("pv_ndk", "ANDROID_NDK_HOME:", def = ""),
         )
         "presentation_assistant" -> listOf(
-            RowItem.Chk("pa_enabled", "Enable presentation assistant", def = false),
-            RowItem.Chk("pa_show_gestures", "Show touch gestures", def = true),
+            RowItem.Chk("pa_enabled", getStringIfKorean("발표 도우미 사용", "Enable presentation assistant"), def = false),
+            RowItem.Chk("pa_show_gestures", getStringIfKorean("터치 제스처 표시", "Show touch gestures"), def = true),
         )
         "appearance" -> listOf(
-            RowItem.Sec("Theme"),
-            RowItem.Cbo("theme", "Theme:",
+            RowItem.Sec(getStringIfKorean("테마", "Theme")),
+            RowItem.Cbo("theme", getStringIfKorean("테마:", "Theme:"),
                 listOf("Dark", "Light", "Dracula", "Monokai", "Nord", "One Dark Pro"), "Dark"),
-            RowItem.Cbo("color_scheme", "Color scheme:",
+            RowItem.Cbo("color_scheme", getStringIfKorean("색 구성표:", "Color scheme:"),
                 listOf("Default", "High contrast", "Warm", "Cool", "Sepia"), "Default"),
-            RowItem.Sec("Window"),
-            RowItem.Chk("win_show_menubar", "Show menu bar", def = true),
-            RowItem.Chk("win_show_toolbar", "Show toolbar", def = true),
-            RowItem.Chk("win_show_statusbar", "Show status bar", def = true),
-            RowItem.Chk("win_show_tabs", "Show tabs", def = true),
-            RowItem.Sec("Window title"),
-            RowItem.Chk("win_show_project_name", "Show project name", def = true),
-            RowItem.Chk("win_show_file_name", "Show file name", def = true),
-            RowItem.Chk("win_show_line_col", "Show line and column", def = true),
+            RowItem.Sec(getStringIfKorean("창", "Window")),
+            RowItem.Chk("win_show_menubar", getStringIfKorean("메뉴 모음 표시", "Show menu bar"), def = true),
+            RowItem.Chk("win_show_toolbar", getStringIfKorean("도구 모음 표시", "Show toolbar"), def = true),
+            RowItem.Chk("win_show_statusbar", getStringIfKorean("상태 표시줄 표시", "Show status bar"), def = true),
+            RowItem.Chk("win_show_tabs", getStringIfKorean("탭 표시", "Show tabs"), def = true),
+            RowItem.Sec(getStringIfKorean("창 제목", "Window title")),
+            RowItem.Chk("win_show_project_name", getStringIfKorean("프로젝트 이름 표시", "Show project name"), def = true),
+            RowItem.Chk("win_show_file_name", getStringIfKorean("파일 이름 표시", "Show file name"), def = true),
+            RowItem.Chk("win_show_line_col", getStringIfKorean("줄과 열 표시", "Show line and column"), def = true),
         )
         "system_settings" -> listOf(
-            RowItem.Sec("Memory"),
-            RowItem.Cbo("mem_heap", "IDE heap size:",
+            RowItem.Sec(getStringIfKorean("메모리", "Memory")),
+            RowItem.Cbo("mem_heap", getStringIfKorean("IDE 힙 크기:", "IDE heap size:"),
                 listOf("512 MB", "1 GB", "2 GB", "4 GB", "8 GB"), "2 GB"),
-            RowItem.Cbo("mem_metaspace", "Metaspace size:",
+            RowItem.Cbo("mem_metaspace", getStringIfKorean("메타스페이스 크기:", "Metaspace size:"),
                 listOf("256 MB", "512 MB", "1 GB"), "512 MB"),
-            RowItem.Sec("File encoding"),
-            RowItem.Cbo("sys_default_encoding", "Default encoding:",
+            RowItem.Sec(getStringIfKorean("파일 인코딩", "File encoding")),
+            RowItem.Cbo("sys_default_encoding", getStringIfKorean("기본 인코딩:", "Default encoding:"),
                 listOf("UTF-8", "UTF-16", "ISO-8859-1", "Windows-1252"), "UTF-8"),
-            RowItem.Chk("sys_transparent_native", "Use transparent native-to-unicode conversion", def = false),
-            RowItem.Sec("File encodings for new files"),
-            RowItem.Cbo("sys_new_file_encoding", "Default encoding for new files:",
+            RowItem.Chk("sys_transparent_native", getStringIfKorean("투명한 native-to-unicode 변환 사용", "Use transparent native-to-unicode conversion"), def = false),
+            RowItem.Sec(getStringIfKorean("새 파일의 인코딩", "File encodings for new files")),
+            RowItem.Cbo("sys_new_file_encoding", getStringIfKorean("새 파일의 기본 인코딩:", "Default encoding for new files:"),
                 listOf("UTF-8", "UTF-16", "ISO-8859-1", "Windows-1252"), "UTF-8"),
-            RowItem.Sec("Line separator"),
-            RowItem.Cbo("sys_line_separator", "Line separator:",
+            RowItem.Sec(getStringIfKorean("줄바꿈 문자", "Line separator")),
+            RowItem.Cbo("sys_line_separator", getStringIfKorean("줄바꿈 문자:", "Line separator:"),
                 listOf("System default", "\n (Unix)", "\r\n (Windows)"), "System default"),
         )
 
         // Editor
         "ed_general" -> listOf(
-            RowItem.Sec("Editing"),
-            RowItem.Chk("ed_show_line_numbers", "Show line numbers", def = true),
-            RowItem.Chk("ed_show_whitespace", "Show whitespace", def = false),
-            RowItem.Chk("ed_highlight_current", "Highlight current line", def = true),
-            RowItem.Chk("ed_soft_wrap", "Soft wrap lines", def = false),
-            RowItem.Sec("Scrolling"),
-            RowItem.Cbo("ed_scroll_lines", "Default scroll amount:",
+            RowItem.Sec(getStringIfKorean("편집", "Editing")),
+            RowItem.Chk("ed_show_line_numbers", getStringIfKorean("줄 번호 표시", "Show line numbers"), def = true),
+            RowItem.Chk("ed_show_whitespace", getStringIfKorean("공백 문자 표시", "Show whitespace"), def = false),
+            RowItem.Chk("ed_highlight_current", getStringIfKorean("현재 줄 강조 표시", "Highlight current line"), def = true),
+            RowItem.Chk("ed_soft_wrap", getStringIfKorean("소프트 래핑", "Soft wrap lines"), def = false),
+            RowItem.Sec(getStringIfKorean("스크롤", "Scrolling")),
+            RowItem.Cbo("ed_scroll_lines", getStringIfKorean("기본 스크롤 양:", "Default scroll amount:"),
                 listOf("1 line", "5 lines", "10 lines"), "5 lines"),
-            RowItem.Chk("ed_smooth_scroll", "Smooth scrolling", def = true),
+            RowItem.Chk("ed_smooth_scroll", getStringIfKorean("부드러운 스크롤", "Smooth scrolling"), def = true),
         )
         "ed_code_editing" -> listOf(
-            RowItem.Chk("ed_auto_indent", "Auto indent", def = true),
-            RowItem.Chk("ed_format_paste", "Format on paste", def = true),
-            RowItem.Chk("ed_complete_basic", "Show basic completion suggestions", def = true),
-            RowItem.Chk("ed_complete_doc", "Show documentation on completion", def = true),
-            RowItem.Cbo("ed_completion_delay", "Completion delay (ms):",
+            RowItem.Chk("ed_auto_indent", getStringIfKorean("자동 들여쓰기", "Auto indent"), def = true),
+            RowItem.Chk("ed_format_paste", getStringIfKorean("붙여넣을 때 포맷", "Format on paste"), def = true),
+            RowItem.Chk("ed_complete_basic", getStringIfKorean("기본 완성 제안 표시", "Show basic completion suggestions"), def = true),
+            RowItem.Chk("ed_complete_doc", getStringIfKorean("완성 시 문서 표시", "Show documentation on completion"), def = true),
+            RowItem.Cbo("ed_completion_delay", getStringIfKorean("완성 지연 시간(ms):", "Completion delay (ms):"),
                 listOf("0", "50", "100", "250"), "100"),
         )
         "ed_code_style" -> listOf(
-            RowItem.Cbo("cs_language", "Language:", listOf("Kotlin", "Java", "XML", "Gradle"), "Kotlin"),
-            RowItem.Cbo("cs_indent", "Tab size:", listOf("2", "4", "8"), "4"),
-            RowItem.Cbo("cs_continuation", "Continuation indent:",
+            RowItem.Cbo("cs_language", getStringIfKorean("언어:", "Language:"), listOf("Kotlin", "Java", "XML", "Gradle"), "Kotlin"),
+            RowItem.Cbo("cs_indent", getStringIfKorean("탭 크기:", "Tab size:"), listOf("2", "4", "8"), "4"),
+            RowItem.Cbo("cs_continuation", getStringIfKorean("연속 들여쓰기:", "Continuation indent:"),
                 listOf("4", "8", "16"), "8"),
-            RowItem.Chk("cs_use_tabs", "Use tab characters", def = false),
-            RowItem.Chk("cs_smart_tabs", "Smart tabs", def = true),
+            RowItem.Chk("cs_use_tabs", getStringIfKorean("탭 문자 사용", "Use tab characters"), def = false),
+            RowItem.Chk("cs_smart_tabs", getStringIfKorean("스마트 탭", "Smart tabs"), def = true),
         )
         "ed_inspections" -> listOf(
-            RowItem.Nte("Inspections run in the editor and in the build."),
-            RowItem.Chk("insp_enabled", "Enable inspections", def = true),
-            RowItem.Cbo("insp_scope", "Inspection scope:",
+            RowItem.Nte(getStringIfKorean("검사는 편집기와 빌드에서 실행됩니다.", "Inspections run in the editor and in the build.")),
+            RowItem.Chk("insp_enabled", getStringIfKorean("검사 사용", "Enable inspections"), def = true),
+            RowItem.Cbo("insp_scope", getStringIfKorean("검사 범위:", "Inspection scope:"),
                 listOf("Project files", "Open files", "Modified files"), "Project files"),
-            RowItem.Chk("insp_on_the_fly", "Run inspections on the fly", def = true),
+            RowItem.Chk("insp_on_the_fly", getStringIfKorean("실시간 검사 실행", "Run inspections on the fly"), def = true),
         )
         "ed_file_templates" -> listOf(
-            RowItem.Nte("File templates create the initial content of new files."),
-            RowItem.Chk("tpl_include_date", "Include date in generated headers", def = false),
-            RowItem.Chk("tpl_include_author", "Include author in generated headers", def = false),
+            RowItem.Nte(getStringIfKorean("파일 템플릿은 새 파일의 초기 내용을 만듭니다.", "File templates create the initial content of new files.")),
+            RowItem.Chk("tpl_include_date", getStringIfKorean("생성된 헤더에 날짜 포함", "Include date in generated headers"), def = false),
+            RowItem.Chk("tpl_include_author", getStringIfKorean("생성된 헤더에 작성자 포함", "Include author in generated headers"), def = false),
         )
         "ed_encodings" -> listOf(
-            RowItem.Cbo("enc_default", "Default encoding:",
+            RowItem.Cbo("enc_default", getStringIfKorean("기본 인코딩:", "Default encoding:"),
                 listOf("UTF-8", "UTF-16", "ISO-8859-1"), "UTF-8"),
-            RowItem.Chk("enc_bom", "Detect BOM automatically", def = true),
+            RowItem.Chk("enc_bom", getStringIfKorean("BOM 자동 감지", "Detect BOM automatically"), def = true),
         )
         "ed_live_templates" -> listOf(
-            RowItem.Nte("Live templates expand abbreviations into code snippets."),
-            RowItem.Chk("lt_enabled", "Enable live templates", def = true),
-            RowItem.Chk("lt_complete_on_tab", "Expand with Tab", def = true),
+            RowItem.Nte(getStringIfKorean("라이브 템플릿은 약어를 코드 조각으로 확장합니다.", "Live templates expand abbreviations into code snippets.")),
+            RowItem.Chk("lt_enabled", getStringIfKorean("라이브 템플릿 사용", "Enable live templates"), def = true),
+            RowItem.Chk("lt_complete_on_tab", getStringIfKorean("Tab으로 확장", "Expand with Tab"), def = true),
         )
         "ed_file_types" -> listOf(
-            RowItem.Nte("File types map file extensions to language parsers."),
-            RowItem.Chk("ft_detect_by_content", "Detect file types by content", def = true),
+            RowItem.Nte(getStringIfKorean("파일 형식은 파일 확장자를 언어 파서에 매핑합니다.", "File types map file extensions to language parsers.")),
+            RowItem.Chk("ft_detect_by_content", getStringIfKorean("내용으로 파일 형식 감지", "Detect file types by content"), def = true),
         )
         "ed_ui_tools" -> listOf(
-            RowItem.Chk("uit_minimap", "Show editor minimap", def = false),
-            RowItem.Chk("uit_breadcrumbs", "Show breadcrumbs", def = true),
-            RowItem.Chk("uit_folding", "Show code folding", def = true),
+            RowItem.Chk("uit_minimap", getStringIfKorean("편집기 미니맵 표시", "Show editor minimap"), def = false),
+            RowItem.Chk("uit_breadcrumbs", getStringIfKorean("브레드크럼 표시", "Show breadcrumbs"), def = true),
+            RowItem.Chk("uit_folding", getStringIfKorean("코드 접기 표시", "Show code folding"), def = true),
         )
         "ed_copyright" -> listOf(
-            RowItem.Nte("Copyright templates are inserted into new source files."),
-            RowItem.Txt("cr_header", "Copyright header:", def = "Copyright (c) MobileStudio"),
+            RowItem.Nte(getStringIfKorean("저작권 템플릿은 새 소스 파일에 삽입됩니다.", "Copyright templates are inserted into new source files.")),
+            RowItem.Txt("cr_header", getStringIfKorean("저작권 헤더:", "Copyright header:"), def = "Copyright (c) MobileStudio"),
         )
         "ed_inlay_hints" -> listOf(
-            RowItem.Chk("ih_parameters", "Show parameter name hints", def = true),
-            RowItem.Chk("ih_types", "Show type hints", def = false),
-            RowItem.Chk("ih_chain_calls", "Show method chain hints", def = false),
+            RowItem.Chk("ih_parameters", getStringIfKorean("매개변수 이름 힌트 표시", "Show parameter name hints"), def = true),
+            RowItem.Chk("ih_types", getStringIfKorean("타입 힌트 표시", "Show type hints"), def = false),
+            RowItem.Chk("ih_chain_calls", getStringIfKorean("메서드 체인 힌트 표시", "Show method chain hints"), def = false),
         )
         "ed_emmet" -> listOf(
-            RowItem.Chk("emmet_enabled", "Enable Emmet", def = true),
-            RowItem.Cbo("emmet_theme", "Emmet theme:", listOf("Default", "Inline"), "Default"),
+            RowItem.Chk("emmet_enabled", getStringIfKorean("Emmet 사용", "Enable Emmet"), def = true),
+            RowItem.Cbo("emmet_theme", getStringIfKorean("Emmet 테마:", "Emmet theme:"), listOf("Default", "Inline"), "Default"),
         )
         "ed_intentions" -> listOf(
-            RowItem.Chk("int_enabled", "Enable intentions", def = true),
-            RowItem.Chk("int_show_gutter", "Show intention icons in the gutter", def = true),
+            RowItem.Chk("int_enabled", getStringIfKorean("인텐션 사용", "Enable intentions"), def = true),
+            RowItem.Chk("int_show_gutter", getStringIfKorean("거터에 인텐션 아이콘 표시", "Show intention icons in the gutter"), def = true),
         )
         "ed_language_injections" -> listOf(
-            RowItem.Chk("inj_enabled", "Enable language injections", def = true),
-            RowItem.Chk("inj_comments", "Inject into comments", def = false),
+            RowItem.Chk("inj_enabled", getStringIfKorean("언어 삽입 사용", "Enable language injections"), def = true),
+            RowItem.Chk("inj_comments", getStringIfKorean("주석에 삽입", "Inject into comments"), def = false),
         )
         "ed_live_edit" -> listOf(
-            RowItem.Chk("le_enabled", "Enable live edit", def = false),
-            RowItem.Cbo("le_delay", "Update delay (ms):",
+            RowItem.Chk("le_enabled", getStringIfKorean("라이브 편집 사용", "Enable live edit"), def = false),
+            RowItem.Cbo("le_delay", getStringIfKorean("업데이트 지연 시간(ms):", "Update delay (ms):"),
                 listOf("100", "300", "500"), "300"),
         )
         "ed_natural_languages" -> listOf(
-            RowItem.Cbo("nl_spell", "Spell checker:",
+            RowItem.Cbo("nl_spell", getStringIfKorean("맞춤법 검사기:", "Spell checker:"),
                 listOf("Disabled", "Typo detection only", "Typo and grammar"), "Typo detection only"),
-            RowItem.Cbo("nl_dialect", "Spelling dialect:",
+            RowItem.Cbo("nl_dialect", getStringIfKorean("맞춤법 방언:", "Spelling dialect:"),
                 listOf("American English", "British English", "Canadian English"), "American English"),
         )
         "ed_font" -> listOf(
-            RowItem.Sec("Font"),
-            RowItem.Cbo("font_family", "Font:", listOf(
+            RowItem.Sec(getStringIfKorean("글꼴", "Font")),
+            RowItem.Cbo("font_family", getStringIfKorean("글꼴:", "Font:"), listOf(
                 "Monospace", "Courier New", "Consolas", "Fira Code", "JetBrains Mono",
                 "Roboto Mono", "Source Code Pro", "Ubuntu Mono"), "Monospace"),
-            RowItem.Cbo("font_size", "Size:", listOf(
+            RowItem.Cbo("font_size", getStringIfKorean("크기:", "Size:"), listOf(
                 "8sp", "10sp", "12sp", "14sp", "16sp", "18sp", "20sp", "22sp", "24sp"), "14sp"),
-            RowItem.Sec("Line spacing"),
-            RowItem.Cbo("font_line_spacing", "Line spacing:", listOf(
+            RowItem.Sec(getStringIfKorean("줄 간격", "Line spacing")),
+            RowItem.Cbo("font_line_spacing", getStringIfKorean("줄 간격:", "Line spacing:"), listOf(
                 "1.0", "1.15", "1.5", "2.0"), "1.0"),
         )
         "ed_color_scheme" -> listOf(
-            RowItem.Sec("Scheme"),
-            RowItem.Cbo("color_scheme", "Scheme:", listOf(
+            RowItem.Sec(getStringIfKorean("구성표", "Scheme")),
+            RowItem.Cbo("color_scheme", getStringIfKorean("구성표:", "Scheme:"), listOf(
                 "Default", "Dark", "Light", "Dracula", "Monokai", "Nord", "One Dark Pro"), "Default"),
-            RowItem.Sec("Colors"),
-            RowItem.Cbo("cs_gutter", "Gutter:", listOf(
+            RowItem.Sec(getStringIfKorean("색상", "Colors")),
+            RowItem.Cbo("cs_gutter", getStringIfKorean("거터:", "Gutter:"), listOf(
                 "#2B2B2B", "#1E1E1E", "#333333", "#000000"), "#2B2B2B"),
-            RowItem.Cbo("cs_line_numbers", "Line numbers:", listOf(
+            RowItem.Cbo("cs_line_numbers", getStringIfKorean("줄 번호:", "Line numbers:"), listOf(
                 "#858585", "#FFFFFF", "#000000", "#FF8888"), "#858585"),
-            RowItem.Cbo("cs_selection", "Selection:", listOf(
+            RowItem.Cbo("cs_selection", getStringIfKorean("선택 영역:", "Selection:"), listOf(
                 "#3A3A3A", "#FFFFFF", "#0000FF", "#FF0000"), "#3A3A3A"),
         )
         "ed_copyright" -> listOf(
-            RowItem.Sec("Copyright"),
-            RowItem.Nte("Copyright templates are inserted into new source files."),
-            RowItem.Txt("cr_header", "Copyright header:", def = "Copyright (c) MobileStudio"),
-            RowItem.Chk("cr_update_year", "Update year automatically", def = true),
+            RowItem.Sec(getStringIfKorean("저작권", "Copyright")),
+            RowItem.Nte(getStringIfKorean("저작권 템플릿은 새 소스 파일에 삽입됩니다.", "Copyright templates are inserted into new source files.")),
+            RowItem.Txt("cr_header", getStringIfKorean("저작권 헤더:", "Copyright header:"), def = "Copyright (c) MobileStudio"),
+            RowItem.Chk("cr_update_year", getStringIfKorean("연도 자동 업데이트", "Update year automatically"), def = true),
         )
         "ed_inlay_hints" -> listOf(
-            RowItem.Sec("Inlay hints"),
-            RowItem.Chk("ih_parameters", "Show parameter name hints", def = true),
-            RowItem.Chk("ih_types", "Show type hints", def = false),
-            RowItem.Chk("ih_chain_calls", "Show method chain hints", def = false),
-            RowItem.Sec("Excluded files and folders"),
-            RowItem.Nte("Files and folders listed here will not show inlay hints."),
+            RowItem.Sec(getStringIfKorean("인레이 힌트", "Inlay hints")),
+            RowItem.Chk("ih_parameters", getStringIfKorean("매개변수 이름 힌트 표시", "Show parameter name hints"), def = true),
+            RowItem.Chk("ih_types", getStringIfKorean("타입 힌트 표시", "Show type hints"), def = false),
+            RowItem.Chk("ih_chain_calls", getStringIfKorean("메서드 체인 힌트 표시", "Show method chain hints"), def = false),
+            RowItem.Sec(getStringIfKorean("제외된 파일 및 폴더", "Excluded files and folders")),
+            RowItem.Nte(getStringIfKorean("여기에 나열된 파일과 폴더에는 인레이 힌트가 표시되지 않습니다.", "Files and folders listed here will not show inlay hints.")),
         )
 
         // Version Control
         "vc_changelists" -> listOf(
-            RowItem.Chk("vc_single_changelist", "Use a single changelist", def = true),
-            RowItem.Chk("vc_auto_changelist", "Create changelists automatically", def = false),
+            RowItem.Chk("vc_single_changelist", getStringIfKorean("단일 변경 목록 사용", "Use a single changelist"), def = true),
+            RowItem.Chk("vc_auto_changelist", getStringIfKorean("변경 목록 자동 생성", "Create changelists automatically"), def = false),
         )
         "vc_commit" -> listOf(
-            RowItem.Chk("vc_show_unversioned", "Show unversioned files", def = true),
-            RowItem.Chk("vc_reformat", "Reformat code before committing", def = false),
-            RowItem.Chk("vc_optimize_imports", "Optimize imports before committing", def = false),
-            RowItem.Cbo("vc_commit_order", "Order files by:",
+            RowItem.Chk("vc_show_unversioned", getStringIfKorean("버전 관리되지 않는 파일 표시", "Show unversioned files"), def = true),
+            RowItem.Chk("vc_reformat", getStringIfKorean("커밋 전 코드 재포맷", "Reformat code before committing"), def = false),
+            RowItem.Chk("vc_optimize_imports", getStringIfKorean("커밋 전 가져오기 최적화", "Optimize imports before committing"), def = false),
+            RowItem.Cbo("vc_commit_order", getStringIfKorean("파일 정렬 기준:", "Order files by:"),
                 listOf("Default", "Name", "Path"), "Default"),
         )
         "vc_confirmation" -> listOf(
-            RowItem.Cbo("vc_add", "When adding a file:",
+            RowItem.Cbo("vc_add", getStringIfKorean("파일 추가 시:", "When adding a file:"),
                 listOf("Ask", "Add silently", "Do not add"), "Ask"),
-            RowItem.Cbo("vc_remove", "When deleting a file:",
+            RowItem.Cbo("vc_remove", getStringIfKorean("파일 삭제 시:", "When deleting a file:"),
                 listOf("Ask", "Delete silently", "Do not delete"), "Ask"),
         )
         "vc_directory_mappings" -> listOf(
-            RowItem.Nte("Directory mappings associate project directories with repositories."),
-            RowItem.Chk("vc_auto_map", "Auto-detect repository roots", def = true),
+            RowItem.Nte(getStringIfKorean("디렉터리 매핑은 프로젝트 디렉터리를 저장소와 연결합니다.", "Directory mappings associate project directories with repositories.")),
+            RowItem.Chk("vc_auto_map", getStringIfKorean("저장소 루트 자동 감지", "Auto-detect repository roots"), def = true),
         )
         "vc_file_status_colors" -> listOf(
-            RowItem.Chk("vc_colors", "Show file status colors", def = true),
-            RowItem.Cbo("vc_modified", "Modified:", listOf("#1E88E5", "#43A047", "#FB8C00"), "#1E88E5"),
-            RowItem.Cbo("vc_added", "Added:", listOf("#43A047", "#1E88E5", "#8E24AA"), "#43A047"),
+            RowItem.Chk("vc_colors", getStringIfKorean("파일 상태 색상 표시", "Show file status colors"), def = true),
+            RowItem.Cbo("vc_modified", getStringIfKorean("수정됨:", "Modified:"), listOf("#1E88E5", "#43A047", "#FB8C00"), "#1E88E5"),
+            RowItem.Cbo("vc_added", getStringIfKorean("추가됨:", "Added:"), listOf("#43A047", "#1E88E5", "#8E24AA"), "#43A047"),
         )
         "vc_issue_navigation" -> listOf(
-            RowItem.Nte("Issue navigation links commit messages to your tracker."),
-            RowItem.Txt("vc_issue_url", "Issue URL pattern:", def = ""),
+            RowItem.Nte(getStringIfKorean("이슈 탐색은 커밋 메시지를 이슈 트래커와 연결합니다.", "Issue navigation links commit messages to your tracker.")),
+            RowItem.Txt("vc_issue_url", getStringIfKorean("이슈 URL 패턴:", "Issue URL pattern:"), def = ""),
         )
         "vc_shelf" -> listOf(
-            RowItem.Chk("vc_shelf_enabled", "Enable shelf", def = true),
-            RowItem.Cbo("vc_shelf_format", "Shelf format:",
+            RowItem.Chk("vc_shelf_enabled", getStringIfKorean("Shelf 사용", "Enable shelf"), def = true),
+            RowItem.Cbo("vc_shelf_format", getStringIfKorean("Shelf 형식:", "Shelf format:"),
                 listOf("Patch", "Working tree"), "Patch"),
         )
         "vc_github" -> listOf(
-            RowItem.Nte("GitHub integration requires an account in Settings > Backup and Sync."),
-            RowItem.Chk("gh_enabled", "Enable GitHub integration", def = false),
+            RowItem.Nte(getStringIfKorean("GitHub 연동을 위해서는 설정 > 백업 및 동기화에서 계정이 필요합니다.", "GitHub integration requires an account in Settings > Backup and Sync.")),
+            RowItem.Chk("gh_enabled", getStringIfKorean("GitHub 연동 사용", "Enable GitHub integration"), def = false),
         )
         "vc_gitlab" -> listOf(
-            RowItem.Nte("GitLab integration is available for merge request workflows."),
-            RowItem.Chk("gl_enabled", "Enable GitLab integration", def = false),
+            RowItem.Nte(getStringIfKorean("GitLab 연동은 병합 요청 워크플로에 사용할 수 있습니다.", "GitLab integration is available for merge request workflows.")),
+            RowItem.Chk("gl_enabled", getStringIfKorean("GitLab 연동 사용", "Enable GitLab integration"), def = false),
         )
         "vc_mercurial" -> listOf(
-            RowItem.Nte("Mercurial support is not bundled with this build."),
+            RowItem.Nte(getStringIfKorean("이 빌드에는 Mercurial 지원이 포함되어 있지 않습니다.", "Mercurial support is not bundled with this build.")),
         )
         "vc_perforce" -> listOf(
-            RowItem.Nte("Perforce support is not bundled with this build."),
+            RowItem.Nte(getStringIfKorean("이 빌드에는 Perforce 지원이 포함되어 있지 않습니다.", "Perforce support is not bundled with this build.")),
         )
         "vc_subversion" -> listOf(
-            RowItem.Nte("Subversion support is not bundled with this build."),
+            RowItem.Nte(getStringIfKorean("이 빌드에는 Subversion 지원이 포함되어 있지 않습니다.", "Subversion support is not bundled with this build.")),
         )
         "vc_mercurial" -> listOf(
-            RowItem.Nte("Mercurial support is not bundled with this build."),
+            RowItem.Nte(getStringIfKorean("이 빌드에는 Mercurial 지원이 포함되어 있지 않습니다.", "Mercurial support is not bundled with this build.")),
         )
         "vc_perforce" -> listOf(
-            RowItem.Nte("Perforce support is not bundled with this build."),
+            RowItem.Nte(getStringIfKorean("이 빌드에는 Perforce 지원이 포함되어 있지 않습니다.", "Perforce support is not bundled with this build.")),
         )
 
         // Build, Execution, Deployment
         "b_coverage" -> listOf(
-            RowItem.Cbo("cov_engine", "Coverage engine:",
+            RowItem.Cbo("cov_engine", getStringIfKorean("커버리지 엔진:", "Coverage engine:"),
                 listOf("JaCoCo", "IntelliJ"), "JaCoCo"),
-            RowItem.Chk("cov_enabled", "Enable coverage", def = false),
+            RowItem.Chk("cov_enabled", getStringIfKorean("커버리지 사용", "Enable coverage"), def = false),
         )
         "b_debugger" -> listOf(
-            RowItem.Chk("dbg_attach_auto", "Auto-attach debugger", def = false),
-            RowItem.Cbo("dbg_timeout", "Connection timeout (s):",
+            RowItem.Chk("dbg_attach_auto", getStringIfKorean("디버거 자동 연결", "Auto-attach debugger"), def = false),
+            RowItem.Cbo("dbg_timeout", getStringIfKorean("연결 제한 시간(s):", "Connection timeout (s):"),
                 listOf("5", "10", "30"), "10"),
-            RowItem.Chk("dbg_hotswap", "Allow hot swap on edit", def = true),
+            RowItem.Chk("dbg_hotswap", getStringIfKorean("편집 시 핫스왑 허용", "Allow hot swap on edit"), def = true),
         )
         "b_deployment" -> listOf(
-            RowItem.Cbo("dep_target", "Default deployment target:",
+            RowItem.Cbo("dep_target", getStringIfKorean("기본 배포 대상:", "Default deployment target:"),
                 listOf("Same as selected device", "Emulator", "USB device"), "Same as selected device"),
-            RowItem.Chk("dep_install", "Install automatically on deploy", def = true),
+            RowItem.Chk("dep_install", getStringIfKorean("배포 시 자동 설치", "Install automatically on deploy"), def = true),
         )
         "b_gradle_android_compiler" -> listOf(
-            RowItem.Chk("gac_parallel", "Build in parallel", def = true),
-            RowItem.Chk("gac_cache", "Use Gradle build cache", def = true),
-            RowItem.Cbo("gac_console", "Console:",
+            RowItem.Chk("gac_parallel", getStringIfKorean("병렬로 빌드", "Build in parallel"), def = true),
+            RowItem.Chk("gac_cache", getStringIfKorean("Gradle 빌드 캐시 사용", "Use Gradle build cache"), def = true),
+            RowItem.Cbo("gac_console", getStringIfKorean("콘솔:", "Console:"),
                 listOf("plain", "console", "rich"), "plain"),
         )
         "b_remote_repos" -> listOf(
-            RowItem.Nte("Remote jar repositories are declared in the project build scripts."),
-            RowItem.Chk("repo_offline", "Offline mode", def = false),
+            RowItem.Nte(getStringIfKorean("원격 jar 저장소는 프로젝트 빌드 스크립트에 선언됩니다.", "Remote jar repositories are declared in the project build scripts.")),
+            RowItem.Chk("repo_offline", getStringIfKorean("오프라인 모드", "Offline mode"), def = false),
         )
         "b_tools" -> listOf(
             RowItem.Sec("Gradle"),
-            RowItem.Chk("gradle_daemon", "Enable Gradle daemon", def = true),
-            RowItem.Chk("gradle_parallel", "Build in parallel", def = true),
-            RowItem.Chk("gradle_cache", "Use Gradle build cache", def = true),
-            RowItem.Chk("gradle_verbose", "Verbose output", def = false),
-            RowItem.Sec("Memory"),
-            RowItem.Cbo("gradle_heap", "Gradle heap size:",
+            RowItem.Chk("gradle_daemon", getStringIfKorean("Gradle 데몬 사용", "Enable Gradle daemon"), def = true),
+            RowItem.Chk("gradle_parallel", getStringIfKorean("병렬로 빌드", "Build in parallel"), def = true),
+            RowItem.Chk("gradle_cache", getStringIfKorean("Gradle 빌드 캐시 사용", "Use Gradle build cache"), def = true),
+            RowItem.Chk("gradle_verbose", getStringIfKorean("자세한 출력 표시", "Verbose output"), def = false),
+            RowItem.Sec(getStringIfKorean("메모리", "Memory")),
+            RowItem.Cbo("gradle_heap", getStringIfKorean("Gradle 힙 크기:", "Gradle heap size:"),
                 listOf("512 MB", "1 GB", "2 GB", "4 GB", "8 GB"), "2 GB"),
-            RowItem.Cbo("gradle_metaspace", "Gradle metaspace:",
+            RowItem.Cbo("gradle_metaspace", getStringIfKorean("Gradle 메타스페이스:", "Gradle metaspace:"),
                 listOf("256 MB", "512 MB", "1 GB"), "512 MB"),
-            RowItem.Cbo("kotlin_heap", "Kotlin heap size:",
+            RowItem.Cbo("kotlin_heap", getStringIfKorean("Kotlin 힙 크기:", "Kotlin heap size:"),
                 listOf("512 MB", "1 GB", "2 GB"), "1 GB"),
-            RowItem.Cbo("kotlin_metaspace", "Kotlin metaspace:",
+            RowItem.Cbo("kotlin_metaspace", getStringIfKorean("Kotlin 메타스페이스:", "Kotlin metaspace:"),
                 listOf("256 MB", "512 MB"), "512 MB"),
-            RowItem.Sec("Workers & Threads"),
-            RowItem.Cbo("max_workers", "Max workers:",
+            RowItem.Sec(getStringIfKorean("워커 및 스레드", "Workers & Threads")),
+            RowItem.Cbo("max_workers", getStringIfKorean("최대 워커 수:", "Max workers:"),
                 listOf("1", "2", "4", "8", "16"), "4"),
-            RowItem.Chk("parallel", "Parallel execution", def = true),
-            RowItem.Sec("VFS & Console"),
-            RowItem.Chk("vfs_watch", "Enable VFS watch", def = false),
-            RowItem.Cbo("console", "Console:", listOf("plain", "console", "rich"), "plain"),
-            RowItem.Sec("Custom JVM Args"),
-            RowItem.Txt("custom_args", "Custom Gradle JVM args:", def = ""),
+            RowItem.Chk("parallel", getStringIfKorean("병렬 실행", "Parallel execution"), def = true),
+            RowItem.Sec(getStringIfKorean("VFS 및 콘솔", "VFS & Console")),
+            RowItem.Chk("vfs_watch", getStringIfKorean("VFS 감시 사용", "Enable VFS watch"), def = false),
+            RowItem.Cbo("console", getStringIfKorean("콘솔:", "Console:"), listOf("plain", "console", "rich"), "plain"),
+            RowItem.Sec(getStringIfKorean("사용자 지정 JVM 인수", "Custom JVM Args")),
+            RowItem.Txt("custom_args", getStringIfKorean("사용자 지정 Gradle JVM 인수:", "Custom Gradle JVM args:"), def = ""),
         )
 
         // Languages & Frameworks
         "l_mermaid" -> listOf(
-            RowItem.Cbo("mm_theme", "Theme:",
+            RowItem.Cbo("mm_theme", getStringIfKorean("테마:", "Theme:"),
                 listOf("Follow IDE", "Light", "Dark", "Neutral", "Forest"), "Follow IDE"),
         )
         "kotlin_gradle" -> listOf(
-            RowItem.Chk("kg_apply_kts", "Apply Kotlin script settings to .kts files", def = true),
-            RowItem.Chk("kg_auto_sync", "Auto-sync on Gradle change", def = true),
+            RowItem.Chk("kg_apply_kts", getStringIfKorean("Kotlin 스크립트 설정을 .kts 파일에 적용", "Apply Kotlin script settings to .kts files"), def = true),
+            RowItem.Chk("kg_auto_sync", getStringIfKorean("Gradle 변경 시 자동 동기화", "Auto-sync on Gradle change"), def = true),
         )
         "kotlin_style" -> listOf(
-            RowItem.Cbo("ks_indent", "Tab size:", listOf("2", "4", "8"), "4"),
-            RowItem.Cbo("ks_continuation", "Continuation indent:",
+            RowItem.Cbo("ks_indent", getStringIfKorean("탭 크기:", "Tab size:"), listOf("2", "4", "8"), "4"),
+            RowItem.Cbo("ks_continuation", getStringIfKorean("연속 들여쓰기:", "Continuation indent:"),
                 listOf("4", "8", "16"), "8"),
-            RowItem.Chk("ks_chain_wrap", "Method chain wrap:", def = false),
+            RowItem.Chk("ks_chain_wrap", getStringIfKorean("메서드 체인 줄바꿈:", "Method chain wrap:"), def = false),
         )
         "experimental" -> listOf(
-            RowItem.Nte("Experimental features may change or be removed in future builds."),
-            RowItem.Chk("exp_editor_2", "Next-generation editor", def = false),
-            RowItem.Chk("exp_compose_preview", "Compose preview v2", def = false),
-            RowItem.Chk("exp_background_ai", "Background AI service", def = true),
+            RowItem.Nte(getStringIfKorean("실험적 기능은 향후 빌드에서 변경되거나 제거될 수 있습니다.", "Experimental features may change or be removed in future builds.")),
+            RowItem.Chk("exp_editor_2", getStringIfKorean("차세대 편집기", "Next-generation editor"), def = false),
+            RowItem.Chk("exp_compose_preview", getStringIfKorean("Compose 미리보기 v2", "Compose preview v2"), def = false),
+            RowItem.Chk("exp_background_ai", getStringIfKorean("백그라운드 AI 서비스", "Background AI service"), def = true),
         )
         "studio_labs" -> listOf(
-            RowItem.Nte("Studio Labs collects opt-in prototypes. No data leaves the device."),
-            RowItem.Chk("labs_enabled", "Enable Studio Labs features", def = false),
+            RowItem.Nte(getStringIfKorean("Studio Labs는 옵트인 프로토타입을 수집합니다. 데이터는 기기를 벗어나지 않습니다.", "Studio Labs collects opt-in prototypes. No data leaves the device.")),
+            RowItem.Chk("labs_enabled", getStringIfKorean("Studio Labs 기능 사용", "Enable Studio Labs features"), def = false),
         )
         "advanced" -> listOf(
-            RowItem.Sec("Performance"),
-            RowItem.Chk("advanced_disable_animations", "Disable UI animations", def = false),
-            RowItem.Chk("advanced_disable_shadows", "Disable shadows", def = false),
-            RowItem.Cbo("advanced_thread_priority", "Thread priority:",
+            RowItem.Sec(getStringIfKorean("성능", "Performance")),
+            RowItem.Chk("advanced_disable_animations", getStringIfKorean("UI 애니메이션 사용 안 함", "Disable UI animations"), def = false),
+            RowItem.Chk("advanced_disable_shadows", getStringIfKorean("그림자 사용 안 함", "Disable shadows"), def = false),
+            RowItem.Cbo("advanced_thread_priority", getStringIfKorean("스레드 우선순위:", "Thread priority:"),
                 listOf("Low", "Normal", "High"), "Normal"),
-            RowItem.Sec("Network"),
-            RowItem.Chk("advanced_http2", "Use HTTP/2", def = true),
-            RowItem.Chk("advanced_disable_cache", "Disable HTTP cache", def = false),
-            RowItem.Cbo("advanced_timeout", "Connection timeout (s):",
+            RowItem.Sec(getStringIfKorean("네트워크", "Network")),
+            RowItem.Chk("advanced_http2", getStringIfKorean("HTTP/2 사용", "Use HTTP/2"), def = true),
+            RowItem.Chk("advanced_disable_cache", getStringIfKorean("HTTP 캐시 사용 안 함", "Disable HTTP cache"), def = false),
+            RowItem.Cbo("advanced_timeout", getStringIfKorean("연결 제한 시간(s):", "Connection timeout (s):"),
                 listOf("5", "10", "30", "60"), "30"),
-            RowItem.Sec("Logging"),
-            RowItem.Cbo("advanced_log_level", "Log level:",
+            RowItem.Sec(getStringIfKorean("로깅", "Logging")),
+            RowItem.Cbo("advanced_log_level", getStringIfKorean("로그 수준:", "Log level:"),
                 listOf("Verbose", "Debug", "Info", "Warn", "Error"), "Info"),
-            RowItem.Chk("advanced_log_timestamps", "Show timestamps in logs", def = true),
+            RowItem.Chk("advanced_log_timestamps", getStringIfKorean("로그에 타임스탬프 표시", "Show timestamps in logs"), def = true),
         )
 
         // Tools > Terminal
         "terminal" -> listOf(
-            RowItem.Sec("Shell"),
-            RowItem.Chk("term_confirm_exit", "Confirm on exit", def = true),
-            RowItem.Chk("term_copy_on_select", "Copy on selection", def = false),
-            RowItem.Chk("term_paste_on_middle", "Paste on middle click", def = false),
-            RowItem.Sec("Appearance"),
-            RowItem.Cbo("term_scheme", "Color scheme:",
+            RowItem.Sec(getStringIfKorean("셸", "Shell")),
+            RowItem.Chk("term_confirm_exit", getStringIfKorean("종료 시 확인", "Confirm on exit"), def = true),
+            RowItem.Chk("term_copy_on_select", getStringIfKorean("선택 시 복사", "Copy on selection"), def = false),
+            RowItem.Chk("term_paste_on_middle", getStringIfKorean("가운데 클릭으로 붙여넣기", "Paste on middle click"), def = false),
+            RowItem.Chk(
+                "term_translate_messages",
+                getStringIfKorean(
+                    "셸 메시지 번역 (No such file or directory → 그런 파일이나 디렉터리가 없습니다)",
+                    "Translate shell messages (No such file or directory → localized)",
+                ),
+                def = true,
+            ),
+            RowItem.Sec(getStringIfKorean("모양", "Appearance")),
+            RowItem.Cbo("term_scheme", getStringIfKorean("색 구성표:", "Color scheme:"),
                 listOf("Darcula", "Dark", "Light"), "Darcula"),
-            RowItem.Cbo("term_font_size", "Font size:",
+            RowItem.Cbo("term_font_size", getStringIfKorean("글꼴 크기:", "Font size:"),
                 listOf("10sp", "12sp", "14sp", "16sp", "18sp"), "14sp"),
-            RowItem.Chk("term_scrollback", "Save scrollback", def = true),
+            RowItem.Chk("term_scrollback", getStringIfKorean("스크롤백 저장", "Save scrollback"), def = true),
         )
 
         // Tools > Logcat
         "logcat" -> listOf(
-            RowItem.Chk("logcat_show_timestamp", "Show timestamps", def = true),
-            RowItem.Chk("logcat_show_level", "Show log level", def = true),
-            RowItem.Cbo("logcat_level", "Minimum level:",
+            RowItem.Chk("logcat_show_timestamp", getStringIfKorean("타임스탬프 표시", "Show timestamps"), def = true),
+            RowItem.Chk("logcat_show_level", getStringIfKorean("로그 수준 표시", "Show log level"), def = true),
+            RowItem.Cbo("logcat_level", getStringIfKorean("최소 수준:", "Minimum level:"),
                 listOf("Verbose", "Debug", "Info", "Warn", "Error"), "Verbose"),
-            RowItem.Chk("logcat_filter_app", "Filter by app", def = true),
-            RowItem.Txt("logcat_filter_text", "Filter text:", def = ""),
+            RowItem.Chk("logcat_filter_app", getStringIfKorean("앱별 필터", "Filter by app"), def = true),
+            RowItem.Txt("logcat_filter_text", getStringIfKorean("필터 텍스트:", "Filter text:"), def = ""),
         )
 
         // Tools > Emulator
         "emulator" -> listOf(
-            RowItem.Chk("emu_quick_boot", "Quick boot", def = true),
-            RowItem.Chk("emu_snapshot", "Save snapshots", def = true),
-            RowItem.Cbo("emu_network", "Network:",
+            RowItem.Chk("emu_quick_boot", getStringIfKorean("빠른 부팅", "Quick boot"), def = true),
+            RowItem.Chk("emu_snapshot", getStringIfKorean("스냅샷 저장", "Save snapshots"), def = true),
+            RowItem.Cbo("emu_network", getStringIfKorean("네트워크:", "Network:"),
                 listOf("NAT", "Bridged", "Host-only"), "NAT"),
-            RowItem.Txt("emu_avd", "Default AVD:", def = ""),
+            RowItem.Txt("emu_avd", getStringIfKorean("기본 AVD:", "Default AVD:"), def = ""),
         )
 
         // Tools > Database Inspector
         "database_inspector" -> listOf(
-            RowItem.Chk("db_auto_connect", "Auto-connect on open", def = true),
-            RowItem.Chk("db_show_system", "Show system tables", def = false),
-            RowItem.Cbo("db_limit", "Row limit:",
+            RowItem.Chk("db_auto_connect", getStringIfKorean("열 때 자동 연결", "Auto-connect on open"), def = true),
+            RowItem.Chk("db_show_system", getStringIfKorean("시스템 테이블 표시", "Show system tables"), def = false),
+            RowItem.Cbo("db_limit", getStringIfKorean("행 제한:", "Row limit:"),
                 listOf("100", "500", "1000", "5000"), "500"),
         )
 
         // Tools > Layout Inspector
         "layout_inspector" -> listOf(
-            RowItem.Chk("li_live_updates", "Live updates", def = true),
-            RowItem.Chk("li_show_attrs", "Show attributes", def = true),
-            RowItem.Chk("li_show_ids", "Show resource IDs", def = false),
+            RowItem.Chk("li_live_updates", getStringIfKorean("실시간 업데이트", "Live updates"), def = true),
+            RowItem.Chk("li_show_attrs", getStringIfKorean("속성 표시", "Show attributes"), def = true),
+            RowItem.Chk("li_show_ids", getStringIfKorean("리소스 ID 표시", "Show resource IDs"), def = false),
         )
 
         // Tools > Diff & Merge
         "diff_merge" -> listOf(
-            RowItem.Cbo("diff_tool", "External diff tool:",
+            RowItem.Cbo("diff_tool", getStringIfKorean("외부 diff 도구:", "External diff tool:"),
                 listOf("Internal", "Meld", "KDiff3", "WinMerge"), "Internal"),
-            RowItem.Chk("diff_ignore_ws", "Ignore whitespace", def = false),
-            RowItem.Chk("diff_ignore_case", "Ignore case", def = false),
+            RowItem.Chk("diff_ignore_ws", getStringIfKorean("공백 무시", "Ignore whitespace"), def = false),
+            RowItem.Chk("diff_ignore_case", getStringIfKorean("대소문자 무시", "Ignore case"), def = false),
         )
 
         // Tools > CSV Formats
         "csv_formats" -> listOf(
-            RowItem.Cbo("csv_separator", "Separator:",
+            RowItem.Cbo("csv_separator", getStringIfKorean("구분 기호:", "Separator:"),
                 listOf("Comma", "Tab", "Semicolon", "Space"), "Comma"),
-            RowItem.Cbo("csv_quote", "Quote character:",
+            RowItem.Cbo("csv_quote", getStringIfKorean("따옴표 문자:", "Quote character:"),
                 listOf("\"", "'", "None"), "\""),
-            RowItem.Chk("csv_first_row_header", "First row is header", def = true),
+            RowItem.Chk("csv_first_row_header", getStringIfKorean("첫 행을 헤더로 사용", "First row is header"), def = true),
         )
 
         // Tools > Actions on Save
         "actions_on_save" -> listOf(
-            RowItem.Chk("aos_reformat", "Reformat code", def = false),
-            RowItem.Chk("aos_optimize_imports", "Optimize imports", def = false),
-            RowItem.Chk("aos_run_inspections", "Run inspections", def = false),
+            RowItem.Chk("aos_reformat", getStringIfKorean("코드 재포맷", "Reformat code"), def = false),
+            RowItem.Chk("aos_optimize_imports", getStringIfKorean("가져오기 최적화", "Optimize imports"), def = false),
+            RowItem.Chk("aos_run_inspections", getStringIfKorean("검사 실행", "Run inspections"), def = false),
         )
 
         // Tools > App Links Assistant
         "app_links" -> listOf(
-            RowItem.Chk("al_auto_verify", "Auto-verify links", def = true),
-            RowItem.Txt("al_domain", "Domain:", def = ""),
-            RowItem.Txt("al_path", "Path prefix:", def = ""),
+            RowItem.Chk("al_auto_verify", getStringIfKorean("링크 자동 확인", "Auto-verify links"), def = true),
+            RowItem.Txt("al_domain", getStringIfKorean("도메인:", "Domain:"), def = ""),
+            RowItem.Txt("al_path", getStringIfKorean("경로 접두사:", "Path prefix:"), def = ""),
         )
 
         // Tools > Google Accounts
         "google_accounts" -> listOf(
-            RowItem.Nte("Google accounts for cloud services and publishing."),
-            RowItem.Chk("ga_sync", "Sync with Google", def = false),
-            RowItem.Txt("ga_account", "Account email:", def = ""),
+            RowItem.Nte(getStringIfKorean("클라우드 서비스와 게시를 위한 Google 계정입니다.", "Google accounts for cloud services and publishing.")),
+            RowItem.Chk("ga_sync", getStringIfKorean("Google과 동기화", "Sync with Google"), def = false),
+            RowItem.Txt("ga_account", getStringIfKorean("계정 이메일:", "Account email:"), def = ""),
         )
 
         // Tools > Gradle Declarative Focus
         "gradle_decl_focus" -> listOf(
-            RowItem.Chk("gdf_enabled", "Enable declarative focus", def = true),
-            RowItem.Cbo("gdf_scope", "Focus scope:",
+            RowItem.Chk("gdf_enabled", getStringIfKorean("선언적 포커스 사용", "Enable declarative focus"), def = true),
+            RowItem.Cbo("gdf_scope", getStringIfKorean("포커스 범위:", "Focus scope:"),
                 listOf("Project", "Module", "File"), "Project"),
         )
 
         // Tools > Screenshots & Screen Recordings
         "screenshots_recordings" -> listOf(
-            RowItem.Cbo("sr_format", "Screenshot format:",
+            RowItem.Cbo("sr_format", getStringIfKorean("스크린샷 형식:", "Screenshot format:"),
                 listOf("PNG", "JPEG", "WebP"), "PNG"),
-            RowItem.Cbo("sr_quality", "Quality:",
+            RowItem.Cbo("sr_quality", getStringIfKorean("품질:", "Quality:"),
                 listOf("Low", "Medium", "High", "Lossless"), "High"),
-            RowItem.Chk("sr_show_cursor", "Show cursor", def = false),
+            RowItem.Chk("sr_show_cursor", getStringIfKorean("커서 표시", "Show cursor"), def = false),
         )
 
         // Languages & Frameworks > Data Editor
         "data_editor" -> listOf(
-            RowItem.Chk("de_auto_save", "Auto-save changes", def = false),
-            RowItem.Chk("de_show_null", "Show null values", def = true),
-            RowItem.Cbo("de_page_size", "Page size:",
+            RowItem.Chk("de_auto_save", getStringIfKorean("변경 사항 자동 저장", "Auto-save changes"), def = false),
+            RowItem.Chk("de_show_null", getStringIfKorean("null 값 표시", "Show null values"), def = true),
+            RowItem.Cbo("de_page_size", getStringIfKorean("페이지 크기:", "Page size:"),
                 listOf("50", "100", "200", "500"), "100"),
         )
 
         else -> listOf(
             RowItem.Nte(
-                "This page has no configurable options in this build. Settings for it are " +
-                    "stored with the rest of the IDE preferences.",
+                getStringIfKorean(
+                    "이 페이지에는 이 빌드에서 구성할 수 있는 옵션이 없습니다. 설정은 다른 IDE 환경설정과 함께 저장됩니다.",
+                    "This page has no configurable options in this build. Settings for it are " +
+                        "stored with the rest of the IDE preferences.",
+                ),
             ),
         )
     }
@@ -3951,7 +4023,7 @@ internal class SettingsController(
     // Help / Export / Import dialogs
     // ------------------------------------------------------------
     private fun showHelpDialog(page: SPage?) {
-        val title = page?.label ?: "Settings"
+        val title = page?.label ?: getStringIfKorean("설정", "Settings")
         val body = buildString {
             appendLine(title)
             appendLine()
@@ -3959,14 +4031,14 @@ internal class SettingsController(
                 appendLine(page.desc)
                 appendLine()
             }
-            appendLine("Use the tree on the left to browse settings. The search box filters the tree.")
-            appendLine("The pin icon marks a page as your start page.")
-            appendLine("Changes are staged until you press Apply or OK; Cancel discards them.")
+            appendLine(getStringIfKorean("왼쪽 트리에서 설정을 찾아보세요. 검색창으로 트리를 필터링할 수 있습니다.", "Use the tree on the left to browse settings. The search box filters the tree."))
+            appendLine(getStringIfKorean("핀 아이콘은 해당 페이지를 시작 페이지로 표시합니다.", "The pin icon marks a page as your start page."))
+            appendLine(getStringIfKorean("변경 사항은 적용 또는 확인을 누를 때까지 임시 저장되며, 취소하면 폐기됩니다.", "Changes are staged until you press Apply or OK; Cancel discards them."))
         }
         AlertDialog.Builder(host)
-            .setTitle("Settings Help")
+            .setTitle(getStringIfKorean("설정 도움말", "Settings Help"))
             .setMessage(body)
-            .setPositiveButton("OK", null)
+            .setPositiveButton(getStringIfKorean("확인", "OK"), null)
             .show()
     }
 
@@ -3976,7 +4048,7 @@ internal class SettingsController(
         all.entries.sortedBy { it.key }.forEach { (k, v) ->
             sb.append("$k=$v\n")
         }
-        if (sb.isEmpty()) sb.append("(no settings stored yet)")
+        if (sb.isEmpty()) sb.append(getStringIfKorean("(저장된 설정이 없습니다)", "(no settings stored yet)"))
         val density = resources.displayMetrics.density
         fun dp(v: Int) = (v * density).toInt()
         val scroll = ScrollView(this)
@@ -3991,10 +4063,10 @@ internal class SettingsController(
         }
         scroll.addView(tv)
         AlertDialog.Builder(host)
-            .setTitle("Export Settings")
-            .setMessage("Copy the settings below and save them to a file.")
+            .setTitle(getStringIfKorean("설정 내보내기", "Export Settings"))
+            .setMessage(getStringIfKorean("아래 설정을 복사하여 파일로 저장하세요.", "Copy the settings below and save them to a file."))
             .setView(scroll)
-            .setPositiveButton("OK", null)
+            .setPositiveButton(getStringIfKorean("확인", "OK"), null)
             .show()
     }
 
@@ -4002,15 +4074,15 @@ internal class SettingsController(
         val density = resources.displayMetrics.density
         fun dp(v: Int) = (v * density).toInt()
         val input = EditText(this).apply {
-            hint = "Paste settings (key=value per line)"
+            hint = getStringIfKorean("설정 붙여넣기 (한 줄에 key=value)", "Paste settings (key=value per line)")
             setPadding(dp(8), dp(8), dp(8), dp(8))
             setMinLines(6)
         }
         AlertDialog.Builder(host)
-            .setTitle("Import Settings")
-            .setMessage("Paste exported settings, one key=value pair per line.")
+            .setTitle(getStringIfKorean("설정 가져오기", "Import Settings"))
+            .setMessage(getStringIfKorean("내보낸 설정을 붙여넣으세요. 한 줄에 key=value 쌍 하나씩 입력합니다.", "Paste exported settings, one key=value pair per line."))
             .setView(input)
-            .setPositiveButton("Import") { _, _ ->
+            .setPositiveButton(getStringIfKorean("가져오기", "Import")) { _, _ ->
                 val text = input.text.toString().trim()
                 if (text.isBlank()) return@setPositiveButton
                 val editor = prefs.edit()
@@ -4036,9 +4108,9 @@ internal class SettingsController(
                     }
                 }
                 editor.apply()
-                toast("Imported $count settings")
+                toast(getStringIfKorean("설정 ${count}개를 가져왔습니다", "Imported $count settings"))
             }
-            .setNegativeButton("Cancel", null)
+            .setNegativeButton(getStringIfKorean("취소", "Cancel"), null)
             .show()
     }
 }
@@ -4063,6 +4135,7 @@ internal fun MobileStudioTheme(content: @Composable () -> Unit) {
         Palette.divider = Color(p.divider)
         Palette.selection = Color(p.selection)
         Palette.link = Color(p.accent)
+        Palette.onAccent = Color(p.onAccent)
         Palette.okBlue = Color(p.info)
         Palette.text = Color(p.text)
         Palette.dimText = Color(p.muted)
@@ -4074,14 +4147,14 @@ internal fun MobileStudioTheme(content: @Composable () -> Unit) {
     MaterialTheme(
         colorScheme = if (UiTheme.resolve(context).isDark) darkColorScheme(
             primary = Palette.link,
-            onPrimary = Color.White,
+            onPrimary = Palette.onAccent,
             surface = Palette.bg,
             background = Palette.bg,
             onSurface = Palette.text,
             onBackground = Palette.text,
         ) else lightColorScheme(
             primary = Palette.link,
-            onPrimary = Color.White,
+            onPrimary = Palette.onAccent,
             surface = Palette.bg,
             background = Palette.bg,
             onSurface = Palette.text,
@@ -4104,6 +4177,7 @@ internal object Palette {
     var divider = Color(0xFF5A5A5A)
     var selection = Color(0xFF2F6CC4)
     var link = Color(0xFF6BA5F0)
+    var onAccent = Color(0xFFFFFFFF)
     var okBlue = Color(0xFF3B78C9)
     var text = Color(0xFFDDDDDD)
     var dimText = Color(0xFF9A9A9A)

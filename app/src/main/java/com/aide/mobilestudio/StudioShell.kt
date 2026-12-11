@@ -20,6 +20,7 @@ import android.widget.TextView
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.LinearOutSlowInEasing
@@ -44,6 +45,9 @@ import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -66,6 +70,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.clipRect
+import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
@@ -74,6 +80,7 @@ import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.key.isCtrlPressed
 import androidx.compose.ui.input.key.isShiftPressed
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
@@ -153,7 +160,15 @@ private val SampleHelperCode = """
 private val CompilerCheckedExtensions = setOf("kt", "kts", "java", "c", "cc", "cpp", "h", "hpp")
 
 /** A single line in the build log pane. */
-data class StudioLogLine(val text: String, val color: Int)
+data class StudioLogLine(val text: String, val color: Int, val timestampMs: Long = System.currentTimeMillis())
+
+/** Maximum in-memory build output rows; older rows are dropped together to avoid unbounded recomposition. */
+private const val BUILD_LOG_MAX_LINES = 6_000
+
+private fun androidx.compose.runtime.snapshots.SnapshotStateList<StudioLogLine>.appendBuildLine(line: StudioLogLine) {
+    add(line)
+    if (size > BUILD_LOG_MAX_LINES) subList(0, size - BUILD_LOG_MAX_LINES).clear()
+}
 
 /**
  * Localizes a shell UI literal: English source, hand-written Korean, and the
@@ -172,6 +187,91 @@ private fun shellLoc(context: Context, en: String, ko: String): String {
     val value = AppLanguage.literalOffline(context, en)
     shellLocCache[key] = value
     return value
+}
+
+/**
+ * Localizes IDE menu labels without rebuilding the static menu tree for every
+ * language. Korean is inline because the offline pack does not cover every
+ * short Android Studio menu term.
+ */
+private fun menuLoc(context: Context, en: String): String {
+    val ko = when (en) {
+        "New" -> "새로 만들기"
+        "Project..." -> "프로젝트…"
+        "File..." -> "파일…"
+        "Folder..." -> "폴더…"
+        "Open Project..." -> "프로젝트 열기…"
+        "Recent Projects" -> "최근 프로젝트"
+        "Recent Files" -> "최근 파일"
+        "Save" -> "저장"
+        "Save All" -> "모두 저장"
+        "Close Tab" -> "탭 닫기"
+        "Settings..." -> "설정…"
+        "Project Statistics" -> "프로젝트 통계"
+        "Take Screenshot" -> "화면 캡처"
+        "Launch Emulator" -> "에뮬레이터 실행"
+        "Exit" -> "종료"
+        "Undo" -> "실행 취소"
+        "Redo" -> "다시 실행"
+        "Cut" -> "잘라내기"
+        "Copy" -> "복사"
+        "Paste" -> "붙여넣기"
+        "Select All" -> "모두 선택"
+        "Find..." -> "찾기…"
+        "Find/Replace..." -> "찾기/바꾸기…"
+        "Find in Files..." -> "파일에서 찾기…"
+        "Close All Tabs" -> "모든 탭 닫기"
+        "Editor" -> "편집기"
+        "Build Log" -> "빌드 로그"
+        "Terminal" -> "터미널"
+        "Design Preview" -> "디자인 미리보기"
+        "Project Files Drawer" -> "프로젝트 파일 트리"
+        "Next Tab" -> "다음 탭"
+        "Previous Tab" -> "이전 탭"
+        "Go to Line..." -> "줄로 이동…"
+        "Quick Open (Go to File)..." -> "빠른 열기 (파일로 이동)…"
+        "Search Everywhere..." -> "전체 검색…"
+        "Structure / Outline" -> "구조/개요"
+        "TODO / FIXME" -> "TODO / FIXME"
+        "Comment / Uncomment" -> "주석 토글"
+        "Reformat Code" -> "코드 다시 포맷"
+        "Optimize Imports" -> "가져오기 최적화"
+        "Build APK" -> "APK 빌드"
+        "Rebuild Project" -> "프로젝트 다시 빌드"
+        "Clean Project" -> "프로젝트 정리"
+        "Sync Project" -> "프로젝트 동기화"
+        "Stop Build" -> "빌드 중지"
+        "Run 'app'" -> "'app' 실행"
+        "Install APK" -> "APK 설치"
+        "AI Assistant" -> "AI 어시스턴트"
+        "Device Manager" -> "기기 관리자"
+        "SDK Manager" -> "SDK 관리자"
+        "Resource Manager" -> "리소스 관리자"
+        "AGP Upgrade Assistant..." -> "AGP 업그레이드 도우미…"
+        "Android SDK Upgrade Assistant" -> "Android SDK 업그레이드 도우미"
+        "Troubleshoot Device Connections" -> "기기 연결 문제 해결"
+        "App Links Assistant" -> "앱 링크 도우미"
+        "Firebase" -> "Firebase"
+        "Layout Inspector" -> "레이아웃 인스펙터"
+        "Generate Javadoc..." -> "Javadoc 생성…"
+        "Create Command Line Launcher..." -> "명령줄 런처 만들기…"
+        "Services" -> "서비스"
+        "Markdown" -> "Markdown"
+        "XML Actions" -> "XML 작업"
+        "Cling" -> "Cling"
+        "Groovy Console" -> "Groovy 콘솔"
+        "Kotlin" -> "Kotlin"
+        "Git" -> "Git"
+        "File Manager" -> "파일 관리자"
+        "Download Manager" -> "다운로드 관리자"
+        "Documentation" -> "문서"
+        "Keyboard Shortcuts" -> "키보드 단축키"
+        "About MobileStudio" -> "MobileStudio 정보"
+        "Crash Report" -> "충돌 보고서"
+        else -> null
+    }
+    if (ko != null) return shellLoc(context, en, ko)
+    return shellLoc(context, en, en)
 }
 
 /**
@@ -287,17 +387,17 @@ fun StudioApp(host: StudioHost) {
             activity.runExeBuildFromShell()
             return
         }
-        logLines.add(StudioLogLine("> Running :app:assembleDebug ...", ide.p.text))
+        logLines.appendBuildLine(StudioLogLine("> Running :app:assembleDebug ...", ide.p.text))
         activity.setShellBuildRunning(true)
         activity.gradleRunner.run(
             projectDir = host.studioProjectDir ?: activity.filesDir,
             tasks = listOf("assembleDebug"),
             onLine = { line, level ->
-                logLines.add(StudioLogLine(line, if (level == LineLevel.ERROR) ide.p.error else ide.p.text))
+                logLines.appendBuildLine(StudioLogLine(line, if (level == LineLevel.ERROR) ide.p.error else ide.p.text))
             },
             onDone = { result ->
                 activity.setShellBuildRunning(false)
-                logLines.add(
+                logLines.appendBuildLine(
                     StudioLogLine(
                         "BUILD ${if (result.success) "OK" else "FAILED"} (${result.durationMs}ms)",
                         if (result.success) ide.p.success else ide.p.error,
@@ -319,17 +419,17 @@ fun StudioApp(host: StudioHost) {
         }
         centerPane = "buildlog"
         bottomPanelOpen = true
-        logLines.add(StudioLogLine("> $label: ${tasks.joinToString(" ")}", ide.p.text))
+        logLines.appendBuildLine(StudioLogLine("> $label: ${tasks.joinToString(" ")}", ide.p.text))
         activity.setShellBuildRunning(true)
         activity.gradleRunner.run(
             projectDir = host.studioProjectDir ?: activity.filesDir,
             tasks = tasks,
             onLine = { line, level ->
-                logLines.add(StudioLogLine(line, if (level == LineLevel.ERROR) ide.p.error else ide.p.text))
+                logLines.appendBuildLine(StudioLogLine(line, if (level == LineLevel.ERROR) ide.p.error else ide.p.text))
             },
             onDone = { result ->
                 activity.setShellBuildRunning(false)
-                logLines.add(StudioLogLine("$label ${if (result.success) "OK" else "FAILED"} (${result.durationMs}ms)",
+                logLines.appendBuildLine(StudioLogLine("$label ${if (result.success) "OK" else "FAILED"} (${result.durationMs}ms)",
                     if (result.success) ide.p.success else ide.p.error))
                 notifyBuildResult(label, result.success)
             },
@@ -337,9 +437,8 @@ fun StudioApp(host: StudioHost) {
     }
 
     fun saveCurrent() {
+        // MainActivity reports success only after the atomic write completes.
         host.studioSaveCurrentFile()
-        EditorPaneState.unsaved = false
-        Toast.makeText(context, shellLoc(context, "Saved: ${host.studioCurrentFile?.name ?: "file"}", "저장됨: ${host.studioCurrentFile?.name ?: "파일"}"), Toast.LENGTH_SHORT).show()
     }
 
     fun showFindDialog() {
@@ -425,21 +524,28 @@ fun StudioApp(host: StudioHost) {
             "open_project" -> openProjectViaFileManager()
             "save", "save_all" -> saveCurrent()
             "close_tab" -> {
-                if (host.studioTabDirty) {
-                    AlertDialog.Builder(context)
-                        .setTitle(AppLanguage.string(activity, R.string.close))
-                        .setMessage(shellLoc(context, "This file has unsaved changes. Save before closing?", "이 파일에 저장하지 않은 변경 사항이 있습니다. 닫기 전에 저장할까요?"))
-                        .setPositiveButton(AppLanguage.string(activity, R.string.action_save)) { _, _ -> saveCurrent(); host.studioCloseEditorTab(host.studioSelectedTab); centerPane = "editor" }
-                        .setNegativeButton(shellLoc(context, "Discard", "저장 안 함")) { _, _ -> host.studioCloseEditorTab(host.studioSelectedTab); centerPane = "editor" }
-                        .setNeutralButton(AppLanguage.string(activity, R.string.action_cancel), null)
-                        .show()
-                } else { host.studioCloseEditorTab(host.studioSelectedTab); centerPane = "editor" }
+                host.studioCloseEditorTab(host.studioSelectedTab)
+                centerPane = "editor"
             }
             "close_all_tabs" -> {
-                if (host.studioTabDirty) saveCurrent()
-                host.studioTabs.clear()
-                centerPane = "editor"
-                Toast.makeText(context, shellLoc(context, "All tabs closed", "모든 탭을 닫았습니다"), Toast.LENGTH_SHORT).show()
+                if (host.studioTabDirty) {
+                    AlertDialog.Builder(context)
+                        .setTitle(AppLanguage.string(activity, R.string.dialog_unsaved_changes))
+                        .setMessage(shellLoc(context, "Save the current file and close all tabs?", "현재 파일을 저장하고 모든 탭을 닫을까요?"))
+                        .setPositiveButton(AppLanguage.string(activity, R.string.action_save)) { _, _ ->
+                            activity.closeAllEditorTabsAfterSave()
+                            centerPane = "editor"
+                        }
+                        .setNegativeButton(shellLoc(context, "Discard", "저장 안 함")) { _, _ ->
+                            activity.closeAllEditorTabs()
+                            centerPane = "editor"
+                        }
+                        .setNeutralButton(AppLanguage.string(activity, R.string.action_cancel), null)
+                        .show()
+                } else {
+                    activity.closeAllEditorTabs()
+                    centerPane = "editor"
+                }
             }
             "exit" -> activity.finish()
             "undo" -> EditorPaneState.editor?.undo()
@@ -517,9 +623,9 @@ fun StudioApp(host: StudioHost) {
             "rebuild" -> runGradleTasks(listOf("clean", "assembleDebug"), "Rebuild")
             "clean" -> runGradleTasks(listOf("clean"), "Clean")
             "build_apk" -> runGradleTasks(listOf("assembleDebug"), "Build APK")
-            "stop_build" -> { host.studioStopBuild(); logLines.add(StudioLogLine("> Build stopped", ide.p.warning)) }
+            "stop_build" -> { host.studioStopBuild(); logLines.appendBuildLine(StudioLogLine("> Build stopped", ide.p.warning)) }
             "install_apk" -> {
-                logLines.add(StudioLogLine("> Installing latest APK…", ide.p.info))
+                logLines.appendBuildLine(StudioLogLine("> Installing latest APK…", ide.p.info))
                 host.studioInstallAndLaunchLatest()
             }
             "sync_project" -> runGradleTasks(listOf("gradleSync"), "Sync Project")
@@ -564,11 +670,13 @@ fun StudioApp(host: StudioHost) {
             }
             "documentation" -> HtmlViewerActivity.openAsset(activity, "index.html", "Documentation")
             "keyboard_shortcuts" -> AlertDialog.Builder(context)
-                .setTitle("Keyboard Shortcuts")
-                .setMessage(
-                    "Ctrl+S — Save\nCtrl+F — Find\nCtrl+Shift+F — Find in Files\nCtrl+W — Close Tab\nCtrl+G — Go to Line\nCtrl+N — New File\nCtrl+Shift+P — Command Palette\nAlt+Left/Right — Navigate back/forward"
-                )
-                .setPositiveButton("OK", null).show()
+                .setTitle(shellLoc(context, "Keyboard Shortcuts", "키보드 단축키"))
+                .setMessage(shellLoc(
+                    context,
+                    "Ctrl+S — Save\nCtrl+F — Find\nCtrl+Shift+F — Find in Files\nCtrl+W — Close Tab\nCtrl+G — Go to Line\nCtrl+N — New File\nCtrl+Shift+P — Command Palette\nAlt+Left/Right — Navigate back/forward",
+                    "Ctrl+S — 저장\nCtrl+F — 찾기\nCtrl+Shift+F — 파일에서 찾기\nCtrl+W — 탭 닫기\nCtrl+G — 줄 이동\nCtrl+N — 새 파일\nCtrl+Shift+P — 명령 팔레트\nAlt+좌/우 — 뒤로/앞으로 이동",
+                ))
+                .setPositiveButton(shellLoc(context, "OK", "확인"), null).show()
             "todo" -> TodoExplorer.show(activity, host.studioProjectDir) { file, line -> host.studioOpenFileAt(file, line) }
             "structure" -> SymbolOutline.show(
                 activity,
@@ -616,21 +724,25 @@ fun StudioApp(host: StudioHost) {
             "assistant" -> context.startActivity(Intent(context, AiWorkspaceActivity::class.java))
             "settings" -> showSettingsOverlay = true
             "about" -> AlertDialog.Builder(context)
-                .setTitle("About MobileStudio")
-                .setMessage("MobileStudio IDE\nAIDE-style Android IDE rebuilt with Jetpack Compose.\n\nEditor, Gradle build, terminal, file tree and AI assistant are wired in.")
-                .setPositiveButton("OK", null)
+                .setTitle(shellLoc(context, "About MobileStudio", "MobileStudio 정보"))
+                .setMessage(shellLoc(
+                    context,
+                    "MobileStudio IDE\nAIDE-style Android IDE rebuilt with Jetpack Compose.\n\nEditor, Gradle build, terminal, file tree and AI assistant are wired in.",
+                    "MobileStudio IDE\nJetpack Compose로 다시 만든 AIDE 스타일 안드로이드 IDE입니다.\n\n에디터, Gradle 빌드, 터미널, 파일 트리, AI 어시스턴트가 연결되어 있습니다.",
+                ))
+                .setPositiveButton(shellLoc(context, "OK", "확인"), null)
                 .show()
             "crash_report" -> {
                 val crashLogs = com.aide.mobilestudio.MobileStudioCrashGuard.getCrashLogs(activity)
                 val latestText = if (crashLogs.isEmpty()) {
-                    "No crash logs found."
+                    shellLoc(activity, "No crash logs found.", "크래시 로그가 없습니다.")
                 } else {
                     com.aide.mobilestudio.MobileStudioCrashGuard.latestCrashText(activity)
                 }
                 AlertDialog.Builder(activity)
-                    .setTitle("Crash Report")
+                    .setTitle(shellLoc(activity, "Crash Report", "크래시 리포트"))
                     .setMessage(latestText)
-                    .setPositiveButton("Copy") { _, _ ->
+                    .setPositiveButton(shellLoc(activity, "Copy", "복사")) { _, _ ->
                         val clipboard = activity.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
                         clipboard.setPrimaryClip(android.content.ClipData.newPlainText("crash_report", latestText))
                         android.widget.Toast.makeText(activity, shellLoc(activity, "Crash report copied", "크래시 리포트를 복사했습니다"), android.widget.Toast.LENGTH_SHORT).show()
@@ -1559,7 +1671,7 @@ private fun BottomPanelTab(
 private fun BuildLogPane(lines: List<StudioLogLine>, activity: MainActivity, host: StudioHost, onClear: () -> Unit) {
     val ide = LocalIdeColors.current
     var errorsOnly by remember { mutableStateOf(false) }
-    val scrollState = rememberScrollState()
+    val listState = rememberLazyListState()
     // advanced_log_level (Settings → Advanced): minimum severity rendered.
     // Severity is inferred from the line colour (error > warning > info > debug).
     val minLevel = EditorSettings.advancedLogLevel(activity) // Verbose/Debug/Info/Warn/Error
@@ -1589,7 +1701,9 @@ private fun BuildLogPane(lines: List<StudioLogLine>, activity: MainActivity, hos
         }
     } else base
     val visible = if (errorsOnly) focused.filter { it.color == ide.p.error } else focused
-    LaunchedEffect(visible.size) { scrollState.animateScrollTo(scrollState.maxValue) }
+    LaunchedEffect(visible.size) {
+        if (visible.isNotEmpty()) listState.animateScrollToItem(visible.lastIndex)
+    }
     Column(modifier = Modifier.fillMaxSize().background(Color(ide.p.editorBg))) {
         // Toolbar: build state + copy + clear + stop + errors filter
         Row(
@@ -1618,25 +1732,34 @@ private fun BuildLogPane(lines: List<StudioLogLine>, activity: MainActivity, hos
                     modifier = Modifier.clickable { host.studioStopBuild() }.padding(6.dp))
             }
         }
-        Column(modifier = Modifier.weight(1f).verticalScroll(scrollState).padding(horizontal = 12.dp, vertical = 8.dp)) {
-            if (visible.isEmpty()) {
-                Box(modifier = Modifier.fillMaxSize().weight(1f), contentAlignment = Alignment.Center) {
-                    Text(
-                        text = if (host.studioIsBuildRunning) "Build in progress…" else AppLanguage.string(activity, R.string.shell_no_build_output),
-                        style = IdeMono.log, color = ide.muted,
-                    )
-                }
-            } else {
-                visible.forEach { line ->
+        if (visible.isEmpty()) {
+            Box(modifier = Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
+                Text(
+                    text = if (host.studioIsBuildRunning) shellLoc(activity, "Build in progress…", "빌드 진행 중…") else AppLanguage.string(activity, R.string.shell_no_build_output),
+                    style = IdeMono.log, color = ide.muted,
+                )
+            }
+        } else {
+            LazyColumn(
+                state = listState,
+                modifier = Modifier.weight(1f).fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
+            ) {
+                items(visible.size) { index ->
+                    val line = visible[index]
                     // advanced_log_timestamps (Settings → Advanced): prefix a
                     // wall-clock time at which each line arrived.
                     val text = if (showTimestamps) {
                         java.text.SimpleDateFormat("HH:mm:ss", java.util.Locale.US)
-                            .format(java.util.Date()) + "  " + line.text
+                            .format(java.util.Date(line.timestampMs)) + "  " + line.text
                     } else line.text
-                    Text(text = text, color = Color(line.color), style = IdeMono.log)
+                    Text(
+                        text = text,
+                        color = Color(line.color),
+                        style = IdeMono.log,
+                        modifier = Modifier.padding(bottom = 2.dp),
+                    )
                 }
-                Spacer(modifier = Modifier.height(16.dp))
+                item { Spacer(modifier = Modifier.height(16.dp)) }
             }
         }
     }
@@ -1716,7 +1839,13 @@ private fun TerminalPane(activity: MainActivity) {
         // (colors, cursor moves, clear screen), so readline redraws and
         // progress bars render exactly like a real terminal.
         commandPending = false
-        screen?.emulator?.processString(raw)
+        // Ubuntu-style localization of common shell messages ("No such file
+        // or directory" → "그런 파일이나 디렉터리가 없습니다"). Off-switchable
+        // in Settings → Terminal; never touches AI tool output (only the view).
+        val shown = if (EditorSettings.shellTranslateMessages(activity)) {
+            ShellMessageTranslator.translate(activity, raw)
+        } else raw
+        screen?.emulator?.processString(shown)
         screenFrame++
     }
 
@@ -2056,8 +2185,11 @@ private fun TerminalPane(activity: MainActivity) {
                             val cells: List<com.aide.mobilestudio.terminal.TerminalEmulator.Cell> =
                                 if (scroll > 0 && screenRow == 0) {
                                     // History view: draw from the scrollback.
+                                    // Never draw more lines than actually fit
+                                    // on the canvas (a tiny pane must not
+                                    // render rows past its bottom edge).
                                     val end = back - scroll
-                                    val count = rows
+                                    val count = ((size.height - y) / linePx).toInt().coerceIn(1, rows)
                                     for (i in (end - count).coerceAtLeast(0) until end) {
                                         drawRow(emu.getScrollBackLine(i), y + (i - (end - count)) * linePx, textMeasurer, textStyle, cellPx, linePx)
                                     }
@@ -2179,16 +2311,34 @@ private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawRow(
                 topLeft = androidx.compose.ui.geometry.Offset(x, y),
                 size = androidx.compose.ui.geometry.Size((end - col) * cellPx, linePx),
             )
-            drawText(
-                textMeasurer = textMeasurer,
-                text = text,
-                style = baseStyle.copy(
-                    color = androidx.compose.ui.graphics.Color(cell.effectiveFg),
-                    fontWeight = if (cell.bold) androidx.compose.ui.text.font.FontWeight.Bold else androidx.compose.ui.text.font.FontWeight.Normal,
-                    textDecoration = if (cell.underline) androidx.compose.ui.text.style.TextDecoration.Underline else null,
-                ),
-                topLeft = androidx.compose.ui.geometry.Offset(x, y + (linePx - baseStyle.fontSize.toPx()) / 2f),
-            )
+            // drawText derives Constraints(maxWidth = size.width - topLeft.x,
+            // maxHeight = size.height - topLeft.y) internally; the last
+            // partially visible row (and scrollback rows past the bottom) can
+            // push topLeft past the canvas edge, producing maxHeight(-2) →
+            // IllegalArgumentException. Skip cells with no room left and pass
+            // the remaining area explicitly for the boundary rows.
+            val topY = y + (linePx - baseStyle.fontSize.toPx()) / 2f
+            val maxW = (size.width - x).toInt().coerceAtLeast(0)
+            val maxH = (size.height - topY).toInt().coerceAtLeast(0)
+            if (maxW > 0 && maxH > 0) {
+                clipRect(
+                    left = x,
+                    top = topY,
+                    right = x + maxW,
+                    bottom = topY + maxH,
+                ) {
+                    drawText(
+                        textMeasurer = textMeasurer,
+                        text = text,
+                        style = baseStyle.copy(
+                            color = androidx.compose.ui.graphics.Color(cell.effectiveFg),
+                            fontWeight = if (cell.bold) androidx.compose.ui.text.font.FontWeight.Bold else androidx.compose.ui.text.font.FontWeight.Normal,
+                            textDecoration = if (cell.underline) androidx.compose.ui.text.style.TextDecoration.Underline else null,
+                        ),
+                        topLeft = androidx.compose.ui.geometry.Offset(x, topY),
+                    )
+                }
+            }
         }
         col = end
     }
@@ -2721,7 +2871,7 @@ private fun TopMenuBar(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Box(
-                modifier = Modifier.size(40.dp).clickable(onClick = onOpenDrawer).semantics { contentDescription = "Open project" },
+                modifier = Modifier.size(48.dp).clickable(onClick = onOpenDrawer).semantics { contentDescription = "Open project" },
                 contentAlignment = Alignment.Center,
             ) {
                 IdeIcon(iconRes = R.drawable.ic_ide_menu, color = ide.textSoft, modifier = Modifier.size(20.dp))
@@ -2747,13 +2897,13 @@ private fun TopMenuBar(
             // 빌드 중에는 정지 버튼(빨강)으로 전환 — 성공/실패/중지 시 원복
             if (isBuilding) {
                 Box(
-                    modifier = Modifier.size(40.dp).background(ide.error.copy(alpha = 0.14f), RoundedCornerShape(4.dp)).clickable(onClick = onStop).semantics { contentDescription = "Stop build" },
+                    modifier = Modifier.size(48.dp).background(ide.error.copy(alpha = 0.14f), RoundedCornerShape(4.dp)).clickable(onClick = onStop).semantics { contentDescription = "Stop build" },
                     contentAlignment = Alignment.Center,
                 ) { IdeIcon(iconRes = R.drawable.ic_ide_stop, color = ide.error, modifier = Modifier.size(19.dp)) }
             } else {
                 Box(
                     modifier = Modifier
-                        .size(40.dp)
+                        .size(48.dp)
                         .background(ide.success.copy(alpha = 0.14f), RoundedCornerShape(4.dp))
                         .combinedClickable(
                             onClick = onRun,
@@ -2765,12 +2915,12 @@ private fun TopMenuBar(
             }
             if (showPreview) {
                 Box(
-                    modifier = Modifier.size(40.dp).background(ide.info.copy(alpha = 0.14f), RoundedCornerShape(4.dp)).clickable(onClick = onPreview).semantics { contentDescription = "Layout preview" },
+                    modifier = Modifier.size(48.dp).background(ide.info.copy(alpha = 0.14f), RoundedCornerShape(4.dp)).clickable(onClick = onPreview).semantics { contentDescription = "Layout preview" },
                     contentAlignment = Alignment.Center,
                 ) { Text("▤", color = ide.info, fontSize = 18.sp) }
             }
             Box(
-                modifier = Modifier.size(40.dp).clickable(onClick = onOpenSettings).semantics { contentDescription = "Settings" },
+                modifier = Modifier.size(48.dp).clickable(onClick = onOpenSettings).semantics { contentDescription = "Settings" },
                 contentAlignment = Alignment.Center,
             ) { GearIcon(Modifier.size(19.dp), tint = ide.textSoft) }
         }
@@ -2803,7 +2953,7 @@ private fun TopMenuBar(
                                 DropdownMenuItem(
                                     text = {
                                         Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                                            Text(item.label, color = ide.text, fontSize = 12.sp)
+                                            Text(menuLoc(activity, item.label), color = ide.text, fontSize = 12.sp)
                                             Spacer(modifier = Modifier.weight(1f))
                                             Text("›", color = ide.muted, fontSize = 13.sp)
                                         }
@@ -2819,7 +2969,7 @@ private fun TopMenuBar(
                                 DropdownMenuItem(
                                     text = {
                                         Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                                            Text(item.label, color = ide.text, fontSize = 12.sp)
+                                            Text(menuLoc(activity, item.label), color = ide.text, fontSize = 12.sp)
                                             Spacer(modifier = Modifier.weight(1f))
                                             if (item.shortcut.isNotEmpty()) Text(item.shortcut, color = ide.muted, fontSize = 10.sp)
                                         }
@@ -2911,12 +3061,15 @@ private fun ProjectsView(
             Divider(color = ide.divider)
         }
 
-        Column(modifier = Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState())) {
-            val knownProjects = getKnownProjects(activity)
-            if (knownProjects.isEmpty()) {
+        val knownProjects = remember(currentProjectDir?.absolutePath) { getKnownProjects(activity) }
+        if (knownProjects.isEmpty()) {
+            Column(modifier = Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState())) {
                 Text(text = shellLoc(activity, "No projects yet. Tap 'Open Project' to add one.", "아직 프로젝트가 없습니다. '프로젝트 열기'를 눌러 추가하세요."), color = ide.muted, fontSize = 13.sp, modifier = Modifier.padding(16.dp))
-            } else {
-                knownProjects.forEach { projectDir ->
+            }
+        } else {
+            LazyColumn(modifier = Modifier.weight(1f).fillMaxWidth()) {
+                items(knownProjects.size, key = { knownProjects[it].absolutePath }) { index ->
+                    val projectDir = knownProjects[index]
                     val isCurrent = currentProjectDir != null && projectDir.absolutePath == currentProjectDir.absolutePath
                     Row(
                         modifier = Modifier.fillMaxWidth().background(if (isCurrent) Color(ide.p.selectedBg) else Color.Transparent).clickable { activity.studioOpenProject(projectDir); onSwitchToFiles() }.padding(horizontal = 14.dp, vertical = 10.dp),
@@ -2954,10 +3107,10 @@ private fun FilesView(
             modifier = Modifier.fillMaxWidth().background(Color(ide.p.surface2)).padding(horizontal = 14.dp, vertical = 11.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Text("‹", color = ide.textSoft, fontSize = 19.sp, modifier = Modifier.size(40.dp).clickable { onSwitchToProjects() }.semantics { contentDescription = "Back to projects" })
+            Text("‹", color = ide.textSoft, fontSize = 19.sp, modifier = Modifier.size(48.dp).clickable { onSwitchToProjects() }.semantics { contentDescription = "Back to projects" })
             Text(shellLoc(activity, "Files", "파일"), color = ide.text, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
             Spacer(modifier = Modifier.weight(1f))
-            Text("×", color = ide.textSoft, fontSize = 16.sp, modifier = Modifier.size(40.dp).clickable { onClose() }.semantics { contentDescription = "Close drawer" })
+            Text("×", color = ide.textSoft, fontSize = 16.sp, modifier = Modifier.size(48.dp).clickable { onClose() }.semantics { contentDescription = "Close drawer" })
         }
         Row(modifier = Modifier.fillMaxWidth().clickable { onRefresh() }.padding(horizontal = 14.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
             FolderIcon(modifier = Modifier.size(15.dp))
@@ -2966,12 +3119,15 @@ private fun FilesView(
             Text("↻", color = ide.muted, fontSize = 15.sp)
         }
         Divider(color = ide.divider)
-        Column(modifier = Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState())) {
-            if (activity.studioTreeItems.isEmpty()) {
+        val treeItems = activity.studioTreeItems
+        if (treeItems.isEmpty()) {
+            Column(modifier = Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState())) {
                 Text(text = shellLoc(activity, "No files in this project.\nUse Open Project to pick a folder.", "이 프로젝트에 파일이 없습니다.\n'프로젝트 열기'로 폴더를 선택하세요."), color = ide.muted, fontSize = 13.sp, modifier = Modifier.padding(16.dp))
             }
-            activity.studioTreeItems.forEach { item ->
-                key(item.file.absolutePath, item.isExpanded) {
+        } else {
+            LazyColumn(modifier = Modifier.weight(1f).fillMaxWidth()) {
+                items(treeItems.size, key = { treeItems[it].file.absolutePath + ":" + treeItems[it].isExpanded }) { index ->
+                    val item = treeItems[index]
                     FileTreeRow(
                         item = item,
                         onRename = { f -> activity.renameFile(f) },
@@ -2997,7 +3153,7 @@ private fun DrawerButton(label: String, onClick: () -> Unit, primary: Boolean = 
     val ide = LocalIdeColors.current
     Box(
         modifier = Modifier
-            .height(36.dp)
+            .height(48.dp)
             .background(if (primary) ide.accent else Color(ide.p.surface2), RoundedCornerShape(4.dp))
             .border(if (primary) 0.5.dp else 0.5.dp, if (primary) ide.accent else Color(ide.p.border), RoundedCornerShape(4.dp))
             .clickable { onClick() }
@@ -3017,7 +3173,29 @@ private fun HouseAdBanner(activity: MainActivity, onAction: (String) -> Unit) {
     // revisionValue() makes the creative re-evaluated after a dismiss/reset
     // instead of being frozen by remember for the whole activity.
     val houseAdRevision = HouseAds.revisionValue()
-    val raw = remember(houseAdRevision) { HouseAds.current(activity) } ?: return
+    val raw = remember(houseAdRevision) { HouseAds.current(activity) }
+    if (raw == null) {
+        // Every creative is inside its 24h dismissal window: keep a quiet
+        // one-tap restore row instead of silently vanishing.
+        if (HouseAds.allDismissed(activity)) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(Color(ide.p.surface))
+                    .border(0.5.dp, ide.divider)
+                    .clickable { HouseAds.resetDismissed(activity) }
+                    .padding(horizontal = 10.dp, vertical = 6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    text = shellLoc(activity, "Ads hidden — tap to restore", "광고 숨김 중 — 탭하면 다시 표시"),
+                    color = ide.muted,
+                    fontSize = 10.sp,
+                )
+            }
+        }
+        return
+    }
     val current = raw.localized(context)
     Row(
         modifier = Modifier
@@ -3445,12 +3623,15 @@ private fun NewProjectDialog(
 ) {
     val host = activity as StudioHost
     val ide = LocalIdeColors.current
-    var selectedType by remember { mutableStateOf(0) }  // 0=Android, 1=Java, 2=Kotlin, 3=EXE(Native), 4=MINGW Game
-    var projectName by remember { mutableStateOf("") }
+    val compactDialog = LocalConfiguration.current.screenWidthDp < 360
+    val scope = rememberCoroutineScope()
+    var selectedType by rememberSaveable { mutableStateOf(0) }  // 0=Android, 1=Java, 2=Kotlin, 3=EXE(Native), 4=MINGW Game
+    var projectName by rememberSaveable { mutableStateOf("") }
+    var creating by rememberSaveable { mutableStateOf(false) }
     // Default to the projects root, NOT the last opened project folder —
     // otherwise the new project is created *inside* the last project.
-    var projectLocation by remember { mutableStateOf(StorageHelper.projectsRoot(activity).absolutePath) }
-    var errorMessage by remember { mutableStateOf<String?>(null) }
+    var projectLocation by rememberSaveable { mutableStateOf(StorageHelper.projectsRoot(activity).absolutePath) }
+    var errorMessage by rememberSaveable { mutableStateOf<String?>(null) }
 
     DisposableEffect(host) {
         host.studioOnNewProjectDirPicked = { path -> projectLocation = path; errorMessage = null }
@@ -3490,6 +3671,14 @@ private fun NewProjectDialog(
             errorMessage = AppLanguage.string(activity, R.string.projects_create_failed).replace("%s", "Invalid project name")
             return
         }
+        val destination = File(location, name)
+        if (destination.exists()) {
+            errorMessage = AppLanguage.string(activity, R.string.projects_already_exists).replace("%s", name)
+            return
+        }
+        if (creating) return
+        creating = true
+        errorMessage = null
         val generator = ProjectTemplateGenerator(activity)
         // Every option produces a complete, buildable Android project skeleton
         // (settings.gradle.kts, root/app build files, Gradle wrapper, manifest,
@@ -3515,45 +3704,53 @@ private fun NewProjectDialog(
             template = template,
             projectRoot = File(location),
         )
-        try {
-            val projectDir = generator.create(config)
-            val useJava = template == ProjectTemplateGenerator.Template.EMPTY_JAVA_ACTIVITY
-            val isMingw = template == ProjectTemplateGenerator.Template.MINGW_GAME
-            if (!isMingw) {
-                // Ensure the essential Android skeleton is present even if a
-                // template path skipped a file — guarantees a basic Android project.
-                ensureAndroidSkeleton(projectDir, name, "com.example.$safePkg", useJava = useJava)
+        scope.launch {
+            val outcome = withContext(Dispatchers.IO) {
+                runCatching {
+                    val projectDir = generator.create(config)
+                    val useJava = template == ProjectTemplateGenerator.Template.EMPTY_JAVA_ACTIVITY
+                    val isMingw = template == ProjectTemplateGenerator.Template.MINGW_GAME
+                    if (!isMingw) {
+                        // Ensure the essential Android skeleton is present even if a
+                        // template path skipped a file — guarantees a basic Android project.
+                        ensureAndroidSkeleton(projectDir, name, "com.example.$safePkg", useJava = useJava)
+                    }
+                    // Kotlin projects always get the canonical "Hello, MobileStudio" MainActivity.
+                    if (!useJava && template != ProjectTemplateGenerator.Template.NATIVE_CPP && !isMingw) {
+                        writeHelloMainActivity(projectDir, "com.example.$safePkg")
+                    }
+                    val mainActivityFile = if (useJava) {
+                        File(projectDir, "app/src/main/java/${"com.example.$safePkg".replace('.', '/')}/MainActivity.java")
+                    } else if (isMingw) {
+                        File(projectDir, "dodger.c")
+                    } else {
+                        File(projectDir, "app/src/main/kotlin/${"com.example.$safePkg".replace('.', '/')}/MainActivity.kt")
+                    }
+                    Triple(projectDir, useJava to isMingw, mainActivityFile)
+                }
             }
-            // Kotlin projects always get the canonical "Hello, MobileStudio" MainActivity.
-            if (!useJava && template != ProjectTemplateGenerator.Template.NATIVE_CPP && !isMingw) {
-                writeHelloMainActivity(projectDir, "com.example.$safePkg")
+            creating = false
+            outcome.onSuccess { (projectDir, _, mainActivityFile) ->
+                activity.studioOpenProject(projectDir)
+                activity.studioPutLastProject(projectDir.absolutePath)
+                // Open the generated entry file right away so the user lands in
+                // the editor instead of an empty "No file selected" pane.
+                if (mainActivityFile.exists()) activity.studioOpenFileAt(mainActivityFile, 1)
+                // Analytics: project creation (feature category, consent gated).
+                AnalyticsManager.trackProjectCreated()
+                onDismiss()
+                Toast.makeText(activity, AppLanguage.string(activity, R.string.projects_created).replace("%s", projectDir.toString()), Toast.LENGTH_SHORT).show()
+            }.onFailure { e ->
+                // Surface the full failure to logcat with ERROR tag so it can be
+                // diagnosed with `adb logcat *:E` in addition to the on-screen text.
+                Log.e("ProjectCreation", "Failed to create project '$name' at '$location'", e)
+                errorMessage = AppLanguage.string(activity, R.string.projects_create_failed).replace("%s", e.message ?: "")
             }
-            activity.studioOpenProject(projectDir)
-            activity.studioPutLastProject(projectDir.absolutePath)
-            // Open the generated MainActivity right away so the user lands in
-            // the editor instead of an empty "No file selected" pane.
-            val mainActivityFile = if (useJava) {
-                File(projectDir, "app/src/main/java/${"com.example.$safePkg".replace('.', '/')}/MainActivity.java")
-            } else if (isMingw) {
-                File(projectDir, "dodger.c")
-            } else {
-                File(projectDir, "app/src/main/kotlin/${"com.example.$safePkg".replace('.', '/')}/MainActivity.kt")
-            }
-            if (mainActivityFile.exists()) activity.studioOpenFileAt(mainActivityFile, 1)
-            // Analytics: project creation (feature category, consent gated).
-            AnalyticsManager.trackProjectCreated()
-            onDismiss()
-            Toast.makeText(activity, AppLanguage.string(activity, R.string.projects_created).replace("%s", projectDir.toString()), Toast.LENGTH_SHORT).show()
-        } catch (e: Exception) {
-            // Surface the full failure to logcat with ERROR tag so it can be
-            // diagnosed with `adb logcat *:E` in addition to the on-screen text.
-            Log.e("ProjectCreation", "Failed to create project '$name' at '$location'", e)
-            errorMessage = AppLanguage.string(activity, R.string.projects_create_failed).replace("%s", e.message ?: "")
         }
     }
 
     Box(modifier = Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.58f)), contentAlignment = Alignment.Center) {
-        Box(modifier = Modifier.fillMaxSize().clickable(onClick = onDismiss))
+        Box(modifier = Modifier.fillMaxSize().clickable(enabled = !creating, onClick = onDismiss))
         Column(
             modifier = Modifier.fillMaxWidth().padding(16.dp).heightIn(max = 680.dp).clip(RoundedCornerShape(6.dp)).background(Color(ide.p.card)).border(1.dp, Color(ide.p.border), RoundedCornerShape(6.dp)),
         ) {
@@ -3562,16 +3759,17 @@ private fun NewProjectDialog(
                     Text(text = AppLanguage.string(activity, R.string.newproject_title), color = ide.text, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
                     Text(text = AppLanguage.string(activity, R.string.newproject_subtitle), color = ide.textSoft, fontSize = 10.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
-                Box(modifier = Modifier.size(44.dp).clickable(onClick = onDismiss).semantics { contentDescription = "Close" }, contentAlignment = Alignment.Center) { Text("×", color = ide.textSoft, fontSize = 20.sp) }
+                Box(modifier = Modifier.size(48.dp).clickable(enabled = !creating, onClick = onDismiss).semantics { contentDescription = "Close" }, contentAlignment = Alignment.Center) { Text("×", color = ide.textSoft, fontSize = 20.sp) }
             }
             IdeDivider()
             Column(modifier = Modifier.fillMaxWidth().weight(1f, fill = false).verticalScroll(rememberScrollState()).padding(16.dp)) {
                 Text(text = AppLanguage.string(activity, R.string.newproject_project_type_label), color = ide.muted, fontSize = 10.sp, fontWeight = FontWeight.SemiBold)
                 Spacer(modifier = Modifier.height(8.dp))
-                projectTypes.chunked(2).forEachIndexed { rowIdx, rowTypes ->
+                val projectColumns = if (compactDialog) 1 else 2
+                projectTypes.chunked(projectColumns).forEachIndexed { rowIdx, rowTypes ->
                     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         rowTypes.forEachIndexed { colIdx, type ->
-                            val idx = rowIdx * 2 + colIdx
+                            val idx = rowIdx * projectColumns + colIdx
                             NewProjectTypeOption(
                                 type = type,
                                 selected = selectedType == idx,
@@ -3606,10 +3804,11 @@ private fun NewProjectDialog(
                     Spacer(Modifier.width(8.dp))
                     Box(
                         modifier = Modifier
-                            .height(40.dp)
+                            .height(48.dp)
                             .background(Color(ide.p.surface2), RoundedCornerShape(4.dp))
                             .clickable { host.studioPickNewProjectDir.launch(null) }
-                            .padding(horizontal = 12.dp),
+                            .padding(horizontal = 12.dp)
+                            .semantics { contentDescription = shellLoc(activity, "Browse", "찾아보기") },
                         contentAlignment = Alignment.Center,
                     ) { Text(shellLoc(activity, "Browse", "찾아보기"), color = ide.accent, fontSize = 12.sp, fontWeight = FontWeight.Medium) }
                 }
@@ -3621,12 +3820,23 @@ private fun NewProjectDialog(
                     Spacer(Modifier.height(10.dp))
                     Text(text = errorMessage.orEmpty(), color = ide.error, fontSize = 11.sp)
                 }
+                if (creating) {
+                    Spacer(Modifier.height(12.dp))
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp, color = Color(ide.p.accent))
+                        Text(
+                            text = shellLoc(activity, "Creating project…", "프로젝트 생성 중…"),
+                            color = ide.textSoft,
+                            fontSize = 11.sp,
+                        )
+                    }
+                }
             }
             IdeDivider()
             Row(modifier = Modifier.fillMaxWidth().background(Color(ide.p.surface)).padding(horizontal = 12.dp, vertical = 10.dp), horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically) {
-                IdeAction(text = AppLanguage.string(activity, R.string.action_cancel), onClick = onDismiss)
+                IdeAction(text = AppLanguage.string(activity, R.string.action_cancel), onClick = onDismiss, enabled = !creating)
                 Spacer(Modifier.width(8.dp))
-                IdeAction(text = AppLanguage.string(activity, R.string.action_create), onClick = { createProject() }, primary = true)
+                IdeAction(text = AppLanguage.string(activity, R.string.action_create), onClick = { createProject() }, primary = true, enabled = !creating)
             }
         }
     }
@@ -3874,9 +4084,9 @@ fun showNewFileDialog(activity: MainActivity) {
         setPadding(dp(8), dp(8), dp(8), dp(8))
     }
     AlertDialog.Builder(activity)
-        .setTitle("New File")
+        .setTitle(shellLoc(activity, "New File", "새 파일"))
         .setView(input)
-        .setPositiveButton("Create") { _, _ ->
+        .setPositiveButton(shellLoc(activity, "Create", "만들기")) { _, _ ->
             val name = input.text.toString().trim()
             if (name.isEmpty()) { Toast.makeText(activity, shellLoc(activity, "Enter a file name", "파일 이름을 입력하세요"), Toast.LENGTH_SHORT).show(); return@setPositiveButton }
             val projectDir = activity.studioProjectDir ?: return@setPositiveButton
@@ -3934,9 +4144,9 @@ fun showNewFolderDialog(activity: MainActivity) {
         setPadding(dp(8), dp(8), dp(8), dp(8))
     }
     AlertDialog.Builder(activity)
-        .setTitle("New Folder")
+        .setTitle(shellLoc(activity, "New Folder", "새 폴더"))
         .setView(input)
-        .setPositiveButton("Create") { _, _ ->
+        .setPositiveButton(shellLoc(activity, "Create", "만들기")) { _, _ ->
             val name = input.text.toString().trim()
             if (name.isEmpty()) { Toast.makeText(activity, shellLoc(activity, "Enter a folder name", "폴더 이름을 입력하세요"), Toast.LENGTH_SHORT).show(); return@setPositiveButton }
             val projectDir = activity.studioProjectDir ?: return@setPositiveButton
@@ -3955,7 +4165,7 @@ fun showRecentProjectsDialog(activity: MainActivity) {
     val adapter = ArrayAdapter<String>(activity, android.R.layout.simple_list_item_1, items)
     val fullPaths = recent.toTypedArray()
     AlertDialog.Builder(activity)
-        .setTitle("Recent Projects")
+        .setTitle(shellLoc(activity, "Recent Projects", "최근 프로젝트"))
         .setAdapter(adapter, { dialog: DialogInterface?, which: Int ->
             dialog?.dismiss()
             val dir = File(fullPaths[which])
@@ -4002,7 +4212,7 @@ fun showQuickOpenDialog(activity: MainActivity) {
     )
 
     val dialog = AlertDialog.Builder(activity)
-        .setTitle("Quick Open")
+        .setTitle(shellLoc(activity, "Quick Open", "빠른 열기"))
         .setView(container)
         .setNegativeButton("Cancel", null)
         .show()
@@ -4121,7 +4331,7 @@ fun showRecentFilesDialog(activity: MainActivity) {
     val adapter = ArrayAdapter<String>(activity, android.R.layout.simple_list_item_1, items)
     val fullPaths = recent.toTypedArray()
     AlertDialog.Builder(activity)
-        .setTitle("Recent Files")
+        .setTitle(shellLoc(activity, "Recent Files", "최근 파일"))
         .setAdapter(adapter, { dialog: DialogInterface?, which: Int ->
             val file = File(fullPaths[which])
             if (file.exists()) activity.studioOpenFileInEditor(file)
@@ -4135,7 +4345,7 @@ fun showProjectStatsDialog(activity: MainActivity) {
     val projectDir = activity.studioProjectDir ?: return
     val progress = android.app.ProgressDialog(activity).apply {
         setTitle(AppLanguage.string(activity, R.string.stats_title))
-        setMessage("Calculating…")
+        setMessage(shellLoc(activity, "Calculating…", "계산 중…"))
         isIndeterminate = true
         setCancelable(false)
         show()
@@ -4179,7 +4389,7 @@ fun showProjectStatsDialog(activity: MainActivity) {
             AlertDialog.Builder(activity)
                 .setTitle(AppLanguage.string(activity, R.string.stats_title))
                 .setView(layout)
-                .setPositiveButton("OK", null)
+                .setPositiveButton(shellLoc(activity, "OK", "확인"), null)
                 .show()
         }
     }
@@ -4189,7 +4399,7 @@ fun showFindInFilesDialog(activity: MainActivity) {
     val projectDir = activity.studioProjectDir ?: return
     val density = activity.resources.displayMetrics.density
     fun dp(v: Int) = (v * density).toInt()
-    val queryInput = EditText(activity).apply { hint = "Search text"; setPadding(dp(8), dp(8), dp(8), dp(8)) }
+    val queryInput = EditText(activity).apply { hint = shellLoc(activity, "Search text", "검색할 텍스트"); setPadding(dp(8), dp(8), dp(8), dp(8)) }
     val layout = LinearLayout(activity).apply {
         orientation = LinearLayout.VERTICAL
         setPadding(16, 16, 16, 16)
@@ -4205,12 +4415,12 @@ fun showFindInFilesDialog(activity: MainActivity) {
     AlertDialog.Builder(activity)
         .setTitle(AppLanguage.string(activity, R.string.find_in_files_title))
         .setView(layout)
-        .setPositiveButton("Search") { _, _ ->
+        .setPositiveButton(shellLoc(activity, "Search", "검색")) { _, _ ->
             val query = queryInput.text.toString().trim()
             if (query.isBlank()) return@setPositiveButton
             val progress = android.app.ProgressDialog(activity).apply {
                 setTitle(AppLanguage.string(activity, R.string.find_in_files_title))
-                setMessage("Searching…")
+                setMessage(shellLoc(activity, "Searching…", "검색 중…"))
                 isIndeterminate = true
                 setCancelable(false)
                 show()
@@ -4234,7 +4444,7 @@ fun showFindInFilesDialog(activity: MainActivity) {
                 withContext(kotlinx.coroutines.Dispatchers.Main) {
                     runCatching { progress.dismiss() }
                     if (results.isEmpty()) Toast.makeText(activity, shellLoc(activity, "No results found", "결과를 찾을 수 없습니다"), Toast.LENGTH_SHORT).show()
-                    else AlertDialog.Builder(activity).setTitle("Results (${results.size})").setMessage(results.joinToString("\n")).setPositiveButton("OK", null).show()
+                    else AlertDialog.Builder(activity).setTitle(shellLoc(activity, "Results (${results.size})", "결과 (${results.size})")).setMessage(results.joinToString("\n")).setPositiveButton(shellLoc(activity, "OK", "확인"), null).show()
                 }
             }
         }

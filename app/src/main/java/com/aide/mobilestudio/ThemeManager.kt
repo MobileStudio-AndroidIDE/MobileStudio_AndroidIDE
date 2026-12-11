@@ -76,6 +76,8 @@ object ThemeManager {
     fun setDarkMode(context: Context, mode: DarkMode) {
         context.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE)
             .edit().putString(KEY_DARK_MODE, mode.name).apply()
+        runCatching { UiTheme.resolve(context) }
+        notifyThemeChanged()
     }
 
     /**

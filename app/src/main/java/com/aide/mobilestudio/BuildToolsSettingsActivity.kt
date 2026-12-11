@@ -50,83 +50,86 @@ class BuildToolsSettingsActivity : AppCompatActivity() {
     private fun render() {
         container.removeAllViews()
 
-        header("Build Options")
-        subtitle("Customize all build, compiler, signing, and analysis settings.")
+        header(getStringIfKorean("빌드 옵션", "Build Options"))
+        subtitle(getStringIfKorean("빌드, 컴파일러, 서명, 분석 설정을 모두 사용자 지정합니다.", "Customize all build, compiler, signing, and analysis settings."))
 
         // ── Gradle ─────────────────────────────────────────────────────
         section("GRADLE")
-        numberRow("Gradle Heap (MB)", BuildToolsConfig.gradleHeapMb(this), 512..4096) {
+        numberRow(getStringIfKorean("Gradle 힙 (MB)", "Gradle Heap (MB)"), BuildToolsConfig.gradleHeapMb(this), 512..4096) {
             BuildToolsConfig.setGradleHeapMb(this, it)
         }
-        numberRow("Metaspace Size (MB)", BuildToolsConfig.gradleMetaspaceMb(this), 128..1024) {
+        numberRow(getStringIfKorean("메타스페이스 크기 (MB)", "Metaspace Size (MB)"), BuildToolsConfig.gradleMetaspaceMb(this), 128..1024) {
             BuildToolsConfig.setGradleMetaspaceMb(this, it)
         }
-        numberRow("Max Workers", BuildToolsConfig.maxWorkers(this), 1..8) {
+        numberRow(getStringIfKorean("최대 워커 수", "Max Workers"), BuildToolsConfig.maxWorkers(this), 1..8) {
             BuildToolsConfig.setMaxWorkers(this, it)
         }
-        toggleRow("Parallel builds", BuildToolsConfig.parallel(this)) {
+        toggleRow(getStringIfKorean("병렬 빌드", "Parallel builds"), BuildToolsConfig.parallel(this)) {
             BuildToolsConfig.setParallel(this, it)
         }
-        toggleRow("Build cache", BuildToolsConfig.buildCache(this)) {
+        toggleRow(getStringIfKorean("빌드 캐시", "Build cache"), BuildToolsConfig.buildCache(this)) {
             BuildToolsConfig.setBuildCache(this, it)
         }
-        toggleRow("Gradle daemon", BuildToolsConfig.daemon(this)) {
+        toggleRow(getStringIfKorean("Gradle 데몬", "Gradle daemon"), BuildToolsConfig.daemon(this)) {
             BuildToolsConfig.setDaemon(this, it)
         }
-        clickableInfoRow("Gradle daemon status", gradleDaemonStatusLine()) {
+        clickableInfoRow(getStringIfKorean("Gradle 데몬 상태", "Gradle daemon status"), gradleDaemonStatusLine()) {
             AlertDialog.Builder(this)
-                .setTitle("Gradle daemon")
-                .setMessage("Daemon: ${BuildToolsConfig.daemon(this)}\nRunning process PID: $gradleDaemonPidCache")
-                .setPositiveButton("OK", null)
+                .setTitle(getStringIfKorean("Gradle 데몬", "Gradle daemon"))
+                .setMessage(getStringIfKorean(
+                    "데몬: ${BuildToolsConfig.daemon(this)}\n실행 중인 프로세스 PID: $gradleDaemonPidCache",
+                    "Daemon: ${BuildToolsConfig.daemon(this)}\nRunning process PID: $gradleDaemonPidCache",
+                ))
+                .setPositiveButton(getStringIfKorean("확인", "OK"), null)
                 .show()
         }
-        button("Stop Gradle Daemon") {
+        button(getStringIfKorean("Gradle 데몬 중지", "Stop Gradle Daemon")) {
             stopGradleDaemonProcesses()
-            Toast.makeText(this, "Gradle daemon stop requested", Toast.LENGTH_SHORT).show()
+            Toast.makeText(this, getStringIfKorean("Gradle 데몬 중지를 요청했습니다", "Gradle daemon stop requested"), Toast.LENGTH_SHORT).show()
         }
-        toggleRow("VFS watch", BuildToolsConfig.vfsWatch(this)) {
+        toggleRow(getStringIfKorean("VFS 감시", "VFS watch"), BuildToolsConfig.vfsWatch(this)) {
             BuildToolsConfig.setVfsWatch(this, it)
         }
-        dropdownRow("Console mode", listOf("plain", "auto", "rich"), BuildToolsConfig.console(this)) {
+        dropdownRow(getStringIfKorean("콘솔 모드", "Console mode"), listOf("plain", "auto", "rich"), BuildToolsConfig.console(this)) {
             BuildToolsConfig.setConsole(this, it)
         }
-        dropdownRow("Garbage Collector", listOf("UseSerialGC", "UseG1GC", "UseZGC", "UseShenandoahGC"), BuildToolsConfig.gc(this)) {
+        dropdownRow(getStringIfKorean("가비지 컬렉터", "Garbage Collector"), listOf("UseSerialGC", "UseG1GC", "UseZGC", "UseShenandoahGC"), BuildToolsConfig.gc(this)) {
             BuildToolsConfig.setGc(this, it)
         }
-        toggleRow("Heap dump on OOM", BuildToolsConfig.heapDump(this)) {
+        toggleRow(getStringIfKorean("OOM 시 힙 덤프", "Heap dump on OOM"), BuildToolsConfig.heapDump(this)) {
             BuildToolsConfig.setHeapDump(this, it)
         }
-        textRow("Custom Gradle JVM args", BuildToolsConfig.customGradleJvmArgs(this),
-            "e.g. -Xss512k -XX:ReservedCodeCacheSize=256m") {
+        textRow(getStringIfKorean("사용자 지정 Gradle JVM args", "Custom Gradle JVM args"), BuildToolsConfig.customGradleJvmArgs(this),
+            getStringIfKorean("예: -Xss512k -XX:ReservedCodeCacheSize=256m", "e.g. -Xss512k -XX:ReservedCodeCacheSize=256m")) {
             BuildToolsConfig.setCustomGradleJvmArgs(this, it)
         }
-        button("Reset Gradle to Defaults") { BuildToolsConfig.resetGradleDefaults(this); render() }
+        button(getStringIfKorean("Gradle을 기본값으로 초기화", "Reset Gradle to Defaults")) { BuildToolsConfig.resetGradleDefaults(this); render() }
 
         gap()
 
         // ── Kotlin Daemon ──────────────────────────────────────────────
-        section("KOTLIN DAEMON")
-        numberRow("Kotlin Daemon Heap (MB)", BuildToolsConfig.kotlinHeapMb(this), 256..4096) {
+        section(getStringIfKorean("KOTLIN 데몬", "KOTLIN DAEMON"))
+        numberRow(getStringIfKorean("Kotlin 데몬 힙 (MB)", "Kotlin Daemon Heap (MB)"), BuildToolsConfig.kotlinHeapMb(this), 256..4096) {
             BuildToolsConfig.setKotlinHeapMb(this, it)
         }
-        numberRow("Kotlin Metaspace (MB)", BuildToolsConfig.kotlinMetaspaceMb(this), 64..1024) {
+        numberRow(getStringIfKorean("Kotlin 메타스페이스 (MB)", "Kotlin Metaspace (MB)"), BuildToolsConfig.kotlinMetaspaceMb(this), 64..1024) {
             BuildToolsConfig.setKotlinMetaspaceMb(this, it)
         }
-        toggleRow("Kotlin daemon", BuildToolsConfig.kotlinDaemonEnabled(this)) {
+        toggleRow(getStringIfKorean("Kotlin 데몬", "Kotlin daemon"), BuildToolsConfig.kotlinDaemonEnabled(this)) {
             BuildToolsConfig.setKotlinDaemonEnabled(this, it)
         }
-        textRow("Custom Kotlin daemon jvmargs", BuildToolsConfig.kotlinDaemonJvmArgs(this),
-            "e.g. -Xmx1024m (blank = memory policy defaults)") {
+        textRow(getStringIfKorean("사용자 지정 Kotlin 데몬 jvmargs", "Custom Kotlin daemon jvmargs"), BuildToolsConfig.kotlinDaemonJvmArgs(this),
+            getStringIfKorean("예: -Xmx1024m (빈 값 = 메모리 정책 기본값)", "e.g. -Xmx1024m (blank = memory policy defaults)")) {
             BuildToolsConfig.setKotlinDaemonJvmArgs(this, it)
         }
-        toggleRow("Kotlin incremental", BuildToolsConfig.kotlinIncremental(this)) {
+        toggleRow(getStringIfKorean("Kotlin 증분 컴파일", "Kotlin incremental"), BuildToolsConfig.kotlinIncremental(this)) {
             BuildToolsConfig.setKotlinIncremental(this, it)
         }
 
         gap()
 
         // ── Java/Kotlin Compiler ───────────────────────────────────────
-        section("JAVA / KOTLIN COMPILER")
+        section(getStringIfKorean("JAVA / KOTLIN 컴파일러", "JAVA / KOTLIN COMPILER"))
         dropdownRow("Java sourceCompatibility", listOf("8", "9", "10", "11", "12", "13", "14", "15", "16", "17"), BuildToolsConfig.javaSourceCompat(this)) {
             BuildToolsConfig.setJavaSourceCompat(this, it)
         }
@@ -142,22 +145,22 @@ class BuildToolsSettingsActivity : AppCompatActivity() {
         dropdownRow("Kotlin languageVersion", listOf("1.3", "1.4", "1.5", "1.6", "1.7", "1.8", "1.9", "2.0"), BuildToolsConfig.kotlinLanguageVersion(this)) {
             BuildToolsConfig.setKotlinLanguageVersion(this, it)
         }
-        numberRow("Kotlin compiler heap (MB)", BuildToolsConfig.kotlinCompilerHeapMb(this), 128..2048) {
+        numberRow(getStringIfKorean("Kotlin 컴파일러 힙 (MB)", "Kotlin compiler heap (MB)"), BuildToolsConfig.kotlinCompilerHeapMb(this), 128..2048) {
             BuildToolsConfig.setKotlinCompilerHeapMb(this, it)
         }
-        button("Reset Compiler to Defaults") { BuildToolsConfig.resetCompilerDefaults(this); render() }
+        button(getStringIfKorean("컴파일러를 기본값으로 초기화", "Reset Compiler to Defaults")) { BuildToolsConfig.resetCompilerDefaults(this); render() }
 
         gap()
 
         // ── Clang / NDK ───────────────────────────────────────────────
         section("CLANG / NDK")
-        dropdownRow("Optimization level", listOf("-O0", "-O1", "-O2", "-O3", "-Os", "-Oz"), BuildToolsConfig.optimization(this)) {
+        dropdownRow(getStringIfKorean("최적화 수준", "Optimization level"), listOf("-O0", "-O1", "-O2", "-O3", "-Os", "-Oz"), BuildToolsConfig.optimization(this)) {
             BuildToolsConfig.setOptimization(this, it)
         }
-        numberRow("Target API level", BuildToolsConfig.targetApi(this), 21..35) {
+        numberRow(getStringIfKorean("대상 API 레벨", "Target API level"), BuildToolsConfig.targetApi(this), 21..35) {
             BuildToolsConfig.setTargetApi(this, it)
         }
-        toggleRow("Debug symbols (-g)", BuildToolsConfig.debugSymbols(this)) {
+        toggleRow(getStringIfKorean("디버그 심볼 (-g)", "Debug symbols (-g)"), BuildToolsConfig.debugSymbols(this)) {
             BuildToolsConfig.setDebugSymbols(this, it)
         }
         toggleRow("-fPIC", BuildToolsConfig.fpic(this)) {
@@ -172,85 +175,85 @@ class BuildToolsSettingsActivity : AppCompatActivity() {
         toggleRow("-Werror", BuildToolsConfig.werror(this)) {
             BuildToolsConfig.setWerror(this, it)
         }
-        toggleRow("Strip symbols", BuildToolsConfig.strip(this)) {
+        toggleRow(getStringIfKorean("심볼 스트립", "Strip symbols"), BuildToolsConfig.strip(this)) {
             BuildToolsConfig.setStrip(this, it)
         }
-        dropdownRow("C++ standard", listOf("", "c++14", "c++17", "c++20", "c++23"), BuildToolsConfig.cppStandard(this)) {
+        dropdownRow(getStringIfKorean("C++ 표준", "C++ standard"), listOf("", "c++14", "c++17", "c++20", "c++23"), BuildToolsConfig.cppStandard(this)) {
             BuildToolsConfig.setCppStandard(this, it)
         }
-        dropdownRow("CMake build type", listOf("Debug", "Release", "RelWithDebInfo", "MinSizeRel"), BuildToolsConfig.cmakeBuildType(this)) {
+        dropdownRow(getStringIfKorean("CMake 빌드 타입", "CMake build type"), listOf("Debug", "Release", "RelWithDebInfo", "MinSizeRel"), BuildToolsConfig.cmakeBuildType(this)) {
             BuildToolsConfig.setCmakeBuildType(this, it)
         }
-        textRow("CMake generator", BuildToolsConfig.cmakeGenerator(this),
-            "e.g. Ninja, Unix Makefiles (blank = default)") {
+        textRow(getStringIfKorean("CMake 제너레이터", "CMake generator"), BuildToolsConfig.cmakeGenerator(this),
+            getStringIfKorean("예: Ninja, Unix Makefiles (빈 값 = 기본값)", "e.g. Ninja, Unix Makefiles (blank = default)")) {
             BuildToolsConfig.setCmakeGenerator(this, it)
         }
         dropdownRow("NDK STL", listOf("c++_shared", "c++_static", "none"), BuildToolsConfig.ndkStl(this)) {
             BuildToolsConfig.setNdkStl(this, it)
         }
-        textRow("ABI filters", BuildToolsConfig.ndkAbiFilters(this),
-            "e.g. arm64-v8a, armeabi-v7a, x86_64") {
+        textRow(getStringIfKorean("ABI 필터", "ABI filters"), BuildToolsConfig.ndkAbiFilters(this),
+            getStringIfKorean("예: arm64-v8a, armeabi-v7a, x86_64", "e.g. arm64-v8a, armeabi-v7a, x86_64")) {
             BuildToolsConfig.setNdkAbiFilters(this, it)
         }
-        textRow("Custom CFLAGS", BuildToolsConfig.customCflags(this),
-            "e.g. -DANDROID -D__ANDROID_API__=29") {
+        textRow(getStringIfKorean("사용자 지정 CFLAGS", "Custom CFLAGS"), BuildToolsConfig.customCflags(this),
+            getStringIfKorean("예: -DANDROID -D__ANDROID_API__=29", "e.g. -DANDROID -D__ANDROID_API__=29")) {
             BuildToolsConfig.setCustomCflags(this, it)
         }
-        textRow("Custom LDFLAGS", BuildToolsConfig.customLdflags(this),
-            "e.g. -lm -lz") {
+        textRow(getStringIfKorean("사용자 지정 LDFLAGS", "Custom LDFLAGS"), BuildToolsConfig.customLdflags(this),
+            getStringIfKorean("예: -lm -lz", "e.g. -lm -lz")) {
             BuildToolsConfig.setCustomLdflags(this, it)
         }
-        textRow("Linker", BuildToolsConfig.linker(this),
-            "e.g. lld, ld.lld (blank = default)") {
+        textRow(getStringIfKorean("링커", "Linker"), BuildToolsConfig.linker(this),
+            getStringIfKorean("예: lld, ld.lld (빈 값 = 기본값)", "e.g. lld, ld.lld (blank = default)")) {
             BuildToolsConfig.setLinker(this, it)
         }
-        button("Reset Clang to Defaults") { BuildToolsConfig.resetClangDefaults(this); render() }
+        button(getStringIfKorean("Clang을 기본값으로 초기화", "Reset Clang to Defaults")) { BuildToolsConfig.resetClangDefaults(this); render() }
 
         gap()
 
         // ── APK Signing ───────────────────────────────────────────────
-        section("APK SIGNING")
-        textRow("Key alias", BuildToolsConfig.signingKeyAlias(this), "androiddebugkey") {
+        section(getStringIfKorean("APK 서명", "APK SIGNING"))
+        textRow(getStringIfKorean("키 별칭", "Key alias"), BuildToolsConfig.signingKeyAlias(this), "androiddebugkey") {
             BuildToolsConfig.setSigningKeyAlias(this, it)
         }
-        textRow("Store password", BuildToolsConfig.signingStorePassword(this), "android") {
+        textRow(getStringIfKorean("스토어 비밀번호", "Store password"), BuildToolsConfig.signingStorePassword(this), "android") {
             BuildToolsConfig.setSigningStorePassword(this, it)
         }
-        textRow("Key password", BuildToolsConfig.signingKeyPassword(this), "android") {
+        textRow(getStringIfKorean("키 비밀번호", "Key password"), BuildToolsConfig.signingKeyPassword(this), "android") {
             BuildToolsConfig.setSigningKeyPassword(this, it)
         }
-        dropdownRow("Key algorithm", listOf("RSA", "DSA", "EC"), BuildToolsConfig.signingAlgorithm(this)) {
+        dropdownRow(getStringIfKorean("키 알고리즘", "Key algorithm"), listOf("RSA", "DSA", "EC"), BuildToolsConfig.signingAlgorithm(this)) {
             BuildToolsConfig.setSigningAlgorithm(this, it)
         }
-        dropdownRow("Key size", listOf("1024", "2048", "3072", "4096"), BuildToolsConfig.signingKeySize(this).toString()) {
+        dropdownRow(getStringIfKorean("키 크기", "Key size"), listOf("1024", "2048", "3072", "4096"), BuildToolsConfig.signingKeySize(this).toString()) {
             BuildToolsConfig.setSigningKeySize(this, it.toIntOrNull() ?: 2048)
         }
-        numberRow("Validity (days)", BuildToolsConfig.signingValidityDays(this), 365..36500) {
+        numberRow(getStringIfKorean("유효 기간 (일)", "Validity (days)"), BuildToolsConfig.signingValidityDays(this), 365..36500) {
             BuildToolsConfig.setSigningValidityDays(this, it)
         }
-        textRow("Distinguished Name", BuildToolsConfig.signingDn(this),
+        textRow(getStringIfKorean("고유 이름 (DN)", "Distinguished Name"), BuildToolsConfig.signingDn(this),
             "CN=..., O=..., C=...") {
             BuildToolsConfig.setSigningDn(this, it)
         }
-        button("Reset Signing to Defaults") { BuildToolsConfig.resetSigningDefaults(this); render() }
+        button(getStringIfKorean("서명을 기본값으로 초기화", "Reset Signing to Defaults")) { BuildToolsConfig.resetSigningDefaults(this); render() }
 
         gap()
 
         // ── Template Defaults ──────────────────────────────────────────
-        section("TEMPLATE DEFAULTS")
-        numberRow("Default minSdk", BuildToolsConfig.templateMinSdk(this), 21..35) {
+        section(getStringIfKorean("템플릿 기본값", "TEMPLATE DEFAULTS"))
+        numberRow(getStringIfKorean("기본 minSdk", "Default minSdk"), BuildToolsConfig.templateMinSdk(this), 21..35) {
             BuildToolsConfig.setTemplateMinSdk(this, it)
         }
-        numberRow("Default targetSdk", BuildToolsConfig.templateTargetSdk(this), 28..35) {
+        numberRow(getStringIfKorean("기본 targetSdk", "Default targetSdk"), BuildToolsConfig.templateTargetSdk(this), 28..35) {
             BuildToolsConfig.setTemplateTargetSdk(this, it)
         }
-        numberRow("Default compileSdk", BuildToolsConfig.templateCompileSdk(this), 28..35) {
+        numberRow(getStringIfKorean("기본 compileSdk", "Default compileSdk"), BuildToolsConfig.templateCompileSdk(this), 28..35) {
             BuildToolsConfig.setTemplateCompileSdk(this, it)
         }
-        textRow("Kotlin version", BuildToolsConfig.templateKotlinVersion(this), "2.0.0") {
+        textRow(getStringIfKorean("Kotlin 버전", "Kotlin version"), BuildToolsConfig.templateKotlinVersion(this), "2.0.0") {
             BuildToolsConfig.setTemplateKotlinVersion(this, it)
         }
-        textRow("AGP version", BuildToolsConfig.templateAgpVersion(this), "9.3.0") {
+        textRow(getStringIfKorean("AGP 버전", "AGP version"), BuildToolsConfig.templateAgpVersion(this), "9.3.0") {
             BuildToolsConfig.setTemplateAgpVersion(this, it)
         }
         toggleRow("Release minifyEnabled", BuildToolsConfig.templateReleaseMinify(this)) {
@@ -259,20 +262,20 @@ class BuildToolsSettingsActivity : AppCompatActivity() {
         toggleRow("Release shrinkResources", BuildToolsConfig.templateReleaseShrink(this)) {
             BuildToolsConfig.setTemplateReleaseShrink(this, it)
         }
-        button("Reset Template to Defaults") { BuildToolsConfig.resetTemplateDefaults(this); render() }
+        button(getStringIfKorean("템플릿을 기본값으로 초기화", "Reset Template to Defaults")) { BuildToolsConfig.resetTemplateDefaults(this); render() }
 
         gap()
 
         // ── JDK / JVM ─────────────────────────────────────────────────
         section("JDK / JVM")
-        toggleRow("Add --add-opens flags", BuildToolsConfig.addOpens(this)) {
+        toggleRow(getStringIfKorean("--add-opens 플래그 추가", "Add --add-opens flags"), BuildToolsConfig.addOpens(this)) {
             BuildToolsConfig.setAddOpens(this, it)
         }
-        textRow("Custom JVM args", BuildToolsConfig.customJvmArgs(this),
-            "Android JDK: -XX:-UseCompressedOops -Xint (MTE safe)") {
+        textRow(getStringIfKorean("사용자 지정 JVM args", "Custom JVM args"), BuildToolsConfig.customJvmArgs(this),
+            getStringIfKorean("Android JDK: -XX:-UseCompressedOops -Xint (MTE 안전)", "Android JDK: -XX:-UseCompressedOops -Xint (MTE safe)")) {
             BuildToolsConfig.setCustomJvmArgs(this, it)
         }
-        textRow("File encoding", BuildToolsConfig.fileEncoding(this), "UTF-8") {
+        textRow(getStringIfKorean("파일 인코딩", "File encoding"), BuildToolsConfig.fileEncoding(this), "UTF-8") {
             BuildToolsConfig.setFileEncoding(this, it)
         }
         textRow("user.country", BuildToolsConfig.userCountry(this), "US") {
@@ -281,82 +284,82 @@ class BuildToolsSettingsActivity : AppCompatActivity() {
         textRow("user.language", BuildToolsConfig.userLanguage(this), "en") {
             BuildToolsConfig.setUserLanguage(this, it)
         }
-        textRow("Extra LD_LIBRARY_PATH", BuildToolsConfig.ldLibraryPathExtra(this),
-            "Colon-separated paths to append") {
+        textRow(getStringIfKorean("추가 LD_LIBRARY_PATH", "Extra LD_LIBRARY_PATH"), BuildToolsConfig.ldLibraryPathExtra(this),
+            getStringIfKorean("추가할 경로 (콜론으로 구분)", "Colon-separated paths to append")) {
             BuildToolsConfig.setLdLibraryPathExtra(this, it)
         }
-        button("Reset JDK to Defaults") { BuildToolsConfig.resetJdkDefaults(this); render() }
+        button(getStringIfKorean("JDK를 기본값으로 초기화", "Reset JDK to Defaults")) { BuildToolsConfig.resetJdkDefaults(this); render() }
 
         gap()
 
         // ── Analysis Engine ────────────────────────────────────────────
-        section("ANALYSIS ENGINE")
-        numberRow("Daemon heap (MB)", BuildToolsConfig.analysisDaemonHeapMb(this), 16..512) {
+        section(getStringIfKorean("분석 엔진", "ANALYSIS ENGINE"))
+        numberRow(getStringIfKorean("데몬 힙 (MB)", "Daemon heap (MB)"), BuildToolsConfig.analysisDaemonHeapMb(this), 16..512) {
             BuildToolsConfig.setAnalysisDaemonHeapMb(this, it)
         }
-        numberRowRow("Compiler timeout (ms)", BuildToolsConfig.analysisCompilerTimeoutMs(this).toInt(), 1000..120000) {
+        numberRowRow(getStringIfKorean("컴파일러 타임아웃 (ms)", "Compiler timeout (ms)"), BuildToolsConfig.analysisCompilerTimeoutMs(this).toInt(), 1000..120000) {
             BuildToolsConfig.setAnalysisCompilerTimeoutMs(this, it.toLong())
         }
-        numberRowRow("Debounce (ms)", BuildToolsConfig.analysisDebounceMs(this).toInt(), 100..5000) {
+        numberRowRow(getStringIfKorean("디바운스 (ms)", "Debounce (ms)"), BuildToolsConfig.analysisDebounceMs(this).toInt(), 100..5000) {
             BuildToolsConfig.setAnalysisDebounceMs(this, it.toLong())
         }
-        numberRowRow("Cache TTL (ms)", BuildToolsConfig.analysisCacheTtlMs(this).toInt(), 5000..300000) {
+        numberRowRow(getStringIfKorean("캐시 TTL (ms)", "Cache TTL (ms)"), BuildToolsConfig.analysisCacheTtlMs(this).toInt(), 5000..300000) {
             BuildToolsConfig.setAnalysisCacheTtlMs(this, it.toLong())
         }
-        numberRow("Cache max entries", BuildToolsConfig.analysisCacheMaxEntries(this), 10..2000) {
+        numberRow(getStringIfKorean("캐시 최대 항목 수", "Cache max entries"), BuildToolsConfig.analysisCacheMaxEntries(this), 10..2000) {
             BuildToolsConfig.setAnalysisCacheMaxEntries(this, it)
         }
-        numberRowRow("Clang timeout (ms)", BuildToolsConfig.clangTimeoutMs(this).toInt(), 1000..60000) {
+        numberRowRow(getStringIfKorean("Clang 타임아웃 (ms)", "Clang timeout (ms)"), BuildToolsConfig.clangTimeoutMs(this).toInt(), 1000..60000) {
             BuildToolsConfig.setClangTimeoutMs(this, it.toLong())
         }
-        numberRowRow("Clangd timeout (ms)", BuildToolsConfig.clangdTimeoutMs(this).toInt(), 1000..30000) {
+        numberRowRow(getStringIfKorean("Clangd 타임아웃 (ms)", "Clangd timeout (ms)"), BuildToolsConfig.clangdTimeoutMs(this).toInt(), 1000..30000) {
             BuildToolsConfig.setClangdTimeoutMs(this, it.toLong())
         }
-        button("Reset Analysis to Defaults") { BuildToolsConfig.resetAnalysisDefaults(this); render() }
+        button(getStringIfKorean("분석 설정을 기본값으로 초기화", "Reset Analysis to Defaults")) { BuildToolsConfig.resetAnalysisDefaults(this); render() }
 
         gap()
 
         // ── Shell / Build Limits ───────────────────────────────────────
-        section("SHELL / BUILD LIMITS")
-        numberRowRow("Shell timeout (ms)", BuildToolsConfig.shellDefaultTimeoutMs(this).toInt(), 60000..7200000) {
+        section(getStringIfKorean("셸 / 빌드 제한", "SHELL / BUILD LIMITS"))
+        numberRowRow(getStringIfKorean("셸 타임아웃 (ms)", "Shell timeout (ms)"), BuildToolsConfig.shellDefaultTimeoutMs(this).toInt(), 60000..7200000) {
             BuildToolsConfig.setShellDefaultTimeoutMs(this, it.toLong())
         }
-        numberRow("Max output lines", BuildToolsConfig.shellMaxOutputLines(this), 500..50000) {
+        numberRow(getStringIfKorean("최대 출력 줄 수", "Max output lines"), BuildToolsConfig.shellMaxOutputLines(this), 500..50000) {
             BuildToolsConfig.setShellMaxOutputLines(this, it)
         }
-        numberRow("Max captured chars", BuildToolsConfig.buildMaxCapturedChars(this), 100000..10000000) {
+        numberRow(getStringIfKorean("최대 캡처 문자 수", "Max captured chars"), BuildToolsConfig.buildMaxCapturedChars(this), 100000..10000000) {
             BuildToolsConfig.setBuildMaxCapturedChars(this, it)
         }
-        numberRowRow("Failure cooldown (ms)", BuildToolsConfig.buildFailureCooldownMs(this).toInt(), 5000..300000) {
+        numberRowRow(getStringIfKorean("실패 쿨다운 (ms)", "Failure cooldown (ms)"), BuildToolsConfig.buildFailureCooldownMs(this).toInt(), 5000..300000) {
             BuildToolsConfig.setBuildFailureCooldownMs(this, it.toLong())
         }
-        button("Reset Shell to Defaults") { BuildToolsConfig.resetShellDefaults(this); render() }
+        button(getStringIfKorean("셸을 기본값으로 초기화", "Reset Shell to Defaults")) { BuildToolsConfig.resetShellDefaults(this); render() }
 
         gap()
 
         // ── Memory / Layout Preview ────────────────────────────────────
-        section("MEMORY / LAYOUT PREVIEW")
-        numberRowRow("Monitor interval (ms)", BuildToolsConfig.memoryMonitorIntervalMs(this).toInt(), 5000..120000) {
+        section(getStringIfKorean("메모리 / 레이아웃 미리보기", "MEMORY / LAYOUT PREVIEW"))
+        numberRowRow(getStringIfKorean("모니터링 간격 (ms)", "Monitor interval (ms)"), BuildToolsConfig.memoryMonitorIntervalMs(this).toInt(), 5000..120000) {
             BuildToolsConfig.setMemoryMonitorIntervalMs(this, it.toLong())
         }
-        numberRowRow("Heap pressure threshold", (BuildToolsConfig.memoryHeapPressureThreshold(this) * 100).toInt(), 50..98) {
+        numberRowRow(getStringIfKorean("힙 압박 임계값", "Heap pressure threshold"), (BuildToolsConfig.memoryHeapPressureThreshold(this) * 100).toInt(), 50..98) {
             BuildToolsConfig.setMemoryHeapPressureThreshold(this, it / 100f)
         }
-        numberRow("Layout preview heap (MB)", BuildToolsConfig.layoutPreviewHeapMb(this), 128..2048) {
+        numberRow(getStringIfKorean("레이아웃 미리보기 힙 (MB)", "Layout preview heap (MB)"), BuildToolsConfig.layoutPreviewHeapMb(this), 128..2048) {
             BuildToolsConfig.setLayoutPreviewHeapMb(this, it)
         }
-        numberRowRow("Layout preview timeout (ms)", BuildToolsConfig.layoutPreviewTimeoutMs(this).toInt(), 3000..60000) {
+        numberRowRow(getStringIfKorean("레이아웃 미리보기 타임아웃 (ms)", "Layout preview timeout (ms)"), BuildToolsConfig.layoutPreviewTimeoutMs(this).toInt(), 3000..60000) {
             BuildToolsConfig.setLayoutPreviewTimeoutMs(this, it.toLong())
         }
-        button("Reset Memory to Defaults") { BuildToolsConfig.resetMemoryDefaults(this); render() }
+        button(getStringIfKorean("메모리를 기본값으로 초기화", "Reset Memory to Defaults")) { BuildToolsConfig.resetMemoryDefaults(this); render() }
 
         gap(24)
-        buttonDanger("Reset ALL to Defaults") {
+        buttonDanger(getStringIfKorean("모두 기본값으로 초기화", "Reset ALL to Defaults")) {
             AlertDialog.Builder(this)
-                .setTitle("Reset all build options?")
-                .setMessage("This will restore every option to its default value.")
-                .setPositiveButton("Reset") { _, _ -> BuildToolsConfig.resetAll(this); render() }
-                .setNegativeButton("Cancel", null)
+                .setTitle(getStringIfKorean("모든 빌드 옵션을 초기화할까요?", "Reset all build options?"))
+                .setMessage(getStringIfKorean("모든 옵션이 기본값으로 복원됩니다.", "This will restore every option to its default value."))
+                .setPositiveButton(getStringIfKorean("초기화", "Reset")) { _, _ -> BuildToolsConfig.resetAll(this); render() }
+                .setNegativeButton(getStringIfKorean("취소", "Cancel"), null)
                 .show()
         }
 
@@ -479,7 +482,7 @@ class BuildToolsSettingsActivity : AppCompatActivity() {
             layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
         })
         val displayText = TextView(this).apply {
-            text = current.ifBlank { "(default)" }
+            text = current.ifBlank { getStringIfKorean("(기본값)", "(default)") }
             setTextColor(StudioUi.color(StudioUi.Text))
             textSize = 14f
             typeface = Typeface.MONOSPACE
@@ -491,15 +494,15 @@ class BuildToolsSettingsActivity : AppCompatActivity() {
             layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT)
         }
         displayText.setOnClickListener {
-            val displayLabels = options.map { if (it.isBlank()) "(default)" else it }
+            val displayLabels = options.map { if (it.isBlank()) getStringIfKorean("(기본값)", "(default)") else it }
             AlertDialog.Builder(this)
                 .setTitle(label)
                 .setItems(displayLabels.toTypedArray()) { _, which ->
                     val selected = options[which]
                     onSelect(selected)
-                    displayText.text = selected.ifBlank { "(default)" }
+                    displayText.text = selected.ifBlank { getStringIfKorean("(기본값)", "(default)") }
                 }
-                .setNegativeButton("Cancel", null)
+                .setNegativeButton(getStringIfKorean("취소", "Cancel"), null)
                 .show()
         }
         row.addView(displayText)
@@ -595,7 +598,10 @@ class BuildToolsSettingsActivity : AppCompatActivity() {
         } catch (_: Exception) {
             "unknown"
         }
-        return "Daemon: ${if (enabled) "ENABLED" else "DISABLED"} | PID: $gradleDaemonPidCache"
+        return getStringIfKorean(
+            "데몬: ${if (enabled) "사용" else "사용 안 함"} | PID: $gradleDaemonPidCache",
+            "Daemon: ${if (enabled) "ENABLED" else "DISABLED"} | PID: $gradleDaemonPidCache",
+        )
     }
 
     /** Explicit Gradle Daemon stop (equivalent of `gradlew --stop`). */

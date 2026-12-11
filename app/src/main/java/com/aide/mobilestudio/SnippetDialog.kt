@@ -77,6 +77,46 @@ object SnippetDialog {
         Snippet("try", "try/catch", "try {\n    \$CURSOR\n} catch (e: Exception) {\n    e.printStackTrace()\n}\n")
     )
 
+    /** Korean text for the snippet descriptions shown in the picker. */
+    private val snippetDetailKo = mapOf(
+        "Kotlin class" to "Kotlin 클래스",
+        "Kotlin data class" to "Kotlin 데이터 클래스",
+        "Kotlin function" to "Kotlin 함수",
+        "private function" to "private 함수",
+        "override function" to "override 함수",
+        "immutable property" to "읽기 전용 프로퍼티 (val)",
+        "mutable property" to "변경 가능 프로퍼티 (var)",
+        "if statement" to "if 문",
+        "if/else" to "if/else",
+        "when statement" to "when 문",
+        "for loop" to "for 루프",
+        "while loop" to "while 루프",
+        "try/catch" to "try/catch",
+        "lambda expression" to "람다 식",
+        "@Composable" to "@Composable",
+        "Compose state" to "Compose 상태",
+        "Compose list" to "Compose 목록",
+        "run on UI thread" to "UI 스레드에서 실행",
+        "Gradle task" to "Gradle 작업",
+        "Java class" to "Java 클래스",
+        "Java method" to "Java 메서드",
+        "main method" to "main 메서드",
+        "enhanced for" to "확장 for 루프",
+        "object creation" to "객체 생성",
+        "print line" to "print 문",
+        "text view" to "텍스트 뷰",
+        "button" to "버튼",
+        "vertical" to "세로",
+        "image" to "이미지",
+        "recycler" to "리사이클러",
+        "constraint" to "컨스트레인트",
+        "heading" to "제목",
+        "code block" to "코드 블록",
+        "link" to "링크",
+        "list" to "목록",
+        "blockquote" to "인용 블록"
+    )
+
     /**
      * Collect the snippets for the given file extension.
      */
@@ -114,7 +154,7 @@ object SnippetDialog {
             setPadding(dp(context, 14), dp(context, 10), dp(context, 14), dp(context, 10))
         }
         val search = EditText(context).apply {
-            hint = "Filter snippets..."
+            hint = context.getStringIfKorean("스니펫 필터...", "Filter snippets...")
             textSize = 13f
             setSingleLine(true)
             setTextColor(StudioUi.palette.text)
@@ -160,7 +200,7 @@ object SnippetDialog {
                     }
                     row.addView(title, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
                     val detail = TextView(context).apply {
-                        text = snip.detail
+                        text = context.getStringIfKorean(snippetDetailKo[snip.detail] ?: snip.detail, snip.detail)
                         textSize = 11f
                         typeface = Typeface.MONOSPACE
                         setTextColor(StudioUi.color(StudioUi.TextSoft))
@@ -182,9 +222,9 @@ object SnippetDialog {
         render("")
 
         android.app.AlertDialog.Builder(context)
-            .setTitle("Insert Snippet")
+            .setTitle(context.getStringIfKorean("스니펫 삽입", "Insert Snippet"))
             .setView(root)
-            .setNegativeButton("Close", null)
+            .setNegativeButton(context.getStringIfKorean("닫기", "Close"), null)
             .show()
     }
 

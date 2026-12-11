@@ -74,7 +74,7 @@ object MobileStudioCrashGuard {
                             ErrorLogDialog.show(
                                 activity,
                                 if (isKo) "앱 복구됨" else "App Recovered",
-                                "MobileStudio recovered from an error. Crash log saved."
+                                application.getStringIfKorean("MobileStudio에서 오류를 복구했습니다. 크래시 로그가 저장되었습니다.", "MobileStudio recovered from an error. Crash log saved.")
                             )
                         }
                     }
@@ -168,7 +168,7 @@ object MobileStudioCrashGuard {
     inline fun safe(context: Context, label: String, block: () -> Unit) {
         runCatching(block).onFailure { throwable ->
             writeCrash(context, label, throwable)
-            toast(context, "Action failed safely: $label")
+            toast(context, context.getStringIfKorean("작업 실패(안전하게 처리됨): $label", "Action failed safely: $label"))
         }
     }
 
@@ -281,9 +281,9 @@ object MobileStudioCrashGuard {
         val logs = getCrashLogs(activity)
         if (logs.isEmpty()) {
             android.app.AlertDialog.Builder(activity)
-                .setTitle("No Crashes Found")
-                .setMessage("No crash logs recorded.")
-                .setPositiveButton("OK", null)
+                .setTitle(activity.getStringIfKorean("크래시 기록 없음", "No Crashes Found"))
+                .setMessage(activity.getStringIfKorean("저장된 크래시 로그가 없습니다.", "No crash logs recorded."))
+                .setPositiveButton(activity.getStringIfKorean("확인", "OK"), null)
                 .show()
             return
         }
@@ -300,7 +300,7 @@ object MobileStudioCrashGuard {
         for ((idx, logFile) in logs.take(5).withIndex()) {
             val content = runCatching { logFile.readText() }.getOrNull() ?: continue
             if (idx > 0) ssb.appendLine()
-            ssb.appendLine("--- Crash Log ${idx + 1}: ${logFile.name} ---")
+            ssb.appendLine(activity.getStringIfKorean("--- 크래시 로그 ${idx + 1}: ${logFile.name} ---", "--- Crash Log ${idx + 1}: ${logFile.name} ---"))
 
             val stackStart = content.indexOf("Stack Trace")
             val traceSection = if (stackStart > 0) content.substring(stackStart) else content
@@ -320,14 +320,14 @@ object MobileStudioCrashGuard {
                         val sourceFile = projectDir?.let { findSourceFile(it, fileName) }
                         ssb.appendLine(trimmed)
                         if (sourceFile != null) {
-                            val spannable = SpannableString("  -> Open $fileName:$lineNum")
+                            val spannable = SpannableString(activity.getStringIfKorean("  -> 열기 $fileName:$lineNum", "  -> Open $fileName:$lineNum"))
                             spannable.setSpan(UnderlineSpan(), 0, spannable.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
                             spannable.setSpan(ForegroundColorSpan(StudioUi.color(StudioUi.ActiveBlue)), 0, spannable.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
                             ssb.append(spannable)
                             ssb.appendLine()
                             clickableSpans.add(sourceFile.absolutePath to lineNum)
                         } else {
-                            ssb.appendLine("  -> (source not found in project)")
+                            ssb.appendLine(activity.getStringIfKorean("  -> (프로젝트에서 소스를 찾을 수 없음)", "  -> (source not found in project)"))
                         }
                     } else {
                         ssb.appendLine(trimmed)
@@ -353,17 +353,17 @@ object MobileStudioCrashGuard {
         }
 
         AlertDialog.Builder(activity)
-            .setTitle("Crash Analyzer")
+            .setTitle(activity.getStringIfKorean("크래시 분석기", "Crash Analyzer"))
             .setView(scroll)
-            .setPositiveButton("Clear Logs") { _, _ ->
+            .setPositiveButton(activity.getStringIfKorean("로그 지우기", "Clear Logs")) { _, _ ->
                 clearCrashLogs(activity)
                 android.app.AlertDialog.Builder(activity)
-                    .setTitle("Cleared")
-                    .setMessage("Crash logs deleted.")
-                    .setPositiveButton("OK", null)
+                    .setTitle(activity.getStringIfKorean("완료", "Cleared"))
+                    .setMessage(activity.getStringIfKorean("크래시 로그를 삭제했습니다.", "Crash logs deleted."))
+                    .setPositiveButton(activity.getStringIfKorean("확인", "OK"), null)
                     .show()
             }
-            .setNeutralButton("Send to AI") { _, _ ->
+            .setNeutralButton(activity.getStringIfKorean("AI에게 보내기", "Send to AI")) { _, _ ->
                 // Send crash log to AI agent
                 val crashText = runCatching {
                     val logFile = logs.firstOrNull() ?: return@setNeutralButton
@@ -373,7 +373,7 @@ object MobileStudioCrashGuard {
                 val mainActivity = activity as? com.aide.mobilestudio.MainActivity
                 mainActivity?.sendCrashToAI(crashText)
             }
-            .setNegativeButton("Close", null)
+            .setNegativeButton(activity.getStringIfKorean("닫기", "Close"), null)
             .show()
     }
 

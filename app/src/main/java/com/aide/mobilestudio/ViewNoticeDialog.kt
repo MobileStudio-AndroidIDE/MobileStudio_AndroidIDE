@@ -60,7 +60,7 @@ object VersionNoticeDialog {
     private const val PREFS        = "ms_version_notice"
     private const val KEY_HIDE_UNTIL = "hide_until"
     private const val ASSET_FILE   = "MobileStudioVersion.txt"
-    private const val VERSION_NAME = "26.11.12  ·  Magnolia🌸"
+    private const val VERSION_NAME = "26.12.10  ·  Magnolia🌸"
     
     fun showIfNeeded(context: Context) {
         val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
@@ -350,21 +350,35 @@ object VersionNoticeDialog {
     
     private fun defaultContent() = """
 <Korean>
-## 26.11.12 Magnolia🌸
+## 26.12.10 Magnolia🌸
 
-**MobileStudio 26.11.12 Magnolia🌸**
+**MobileStudio 26.12.10 Magnolia🌸** 업데이트 소식입니다.
 
-### IDE 셸 개선 (신규)
+### 이번 업데이트의 핵심 (신규)
+
+- **셸 메시지 번역 (신규)** 우분투처럼 터미널 메시지가 모국어로 표시됩니다. "No such file or directory" → "그런 파일이나 디렉터리가 없습니다", "died" → "죽음", "Permission denied" → "권한이 거부되었습니다" 등 (설정 → 터미널에서 끌 수 있음)
+- **/명령 자동완성 (OpenCode 방식)** `/s`를 입력하면 `/sessions` 제안이 뜨고, 클릭하면 입력창에 채워집니다. `/agents`(에이전트 전환), `/compact`(대화 압축)도 추가
+- **AI 서브에이전트·모델 위임** AI가 `task`/`delegate` 도구로 작업을 다른 에이전트에게 위임하고, 로컬 모델과 API 모델 중 최적 모델을 골라 병렬 실행합니다 (의존성·백그라운드·재개 지원)
+- **광고 복원** 인하우스 광고를 전부 닫아도 배너 자리에 "광고 숨김 중 — 탭하면 다시 표시" 한 줄이 남아 원클릭 복원됩니다
+- **대규모 다국어 확대** 파일 매니저·설정 전체 페이지·레거시 다이얼로그·런타임 메시지까지 번역 — 35개 언어 지원
+
+### 안정성 수정
+
+- **드로어 크래시 수정** 프로젝트 선택 시 발생하던 `No drawer view found with gravity LEFT` 크래시 해결
+- **AI 명령 실행 프리즈 제거** bash·gradle·python·logcat·git·UI 조작 도구가 백그라운드 스레드에서 실행되어 UI가 멈추지 않고, 도구 카드에 "명령 실행 중…" 표시
+- **터미널 실행 표시** Enter·붙여넣기로 명령을 보내도 "명령 실행 중…" 오버레이가 표시됩니다
+- **설정 중첩 스크롤 크래시 수정** 애널리틱스 동의 화면의 infinity height 크래시 해결
+- **단위 테스트 컴파일 오류 수정** 애널리틱스·터미널 회귀 테스트 복구
+
+### IDE 셸 개선
 
 - **새 프로젝트 생성** 완전한 Android 프로젝트 자동 생성 (Gradle wrapper · Manifest · MainActivity · res)
-- **Kotlin 새 프로젝트** "Hello, MobileStudio" 텍스트가 표시되는 MainActivity 자동 생성 및 열기
 - **실행 파이프라인** 빌드 → APK 설치 → 앱 실행, 빌드 중지/재빌드/정리 지원
+- **빌드 버튼 롱프레스** Gradle 옵션 선택, 기본 `--stacktrace` 제거로 로그 깔끔해짐
 - **Command Palette** Ctrl+Shift+P 로 모든 명령 검색, 키보드 단축키 지원
 - **로그캣 탭** 실제 logcat 출력, 레벨 필터/일시정지/복사
 - **상태바** Ln/Col · 언어 · 인코딩 · Git 브랜치 · 기기 표시
 - **테마** Light/Dracula/Monokai/Nord 등 선택 시 전체 UI 즉시 반영
-- **애니메이션** 드로어 · 하단 패널 · 오버레이 전환 애니메이션
-- **AGP Upgrade Assistant** 분석/계획/실행/롤백 실제 동작 UI
 
 ### 빌드 환경
 
@@ -380,13 +394,13 @@ object VersionNoticeDialog {
 - **JDK 17 (LTS)** Android 개발을 위한 가장 안정적인 버전
 - **JDK 21** Gradle 8.5+ 권장 버전. 다운로드 및 실행 오류 해결됨.
 - **JDK 22** 최신 Java 기능 지원
-- **표준 glibc 통합** OpenCode 호환성 및 실행 안정성 대폭 향상 (aarch64 표준 빌드)
+- **표준 glibc 통합** 자체 AI 엔진 호환성 및 실행 안정성 대폭 향상 (aarch64 표준 빌드)
 - **Fork Loader** 최신 Android에서 JDK 도구(javac 등) 실행 안정성 강화
 
 ### AI 코딩 및 터미널
 
-- **OpenCode AI** 온디바이스 코딩 도우미. "Permission denied" 오류 해결.
-- **터미널 개선** `clear` 명령 지원 및 엔터 키로 명령 실행 가능.
+- **MobileStudio AI (자체 엔진)** 온디바이스 코딩 도우미. "Permission denied" 오류 해결.
+- **터미널 개선** `clear` 명령 지원, 터미널에 직접 입력, 셸 직접 입력 IME 호환
 
 ### 시각적 도구
 
@@ -395,21 +409,35 @@ object VersionNoticeDialog {
 - **영역 제한** 컴포넌트가 가상 화면 밖으로 나가지 않도록 자동 조절됩니다.
 </Korean>
 <English>
-## 26.11.12 Magnolia🌸
+## 26.12.10 Magnolia🌸
 
-**MobileStudio 26.11.12 Magnolia🌸** - Advanced Android IDE.
+**MobileStudio 26.12.10 Magnolia🌸** release notes.
 
-### IDE Shell Improvements (New)
+### Highlights of this update (new)
+
+- **Shell message translation (new)** Ubuntu-style terminal messages in your language: "No such file or directory", "died", "Permission denied" and more are translated (Settings → Terminal to turn off)
+- **/ command autocomplete (OpenCode-style)** typing `/s` suggests `/sessions`; tapping fills the composer. New `/agents` and `/compact` commands
+- **AI subagents & model delegation** the AI hands work to subagents via `task`/`delegate`, picking the best local or API model and running tasks in parallel (dependencies, background, resume)
+- **Ad restore** after dismissing every house ad, a quiet "Ads hidden — tap to restore" row stays in place
+- **Major localization expansion** file manager, all settings pages, legacy dialogs and runtime messages — 35 languages
+
+### Stability fixes
+
+- **Drawer crash fixed** `No drawer view found with gravity LEFT` when selecting a project
+- **AI tool execution no longer freezes the UI** bash, gradle, python, logcat, git and UI-control tools run off the main thread with a "running command…" label
+- **Terminal running indicator** commands sent via Enter or paste show a "Running command…" overlay
+- **Nested scroll crash fixed** analytics consent page infinity-height crash
+- **Unit test compile errors fixed** analytics and terminal regression tests restored
+
+### IDE Shell Improvements
 
 - **New Project** Creates a complete Android project (Gradle wrapper, Manifest, MainActivity, res)
-- **Kotlin projects** Auto-generate and open a MainActivity showing "Hello, MobileStudio"
 - **Run pipeline** Build -> install APK -> launch app, with stop/rebuild/clean
+- **Build button long-press** choose Gradle options; default `--stacktrace` removed for cleaner logs
 - **Command Palette** Ctrl+Shift+P to search all commands, keyboard shortcuts
 - **Logcat tab** Real logcat output with level filters, pause and copy
 - **Status bar** Ln/Col, language, encoding, Git branch and device
 - **Themes** Light/Dracula/Monokai/Nord applied instantly across the UI
-- **Animations** Drawer, bottom panel and overlay transitions
-- **AGP Upgrade Assistant** Real analyze/plan/execute/rollback UI
 
 ### Build System
 
@@ -425,13 +453,13 @@ object VersionNoticeDialog {
 - **JDK 17 (LTS)** Most stable version for Android development.
 - **JDK 21** Recommended for Gradle 8.5+. Fixed download and compatibility issues.
 - **JDK 22** Latest Java features available.
-- **Standard glibc Integration** Enhanced compatibility and stability for OpenCode (Standard aarch64 build).
+- **Standard glibc Integration** Enhanced compatibility and stability for the built-in AI engine (Standard aarch64 build).
 - **Fork Loader** Enhanced stability for JDK tools (javac, etc.) on modern Android.
 
 ### AI & Terminal
 
-- **OpenCode AI** On-device coding helper. Fixed "Permission denied" errors.
-- **Terminal Integration** Now supports the `clear` command and Enter key execution.
+- **MobileStudio AI (built-in engine)** On-device coding helper. Fixed "Permission denied" errors.
+- **Terminal Integration** `clear` support, direct terminal input and IME-compatible shell typing.
 
 ### Visual Tools
 
@@ -439,5 +467,5 @@ object VersionNoticeDialog {
 - **Live Preview** Real-time XML rendering with auto-save and boundary clamping.
 - **Safety Clamping** Components stay safely inside the virtual screen.
 </English>
-    """.trimIndent()
+""".trimIndent()
 }

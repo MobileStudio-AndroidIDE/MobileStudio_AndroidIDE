@@ -20,7 +20,7 @@ android {
         multiDexEnabled = true
         missingDimensionStrategy("products", "editor")
         manifestPlaceholders["godotLibraryVersion"] = "4.7.2.stable"
-        resConfigs("en", "ko", "ja", "b+zh+Hans", "b+zh+Hant", "ar", "fr", "de", "it", "pt", "ru", "es")
+        androidResources.localeFilters += listOf("en", "ko", "ja", "b+zh+Hans", "b+zh+Hant", "ar", "fr", "de", "it", "pt", "ru", "es")
 
         ndk {
             abiFilters += listOf("arm64-v8a")
@@ -34,7 +34,7 @@ android {
         }
     }
 
-    flavorDimensions += "products"
+    flavorDimensions += listOf("products", "bundle")
     productFlavors {
         create("editor") {
             dimension = "products"
@@ -43,6 +43,44 @@ android {
         create("python") {
             dimension = "products"
             applicationId = "com.aide.mobilestudio.python"
+        }
+        create("full") {
+            dimension = "bundle"
+            isDefault = true
+            buildConfigField("boolean", "OPTIONAL_LAYOUTLIB", "false")
+            buildConfigField("boolean", "OPTIONAL_SCIENCE", "false")
+        }
+        create("lite") {
+            dimension = "bundle"
+            applicationIdSuffix = ".lite"
+            versionNameSuffix = "-lite"
+            buildConfigField("boolean", "OPTIONAL_LAYOUTLIB", "true")
+            buildConfigField("boolean", "OPTIONAL_SCIENCE", "true")
+        }
+    }
+
+    sourceSets {
+        // LayoutLib belongs only to the full bundle. Lite uses LayoutLibImporter
+        // (official runtime download/import) and no longer carries the 60MB asset tree.
+        getByName("full") {
+            assets.srcDir("src/full/assets")
+        }
+    }
+
+    androidComponents {
+        onVariants { variant ->
+            println("DEBUG VARIANT name=${'$'}{variant.name} flavor=${'$'}{variant.flavorName} buildType=${'$'}{variant.buildType} flavors=${'$'}{variant.productFlavors}")
+            // Science native wheels are an optional Python payload. Keep them
+            // out of editor* and pythonLite, while pythonFull remains complete.
+            // NOTE: variant.name includes the build type (e.g. "pythonFullDebug").
+            if (variant.name.startsWith("pythonFull")) {
+                variant.sources.jniLibs?.addStaticSourceDirectory(
+                    layout.projectDirectory.dir("src/python-science/jniLibs").asFile.absolutePath,
+                )
+                variant.sources.assets?.addStaticSourceDirectory(
+                    layout.projectDirectory.dir("src/python-science/assets").asFile.absolutePath,
+                )
+            }
         }
     }
 

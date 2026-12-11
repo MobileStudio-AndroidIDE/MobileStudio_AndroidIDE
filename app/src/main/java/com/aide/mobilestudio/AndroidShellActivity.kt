@@ -97,10 +97,10 @@ class AndroidShellActivity : AppCompatActivity() {
                 override fun handleOnBackPressed() {
                     if (EditorSettings.terminalConfirmExit(this@AndroidShellActivity) && runningState) {
                         AlertDialog.Builder(this@AndroidShellActivity)
-                            .setTitle("Exit terminal?")
-                            .setMessage("A command is still running. Stop it and exit?")
-                            .setPositiveButton("Exit") { _, _ -> finish() }
-                            .setNegativeButton("Stay", null)
+                            .setTitle(getStringIfKorean("터미널을 종료할까요?", "Exit terminal?"))
+                            .setMessage(getStringIfKorean("명령이 아직 실행 중입니다. 중지하고 종료할까요?", "A command is still running. Stop it and exit?"))
+                            .setPositiveButton(getStringIfKorean("종료", "Exit")) { _, _ -> finish() }
+                            .setNegativeButton(getStringIfKorean("유지", "Stay"), null)
                             .show()
                     } else {
                         finish()
@@ -842,7 +842,7 @@ private fun AndroidShellScreen(
     }
 
     IdeMainLayout(
-        title = "Android Shell",
+        title = context.getStringIfKorean("Android 쉘", "Android Shell"),
         subtitle = cwd,
         subtitleMono = true,
         showBack = true,
@@ -851,28 +851,28 @@ private fun AndroidShellScreen(
             IdeDrawerMenu(
                 listOf(
                     IdeMenuGroup(
-                        "Shell",
+                        context.getStringIfKorean("쉘", "Shell"),
                         listOf(
                             if (running) {
-                                IdeMenuItem("Stop", danger = true, onClick = { onStop() })
+                                IdeMenuItem(context.getStringIfKorean("중지", "Stop"), danger = true, onClick = { onStop() })
                             } else {
-                                IdeMenuItem("Run", onClick = { onRun() })
+                                IdeMenuItem(context.getStringIfKorean("실행", "Run"), onClick = { onRun() })
                             },
-                            IdeMenuItem("Clear output", onClick = { onClear() }),
-                            IdeMenuItem("Ask AI", onClick = { onAskAi() }),
-                            IdeMenuItem("Close", onClick = { onFinish() }),
+                            IdeMenuItem(context.getStringIfKorean("출력 지우기", "Clear output"), onClick = { onClear() }),
+                            IdeMenuItem(context.getStringIfKorean("AI에게 묻기", "Ask AI"), onClick = { onAskAi() }),
+                            IdeMenuItem(context.getStringIfKorean("닫기", "Close"), onClick = { onFinish() }),
                         ),
                     ),
                 ),
             )
         },
         topActions = {
-            IdeAction(text = "Clear", onClick = onClear)
+            IdeAction(text = context.getStringIfKorean("지우기", "Clear"), onClick = onClear)
         },
         secondaryActions = {
             if (running) {
                 IdeAction(
-                    text = "Stop",
+                    text = context.getStringIfKorean("중지", "Stop"),
                     onClick = onStop,
                     danger = true,
                     iconRes = R.drawable.ic_ide_stop,
@@ -880,14 +880,14 @@ private fun AndroidShellScreen(
                 )
             } else {
                 IdeAction(
-                    text = "Run",
+                    text = context.getStringIfKorean("실행", "Run"),
                     onClick = onRun,
                     primary = true,
                     iconRes = R.drawable.ic_ide_run,
                     iconSize = 14.dp,
                 )
                 Spacer(Modifier.width(4.dp))
-                IdeAction(text = "AI", onClick = onAskAi)
+                IdeAction(text = context.getStringIfKorean("AI", "AI"), onClick = onAskAi)
             }
         },
         statusBar = {
@@ -896,14 +896,14 @@ private fun AndroidShellScreen(
                     IdeDot(if (running) ide.warning else ide.success)
                     Spacer(Modifier.width(6.dp))
                     Text(
-                        if (running) "running…" else "shell ready",
+                        if (running) context.getStringIfKorean("실행 중…", "running…") else context.getStringIfKorean("셸 준비됨", "shell ready"),
                         style = MaterialTheme.typography.bodySmall,
                         color = ide.textSoft,
                         maxLines = 1,
                     )
                 },
                 right = {
-                    Text("${lines.size} lines", style = IdeMono.log, color = ide.muted)
+                    Text(context.getStringIfKorean("${lines.size}줄", "${lines.size} lines"), style = IdeMono.log, color = ide.muted)
                 },
             )
         },

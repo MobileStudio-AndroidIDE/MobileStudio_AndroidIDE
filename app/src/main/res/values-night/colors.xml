@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="ms_dialog_accent">#58A6FF</color>
+    <color name="ms_dialog_cancel">#AAB4C0</color>
+    <color name="ms_dialog_danger">#F85149</color>
+</resources>

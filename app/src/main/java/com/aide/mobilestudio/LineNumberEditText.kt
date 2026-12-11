@@ -737,18 +737,18 @@ class LineNumberEditText @JvmOverloads constructor(
         fun dp(v: Int) = (v * density).toInt()
 
         val findInput = EditText(ctx).apply {
-            hint = "Find"
+            hint = ctx.getStringIfKorean("찾기", "Find")
             setPadding(dp(8), dp(8), dp(8), dp(8))
         }
         val replaceInput = EditText(ctx).apply {
-            hint = "Replace"
+            hint = ctx.getStringIfKorean("바꾸기", "Replace")
             setPadding(dp(8), dp(8), dp(8), dp(8))
         }
         val layout = LinearLayout(ctx).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(16), dp(16), dp(16), dp(16))
             addView(TextView(ctx).apply {
-                text = "Find / Replace"
+                text = ctx.getStringIfKorean("검색 및 교체", "Find / Replace")
                 textSize = 14f
                 setTypeface(null, android.graphics.Typeface.BOLD)
                 setPadding(0, 0, 0, dp(8))
@@ -757,19 +757,19 @@ class LineNumberEditText @JvmOverloads constructor(
             addView(replaceInput)
         }
         AlertDialog.Builder(ctx)
-            .setTitle("Find / Replace")
+            .setTitle(ctx.getStringIfKorean("검색 및 교체", "Find / Replace"))
             .setView(layout)
-            .setPositiveButton("Replace All") { _, _ ->
+            .setPositiveButton(ctx.getStringIfKorean("모두 바꾸기", "Replace All")) { _, _ ->
                 val findText = findInput.text.toString()
                 val replaceText = replaceInput.text.toString()
                 if (findText.isNotBlank()) {
                     val text = this.text.toString()
                     val newText = text.replace(findText, replaceText)
                     this.setText(newText)
-                    Toast.makeText(ctx, "Replaced all occurrences", Toast.LENGTH_SHORT).show()
+                    Toast.makeText(ctx, ctx.getStringIfKorean("모든 항목을 바꿨습니다", "Replaced all occurrences"), Toast.LENGTH_SHORT).show()
                 }
             }
-            .setNegativeButton("Cancel", null)
+            .setNegativeButton(ctx.getStringIfKorean("취소", "Cancel"), null)
             .show()
     }
 
@@ -1222,7 +1222,10 @@ class LineNumberEditText @JvmOverloads constructor(
                 textSize = textSize * 0.8f
             }
             val collapsedCount = end - start + 1
-            val label = "\u25B8  $collapsedCount lines \u2014 tap line ${start + 1} to expand"
+            val label = context.getStringIfKorean(
+                "\u25B8  ${collapsedCount}줄 접힘 \u2014 ${start + 1}번 줄을 눌러 펼치기",
+                "\u25B8  $collapsedCount lines \u2014 tap line ${start + 1} to expand"
+            )
             val textX = scrollX + gutterWidth + 8f
             val mid = (top + bottom) / 2f
             canvas.drawText(label, textX, mid + foldPaint.textSize / 3f, foldPaint)
