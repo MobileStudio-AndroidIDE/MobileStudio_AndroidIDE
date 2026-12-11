@@ -1189,15 +1189,21 @@ object ToolRegistry {
                         if (act == null) {
                             onResult("Diagnostics require the editor (MainActivity) to be open. Project files can still be analyzed with grep/glob.")
                         } else {
-                            try {
-                                kotlinx.coroutines.runBlocking { act.triggerLiveDiagnosticsAndWait()?.join() }
-                                val count = act.getTotalErrorCount()
-                                val text = act.getErrorsAsText()
-                                onResult(if (count <= 0) "No diagnostics (0 errors)."
-                                else "Total errors: $count\n$text")
-                            } catch (e: Exception) {
-                                onResult("Diagnostics failed: ${e.message}")
-                            }
+                            // triggerLiveDiagnosticsAndWait() posts to the
+                            // Main scope; join it from a worker thread (like
+                            // the question/task actions above) so a Main-thread
+                            // caller can never deadlock against itself.
+                            Thread {
+                                try {
+                                    kotlinx.coroutines.runBlocking { act.triggerLiveDiagnosticsAndWait()?.join() }
+                                    val count = act.getTotalErrorCount()
+                                    val text = act.getErrorsAsText()
+                                    onResult(if (count <= 0) "No diagnostics (0 errors)."
+                                    else "Total errors: $count\n$text")
+                                } catch (e: Exception) {
+                                    onResult("Diagnostics failed: ${e.message}")
+                                }
+                            }.start()
                         }
                     }
                     "definition", "references" -> {

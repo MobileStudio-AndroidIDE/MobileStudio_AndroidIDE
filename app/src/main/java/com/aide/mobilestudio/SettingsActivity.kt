@@ -123,6 +123,111 @@ internal class SettingsController(
     private fun loc(en: String, ko: String): String =
         if (AppLanguage.isKorean(host)) ko else AppLanguage.literalOffline(host, en)
 
+    /**
+     * Display-time localization for data-defined labels (keymap menu/action
+     * names, plugin descriptions) that are constructed without a Context.
+     * The underlying English data stays untouched (search still matches it).
+     */
+    private fun keyLoc(en: String): String = loc(
+        en,
+        when (en) {
+            "Files" -> "파일"
+            "Edit" -> "편집"
+            "View" -> "보기"
+            "Move" -> "이동"
+            "Code" -> "코드"
+            "Run" -> "실행"
+            "Tools" -> "도구"
+            "IDE" -> "IDE"
+            "New Project..." -> "새 프로젝트..."
+            "New File..." -> "새 파일..."
+            "New Folder..." -> "새 폴더..."
+            "Open Project..." -> "프로젝트 열기..."
+            "Save" -> "저장"
+            "Save All" -> "모두 저장"
+            "Close Tab" -> "탭 닫기"
+            "Exit" -> "종료"
+            "Undo" -> "실행 취소"
+            "Redo" -> "다시 실행"
+            "Cut" -> "잘라내기"
+            "Copy" -> "복사"
+            "Paste" -> "붙여넣기"
+            "Select All" -> "모두 선택"
+            "Find..." -> "찾기..."
+            "Find/Replace..." -> "찾기/바꾸기..."
+            "Find in Files..." -> "파일에서 찾기..."
+            "Close All Tabs" -> "모든 탭 닫기"
+            "Editor" -> "에디터"
+            "Build Log" -> "빌드 로그"
+            "Terminal" -> "터미널"
+            "Project Files Drawer" -> "프로젝트 파일 서랍"
+            "Next Tab" -> "다음 탭"
+            "Previous Tab" -> "이전 탭"
+            "Go to Line..." -> "줄로 이동..."
+            "Comment / Uncomment" -> "주석 / 주석 해제"
+            "Reformat Code" -> "코드 서식 정리"
+            "Optimize Imports" -> "Import 최적화"
+            "Run 'app'" -> "'app' 실행"
+            "AI Assistant" -> "AI 어시스턴트"
+            "Device Manager" -> "기기 관리자"
+            "SDK Manager" -> "SDK 관리자"
+            "Resource Manager" -> "리소스 관리자"
+            "AGP Upgrade Assistant..." -> "AGP 업그레이드 어시스턴트..."
+            "Android SDK Upgrade Assistant" -> "Android SDK 업그레이드 어시스턴트"
+            "Troubleshoot Device Connections" -> "기기 연결 문제 해결"
+            "App Links Assistant" -> "앱 링크 어시스턴트"
+            "Firebase" -> "Firebase"
+            "Layout Inspector" -> "레이아웃 인스펙터"
+            "Generate Javadoc..." -> "Javadoc 생성..."
+            "Create Command Line Launcher..." -> "명령줄 실행기 만들기..."
+            "Services" -> "서비스"
+            "Markdown" -> "Markdown"
+            "XML Actions" -> "XML 작업"
+            "Cling" -> "Cling"
+            "Groovy Console" -> "Groovy 콘솔"
+            "Kotlin" -> "Kotlin"
+            "Git" -> "Git"
+            "File Manager" -> "파일 관리자"
+            "Download Manager" -> "다운로드 관리자"
+            "Settings..." -> "설정..."
+            "Recent Projects" -> "최근 프로젝트"
+            "Recent Files" -> "최근 파일"
+            "About MobileStudio" -> "MobileStudio 정보"
+            "Language support and compiler integration" -> "언어 지원 및 컴파일러 통합"
+            "Markdown editing and preview" -> "Markdown 편집 및 미리보기"
+            "Mermaid diagram rendering" -> "Mermaid 다이어그램 렌더링"
+            "Version control integration" -> "버전 관리 통합"
+            "Embedded shell" -> "내장 셸"
+            "Device log viewer" -> "기기 로그 뷰어"
+            "View hierarchy inspection" -> "뷰 계층 검사"
+            "Compose @Preview rendering" -> "Compose @Preview 렌더링"
+            "Side-by-side file comparison" -> "나란히 비교하는 파일 비교"
+            "Re-sign, split, merge, and inspect APKs" -> "APK 재서명, 분할, 병합 및 검사"
+            "Browse .zip and .tar.gz archives" -> ".zip 및 .tar.gz 아카이브 탐색"
+            "Gradle build integration" -> "Gradle 빌드 통합"
+            "SDK, NDK, and CMake management" -> "SDK, NDK 및 CMake 관리"
+            "Local AI assistant (llama.cpp engine)" -> "로컬 AI 어시스턴트 (llama.cpp 엔진)"
+            "bundled" -> "번들됨"
+            "Auto" -> "자동"
+            "Default" -> "기본값"
+            "Inline" -> "인라인"
+            "1 second" -> "1초"
+            "3 seconds" -> "3초"
+            "5 seconds" -> "5초"
+            "10 seconds" -> "10초"
+            "Verbose" -> "자세히"
+            "Debug" -> "디버그"
+            "Info" -> "정보"
+            "Warn" -> "경고"
+            "Error" -> "오류"
+            "Dark" -> "다크"
+            "Light" -> "라이트"
+            "Disabled" -> "사용 안 함"
+            "Enabled" -> "사용"
+            else -> en
+        },
+    )
+
     private fun analyticsCategoryLabel(category: AnalyticsCategory): String = loc(
         category.label,
         when (category) {
@@ -688,7 +793,7 @@ internal class SettingsController(
 
                 // ---------------- left: search + tree + help ----------------
                 if (!compact || showTree) Column(Modifier.weight(1f).fillMaxHeight().background(Palette.panel)) {
-                    SearchBox(query, placeholder = "Search settings") { query = it }
+                    SearchBox(query, placeholder = getStringIfKorean("설정 검색", "Search settings")) { query = it }
                     HLine()
                     Column(
                         Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(vertical = 4.dp)
@@ -791,7 +896,7 @@ internal class SettingsController(
     private fun TitleBar(onClose: () -> Unit) {
         Box(Modifier.fillMaxWidth().height(48.dp).background(Palette.titleBar)) {
             Text(
-                "Settings – MobileStudio",
+                getStringIfKorean("설정 – MobileStudio", "Settings – MobileStudio"),
                 color = Palette.titleText,
                 fontSize = 14.sp,
                 modifier = Modifier.align(Alignment.Center),
@@ -971,7 +1076,7 @@ internal class SettingsController(
                 contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
                 shape = RoundedCornerShape(4.dp),
             ) {
-                Text("OK", fontSize = 13.sp, fontWeight = FontWeight.Medium, maxLines = 1)
+                Text(loc("OK", "확인"), fontSize = 13.sp, fontWeight = FontWeight.Medium, maxLines = 1)
             }
             OutlinedButton(
                 onClick = onCancel,
@@ -1497,7 +1602,7 @@ internal class SettingsController(
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Text(
-                            value,
+                            keyLoc(value),
                             color = Palette.text,
                             fontSize = 13.sp,
                             maxLines = 1,
@@ -1510,7 +1615,7 @@ internal class SettingsController(
                     DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
                         options.forEach { opt ->
                             DropdownMenuItem(
-                                text = { Text(opt, fontSize = 13.sp) },
+                                text = { Text(keyLoc(opt), fontSize = 13.sp) },
                                 onClick = {
                                     onChange(opt)
                                     open = false
@@ -1665,21 +1770,21 @@ internal class SettingsController(
                 lineHeight = 20.sp,
                 modifier = Modifier.padding(bottom = 6.dp),
             )
-            SectionRow("Application")
-            InfoRow("Version", version)
-            InfoRow("Package", packageName)
-            SectionRow("Device")
-            InfoRow("Manufacturer", Build.MANUFACTURER ?: "unknown")
-            InfoRow("Model", Build.MODEL ?: "unknown")
-            InfoRow("Android", "${Build.VERSION.RELEASE} (API ${Build.VERSION.SDK_INT})")
-            InfoRow("Primary ABI", abi)
-            SectionRow("Runtime")
-            InfoRow("Max heap", "$heapMb MB")
-            InfoRow("Files directory", filesDir.absolutePath)
-            InfoRow("Cache directory", cacheDir.absolutePath)
-            InfoRow("Toolchain", File(filesDir, "toolchain").absolutePath)
-            InfoRow("Gradle user home", File(filesDir, ".gradle").absolutePath)
-            InfoRow("AI models", File(filesDir, "AI/models").absolutePath)
+            SectionRow(getStringIfKorean("애플리케이션", "Application"))
+            InfoRow(getStringIfKorean("버전", "Version"), version)
+            InfoRow(getStringIfKorean("패키지", "Package"), packageName)
+            SectionRow(getStringIfKorean("기기", "Device"))
+            InfoRow(getStringIfKorean("제조사", "Manufacturer"), Build.MANUFACTURER ?: getStringIfKorean("알 수 없음", "unknown"))
+            InfoRow(getStringIfKorean("모델", "Model"), Build.MODEL ?: getStringIfKorean("알 수 없음", "unknown"))
+            InfoRow(getStringIfKorean("Android", "Android"), "${Build.VERSION.RELEASE} (API ${Build.VERSION.SDK_INT})")
+            InfoRow(getStringIfKorean("기본 ABI", "Primary ABI"), abi)
+            SectionRow(getStringIfKorean("런타임", "Runtime"))
+            InfoRow(getStringIfKorean("최대 힙", "Max heap"), "$heapMb MB")
+            InfoRow(getStringIfKorean("파일 디렉터리", "Files directory"), filesDir.absolutePath)
+            InfoRow(getStringIfKorean("캐시 디렉터리", "Cache directory"), cacheDir.absolutePath)
+            InfoRow(getStringIfKorean("툴체인", "Toolchain"), File(filesDir, "toolchain").absolutePath)
+            InfoRow(getStringIfKorean("Gradle 사용자 홈", "Gradle user home"), File(filesDir, ".gradle").absolutePath)
+            InfoRow(getStringIfKorean("AI 모델", "AI models"), File(filesDir, "AI/models").absolutePath)
         }
     }
 
@@ -1714,20 +1819,20 @@ internal class SettingsController(
         val family = get("font_family", "Monospace")
         val sizeSp = get("font_size", "14sp").removeSuffix("sp").toIntOrNull() ?: 14
         Column(Modifier.fillMaxWidth()) {
-            SectionRow("Editor font")
+            SectionRow(getStringIfKorean("에디터 글꼴", "Editor font"))
             ComboRow(
-                label = "Font family:",
+                label = getStringIfKorean("글꼴:", "Font family:"),
                 options = listOf("Monospace", "Sans-serif", "Serif", "System Default"),
                 value = family,
                 desc = "",
             ) { put("font_family", it) }
             ComboRow(
-                label = "Font size:",
+                label = getStringIfKorean("글꼴 크기:", "Font size:"),
                 options = listOf("10sp", "12sp", "14sp", "16sp", "18sp", "20sp", "24sp"),
                 value = "${sizeSp}sp",
-                desc = "Used by the code editor.",
+                desc = getStringIfKorean("코드 에디터에서 사용합니다.", "Used by the code editor."),
             ) { put("font_size", it) }
-            SectionRow("Preview")
+            SectionRow(getStringIfKorean("미리보기", "Preview"))
             Box(
                 Modifier
                     .fillMaxWidth()
@@ -1765,14 +1870,14 @@ internal class SettingsController(
         val bg = if (light) Color(0xFFFFFFFF) else Color(0xFF2B2B2B)
 
         Column(Modifier.fillMaxWidth()) {
-            SectionRow("Color scheme")
+            SectionRow(getStringIfKorean("색 구성표", "Color scheme"))
             ComboRow(
-                label = "Scheme:",
+                label = getStringIfKorean("구성표:", "Scheme:"),
                 options = listOf("Darcula", "Dark", "Light"),
                 value = scheme,
-                desc = "Applied to the editor highlighting.",
+                desc = getStringIfKorean("에디터 강조 표시에 적용됩니다.", "Applied to the editor highlighting."),
             ) { put("color_scheme", it) }
-            SectionRow("Preview")
+            SectionRow(getStringIfKorean("미리보기", "Preview"))
             Box(
                 Modifier
                     .fillMaxWidth()
@@ -1812,29 +1917,31 @@ internal class SettingsController(
                 g to g.actions.filter {
                     query.isEmpty() ||
                         it.first.lowercase().contains(query) ||
-                        g.menu.lowercase().contains(query)
+                        keyLoc(it.first).lowercase().contains(query) ||
+                        g.menu.lowercase().contains(query) ||
+                        keyLoc(g.menu).lowercase().contains(query)
                 }
             }.filter { it.second.isNotEmpty() }
         }
 
         Column(Modifier.fillMaxWidth()) {
             Text(
-                "Actions from the menu bar and their keyboard shortcuts.",
+                getStringIfKorean("메뉴바의 작업과 키보드 단축키입니다.", "Actions from the menu bar and their keyboard shortcuts."),
                 color = Palette.desc,
                 fontSize = 14.sp,
                 lineHeight = 20.sp,
                 modifier = Modifier.padding(bottom = 10.dp),
             )
-            SearchBox(q, placeholder = "Search actions") { q = it }
+            SearchBox(q, placeholder = getStringIfKorean("작업 검색", "Search actions")) { q = it }
             groups.forEach { (group, actions) ->
-                SectionRow(group.menu)
+                SectionRow(keyLoc(group.menu))
                 actions.forEach { (name, shortcut) ->
                     Row(
                         Modifier.fillMaxWidth().padding(vertical = 4.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Text(
-                            name,
+                            keyLoc(name),
                             color = Palette.text,
                             fontSize = 14.sp,
                             modifier = Modifier.weight(1f),
@@ -1849,7 +1956,7 @@ internal class SettingsController(
                 }
             }
             if (groups.isEmpty()) {
-                NoteRow("No matching actions.")
+                NoteRow(getStringIfKorean("일치하는 작업이 없습니다.", "No matching actions."))
             }
         }
     }
@@ -1884,13 +1991,13 @@ internal class SettingsController(
 
         Column(Modifier.fillMaxWidth()) {
             Text(
-                "Components bundled with this build of MobileStudio.",
+                getStringIfKorean("이 MobileStudio 빌드에 번들된 구성 요소입니다.", "Components bundled with this build of MobileStudio."),
                 color = Palette.desc,
                 fontSize = 14.sp,
                 lineHeight = 20.sp,
                 modifier = Modifier.padding(bottom = 6.dp),
             )
-            SectionRow("Bundled components (${components.size})")
+            SectionRow(getStringIfKorean("번들 구성 요소 (${components.size})", "Bundled components (${components.size})"))
             components.forEach { (name, desc) ->
                 Row(
                     Modifier.fillMaxWidth().padding(vertical = 5.dp),
@@ -1898,11 +2005,11 @@ internal class SettingsController(
                 ) {
                     Column(Modifier.weight(1f)) {
                         Text(name, color = Palette.text, fontSize = 14.sp, fontWeight = FontWeight.Medium)
-                        Text(desc, color = Palette.dimText, fontSize = 12.sp, lineHeight = 16.sp)
+                        Text(keyLoc(desc), color = Palette.dimText, fontSize = 12.sp, lineHeight = 16.sp)
                     }
                     Spacer(Modifier.width(8.dp))
                     Text(
-                        "bundled",
+                        keyLoc("bundled"),
                         color = Palette.dimText,
                         fontSize = 11.sp,
                         modifier = Modifier
@@ -1911,9 +2018,9 @@ internal class SettingsController(
                     )
                 }
             }
-            SectionRow("About")
-            InfoRow("Version", version)
-            InfoRow("Package", packageName)
+            SectionRow(getStringIfKorean("정보", "About"))
+            InfoRow(getStringIfKorean("버전", "Version"), version)
+            InfoRow(getStringIfKorean("패키지", "Package"), packageName)
         }
     }
 
@@ -1971,30 +2078,30 @@ internal class SettingsController(
                 lineHeight = 20.sp,
                 modifier = Modifier.padding(bottom = 6.dp),
             )
-            SectionRow("Git executable")
+            SectionRow(getStringIfKorean("Git 실행 파일", "Git executable"))
             when {
-                !checked -> NoteRow("Searching for Git…")
+                !checked -> NoteRow(getStringIfKorean("Git 찾는 중…", "Searching for Git…"))
                 foundPath == null -> NoteRow(
                     "No Git executable found on this device. Clone, commit, and push are unavailable " +
                         "until Git is installed.",
                 )
                 else -> {
-                    InfoRow("Path", foundPath ?: "")
-                    InfoRow("Version", version.ifBlank { "unknown" })
+                    InfoRow(getStringIfKorean("경로", "Path"), foundPath ?: "")
+                    InfoRow(getStringIfKorean("버전", "Version"), version.ifBlank { getStringIfKorean("알 수 없음", "unknown") })
                 }
             }
-            ActionRow("Refresh") { tick++ }
-            SectionRow("User")
-            InfoRow("User name", get("git_user_name", "(not set)"))
-            InfoRow("User email", get("git_user_email", "(not set)"))
+            ActionRow(getStringIfKorean("새로고침", "Refresh")) { tick++ }
+            SectionRow(getStringIfKorean("사용자", "User"))
+            InfoRow(getStringIfKorean("사용자 이름","User name"), get("git_user_name", "(not set)"))
+            InfoRow(getStringIfKorean("사용자 이메일","User email"), get("git_user_email", "(not set)"))
             FieldRow(
-                label = "Name:",
+                label = getStringIfKorean("이름:", "Name:"),
                 value = get("git_user_name", ""),
                 numeric = false,
                 desc = "",
             ) { put("git_user_name", it) }
             FieldRow(
-                label = "Email:",
+                label = getStringIfKorean("이메일:", "Email:"),
                 value = get("git_user_email", ""),
                 numeric = false,
                 desc = "",
@@ -2056,14 +2163,14 @@ internal class SettingsController(
             )
 
             if (loading) {
-                NoteRow("Loading toolchain…")
+                NoteRow(getStringIfKorean("툴체인 불러오는 중…", "Loading toolchain…"))
             }
 
-            SectionRow("Gradle")
-            InfoRow("Gradle home", gradleHome)
-            InfoRow("Gradle user home", File(filesDir, ".gradle").absolutePath)
+            SectionRow(getStringIfKorean("Gradle", "Gradle"))
+            InfoRow(getStringIfKorean("Gradle 홈","Gradle home"), gradleHome)
+            InfoRow(getStringIfKorean("Gradle 사용자 홈", "Gradle user home"), File(filesDir, ".gradle").absolutePath)
             if (gradleVersions.isEmpty()) {
-                NoteRow("No Gradle distribution installed yet.")
+                NoteRow(getStringIfKorean("아직 설치된 Gradle 배포판이 없습니다.", "No Gradle distribution installed yet."))
             } else {
                 gradleVersions.forEach { v ->
                     SelectRow(
@@ -2086,8 +2193,8 @@ internal class SettingsController(
                 }
             }
 
-            SectionRow("Gradle JVM")
-            InfoRow("JAVA_HOME", jdkHome)
+            SectionRow(getStringIfKorean("Gradle JVM", "Gradle JVM"))
+            InfoRow(getStringIfKorean("JAVA_HOME","JAVA_HOME"), jdkHome)
             if (jdkEntries.isEmpty()) {
                 NoteRow(
                     "No JDK installed. Download one from Tools > Download Manager; installed JDKs " +
@@ -2122,17 +2229,17 @@ internal class SettingsController(
                 }
             }
 
-            SectionRow("JDK Auto-Install Preference")
+            SectionRow(getStringIfKorean("JDK 자동 설치 기본 설정", "JDK Auto-Install Preference"))
             val prefJdk = get("preferred_jdk_major", "0")
             ComboRow(
-                label = "Preferred JDK:",
+                label = getStringIfKorean("선호 JDK:", "Preferred JDK:"),
                 options = listOf("Auto", "JDK 17 (LTS)", "JDK 21 (Latest)"),
                 value = when (prefJdk) {
                     "17" -> "JDK 17 (LTS)"
                     "21" -> "JDK 21 (Latest)"
                     else -> "Auto"
                 },
-                desc = "Which JDK to download when neither 17 nor 21 is installed.",
+                desc = getStringIfKorean("17도 21도 설치되어 있지 않을 때 다운로드할 JDK입니다.", "Which JDK to download when neither 17 nor 21 is installed."),
             ) { selected ->
                 val major = when (selected) {
                     "JDK 17 (LTS)" -> "17"
@@ -2142,54 +2249,54 @@ internal class SettingsController(
                 put("preferred_jdk_major", major)
             }
 
-            SectionRow("Memory")
+            SectionRow(getStringIfKorean("메모리", "Memory"))
             NumberRow(
-                label = "Gradle heap (MB):",
+                label = getStringIfKorean("Gradle 힙 (MB):", "Gradle heap (MB):"),
                 value = btcInt("gradle_heap") { BuildToolsConfig.gradleHeapMb(host) },
             ) { putBtc("gradle_heap", it) }
             NumberRow(
-                label = "Gradle metaspace (MB):",
+                label = getStringIfKorean("Gradle 메타스페이스 (MB):", "Gradle metaspace (MB):"),
                 value = btcInt("gradle_metaspace") { BuildToolsConfig.gradleMetaspaceMb(host) },
             ) { putBtc("gradle_metaspace", it) }
             NumberRow(
-                label = "Kotlin heap (MB):",
+                label = getStringIfKorean("Kotlin 힙 (MB):", "Kotlin heap (MB):"),
                 value = btcInt("kotlin_heap") { BuildToolsConfig.kotlinHeapMb(host) },
             ) { putBtc("kotlin_heap", it) }
             NumberRow(
-                label = "Max worker threads:",
+                label = getStringIfKorean("최대 워커 스레드:", "Max worker threads:"),
                 value = btcInt("max_workers") { BuildToolsConfig.maxWorkers(host) },
             ) { putBtc("max_workers", it) }
 
-            SectionRow("Build")
+            SectionRow(getStringIfKorean("빌드", "Build"))
             CheckRow(
                 checked = btcBool("parallel") { BuildToolsConfig.parallel(host) },
-                label = "Run build in parallel",
-                desc = "Executes independent tasks concurrently.",
+                label = getStringIfKorean("빌드를 병렬로 실행", "Run build in parallel"),
+                desc = getStringIfKorean("독립적인 작업을 동시에 실행합니다.", "Executes independent tasks concurrently."),
             ) { putBtc("parallel", it) }
             CheckRow(
                 checked = btcBool("build_cache") { BuildToolsConfig.buildCache(host) },
-                label = "Enable build cache",
-                desc = "Reuses task outputs between builds.",
+                label = getStringIfKorean("빌드 캐시 사용", "Enable build cache"),
+                desc = getStringIfKorean("빌드 간 작업 출력을 재사용합니다.", "Reuses task outputs between builds."),
             ) { putBtc("build_cache", it) }
             CheckRow(
                 checked = btcBool("daemon") { BuildToolsConfig.daemon(host) },
-                label = "Enable Gradle daemon",
-                desc = "Keeps a long-lived Gradle process for faster builds.",
+                label = getStringIfKorean("Gradle 데몬 사용", "Enable Gradle daemon"),
+                desc = getStringIfKorean("더 빠른 빌드를 위해 Gradle 프로세스를 계속 유지합니다.", "Keeps a long-lived Gradle process for faster builds."),
             ) { putBtc("daemon", it) }
             ComboRow(
-                label = "Console output:",
+                label = getStringIfKorean("콘솔 출력:", "Console output:"),
                 options = listOf("plain", "console", "rich"),
                 value = btcStr("console") { BuildToolsConfig.console(host) },
                 desc = "",
             ) { putBtc("console", it) }
             CheckRow(
                 checked = btcBool("verbose") { BuildToolsConfig.gradleVerbose(host) },
-                label = "Verbose Gradle output",
-                desc = "Prints full Gradle diagnostics to the build log.",
+                label = getStringIfKorean("자세한 Gradle 출력", "Verbose Gradle output"),
+                desc = getStringIfKorean("전체 Gradle 진단을 빌드 로그에 출력합니다.", "Prints full Gradle diagnostics to the build log."),
             ) { putBtc("verbose", it) }
 
-            SectionRow("Advanced")
-            ActionRow("Open advanced Build Tools settings") {
+            SectionRow(getStringIfKorean("고급", "Advanced"))
+            ActionRow(getStringIfKorean("고급 빌드 도구 설정 열기", "Open advanced Build Tools settings")) {
                 BuildToolsSettingsActivity.start(host)
             }
         }
@@ -2261,7 +2368,7 @@ internal class SettingsController(
                         root.walkTopDown().maxDepth(6).forEach { f ->
                             if (found == null && f.isFile && f.name == binary && f.canExecute()) {
                                 found = f
-                                hint = "User-installed"
+                                hint = getStringIfKorean("사용자 설치됨", "User-installed")
                             }
                         }
                     }
@@ -2271,7 +2378,7 @@ internal class SettingsController(
                     val toolFile = ClangToolsDownloader.toolPath(host, toolName)
                     if (toolFile != null) {
                         found = toolFile
-                        hint = "GitHub download"
+                        hint = getStringIfKorean("GitHub 다운로드", "GitHub download")
                     }
                 }
                 // 3. Search in NDK llvm/bin (clang, clang++, clangd, clang-tidy from NDK)
@@ -2282,7 +2389,7 @@ internal class SettingsController(
                         val candidate = File(llvmBin, binary)
                         if (candidate.isFile && candidate.canExecute()) {
                             found = candidate
-                            hint = "NDK: ${ndkDir.name}"
+                            hint = getStringIfKorean("NDK: ${ndkDir.name}", "NDK: ${ndkDir.name}")
                             break
                         }
                         // Also try versioned clang binaries (clang-24, clang-18, etc.)
@@ -2291,7 +2398,7 @@ internal class SettingsController(
                                 val c = File(llvmBin, v)
                                 if (c.isFile && c.canExecute()) {
                                     found = c
-                                    hint = "NDK: ${ndkDir.name}"
+                                    hint = getStringIfKorean("NDK: ${ndkDir.name}", "NDK: ${ndkDir.name}")
                                     break
                                 }
                             }
@@ -2333,21 +2440,21 @@ internal class SettingsController(
                 lineHeight = 20.sp,
                 modifier = Modifier.padding(bottom = 6.dp),
             )
-            SectionRow("Executable")
+            SectionRow(getStringIfKorean("실행 파일", "Executable"))
             when {
-                loading -> NoteRow("Searching toolchain and NDK…")
+                loading -> NoteRow(getStringIfKorean("툴체인 및 NDK 찾는 중…", "Searching toolchain and NDK…"))
                 path == null && toolName == null -> NoteRow(
                     "$title was not found. Install the LLVM or NDK toolchain to use it.",
                 )
                 path == null && toolName != null -> Column {
                     if (releasesLoading) {
-                        NoteRow("Fetching versions from GitHub…")
+                        NoteRow(getStringIfKorean("GitHub에서 버전 가져오는 중…", "Fetching versions from GitHub…"))
                     } else if (releases.isEmpty()) {
                         NoteRow(
                             "$title was not found. No GitHub releases available for $toolName. " +
                             "Add your GitHub token in Settings > Advanced to access private releases.",
                         )
-                        ActionRow("Enter GitHub Token") {
+                        ActionRow(getStringIfKorean("GitHub 토큰 입력", "Enter GitHub Token")) {
                             val input = android.widget.EditText(host)
                             input.setHint("ghp_...")
                             android.app.AlertDialog.Builder(host)
@@ -2393,7 +2500,7 @@ internal class SettingsController(
                         if (selectedRelease != null) {
                             val url = ClangToolsDownloader.findToolUrl(selectedRelease!!, toolName)
                             if (url != null) {
-                                ActionRow("Download $toolName ${selectedRelease!!.tagName}") {
+                                ActionRow(getStringIfKorean("$toolName ${selectedRelease!!.tagName} 다운로드", "Download $toolName ${selectedRelease!!.tagName}")) {
                                     downloadActive = true
                                     downloadResult = null
                                     host.lifecycleScope.launch {
@@ -2409,7 +2516,7 @@ internal class SettingsController(
                                     }
                                 }
                                 if (downloadActive) {
-                                    NoteRow("Downloading $toolName…")
+                                    NoteRow(getStringIfKorean("$toolName 다운로드 중…", "Downloading $toolName…"))
                                 } else if (downloadResult == "success") {
                                     NoteRow("$toolName downloaded successfully!", color = Palette.success)
                                 } else if (downloadResult == "failed") {
@@ -2421,15 +2528,15 @@ internal class SettingsController(
                 }
                 else -> {
                     val p = path ?: ""
-                    InfoRow("Path", p)
+                    InfoRow(getStringIfKorean("경로", "Path"), p)
                     val h = ndkHint
-                    if (h != null) InfoRow("Source", h)
+                    if (h != null) InfoRow(getStringIfKorean("출처", "Source"), h)
                 }
             }
             if (toolName != null && path == null) {
-                ActionRow("Refresh versions") { tick++ }
+                ActionRow(getStringIfKorean("버전 새로고침", "Refresh versions")) { tick++ }
             }
-            ActionRow("Refresh") { tick++ }
+            ActionRow(getStringIfKorean("새로고침", "Refresh")) { tick++ }
         }
     }
 
@@ -2481,18 +2588,18 @@ internal class SettingsController(
             )
 
             if (loading) {
-                NoteRow("Loading SDK…")
+                NoteRow(getStringIfKorean("SDK 불러오는 중…", "Loading SDK…"))
             }
 
-            SectionRow("SDK location")
+            SectionRow(getStringIfKorean("SDK 위치", "SDK location"))
             val sdk = sdkFile
             if (sdk == null) {
                 NoteRow(
                     "Android SDK not found. Install it from Tools > Download Manager or SDK Manager.",
                 )
             } else {
-                InfoRow("Path", sdk.absolutePath)
-                ActionRow("Open SDK folder") {
+                InfoRow(getStringIfKorean("경로", "Path"), sdk.absolutePath)
+                ActionRow(getStringIfKorean("SDK 폴더 열기", "Open SDK folder")) {
                     ToolchainFileExplorerActivity.startAt(
                         host,
                         "Android SDK",
@@ -2501,20 +2608,20 @@ internal class SettingsController(
                 }
             }
 
-            SectionRow("Platforms (${platforms.size})")
-            if (platforms.isEmpty()) NoteRow("No platforms installed.")
+            SectionRow(getStringIfKorean("플랫폼 (${platforms.size})", "Platforms (${platforms.size})"))
+            if (platforms.isEmpty()) NoteRow(getStringIfKorean("설치된 플랫폼이 없습니다.", "No platforms installed."))
             platforms.forEach { InfoRow(it, "platform") }
 
-            SectionRow("Build tools (${buildToolsList.size})")
-            if (buildToolsList.isEmpty()) NoteRow("No build tools installed.")
+            SectionRow(getStringIfKorean("빌드 도구 (${buildToolsList.size})", "Build tools (${buildToolsList.size})"))
+            if (buildToolsList.isEmpty()) NoteRow(getStringIfKorean("설치된 빌드 도구가 없습니다.", "No build tools installed."))
             buildToolsList.forEach { InfoRow(it, "build-tools") }
 
-            SectionRow("Installed packages (${topPackages.size})")
-            if (topPackages.isEmpty()) NoteRow("No packages installed.")
+            SectionRow(getStringIfKorean("설치된 패키지 (${topPackages.size})", "Installed packages (${topPackages.size})"))
+            if (topPackages.isEmpty()) NoteRow(getStringIfKorean("설치된 패키지가 없습니다.", "No packages installed."))
             topPackages.forEach { InfoRow(it, "") }
 
-            SectionRow("NDK (${ndkList.size})")
-            if (ndkList.isEmpty()) NoteRow("No NDK installed.")
+            SectionRow(getStringIfKorean("NDK (${ndkList.size})", "NDK (${ndkList.size})"))
+            if (ndkList.isEmpty()) NoteRow(getStringIfKorean("설치된 NDK가 없습니다.", "No NDK installed."))
             ndkList.forEach { (version, active) ->
                 SelectRow(
                     label = if (active) "$version  (active)" else version,
@@ -2535,8 +2642,8 @@ internal class SettingsController(
                 }
             }
 
-            SectionRow("CMake (${cmakeList.size})")
-            if (cmakeList.isEmpty()) NoteRow("No CMake installed.")
+            SectionRow(getStringIfKorean("CMake (${cmakeList.size})", "CMake (${cmakeList.size})"))
+            if (cmakeList.isEmpty()) NoteRow(getStringIfKorean("설치된 CMake가 없습니다.", "No CMake installed."))
             cmakeList.forEach { (version, active) ->
                 SelectRow(
                     label = if (active) "$version  (active)" else version,
@@ -2557,11 +2664,11 @@ internal class SettingsController(
                 }
             }
 
-            SectionRow("Platform tools")
-            if (adbPath == null) NoteRow("platform-tools not installed (adb missing).")
-            else InfoRow("adb", adbPath ?: "")
+            SectionRow(getStringIfKorean("Platform tools", "Platform tools"))
+            if (adbPath == null) NoteRow(getStringIfKorean("platform-tools가 설치되지 않았습니다 (adb 없음).", "platform-tools not installed (adb missing)."))
+            else InfoRow(getStringIfKorean("adb", "adb"), adbPath ?: "")
 
-            ActionRow("Refresh") { tick++ }
+            ActionRow(getStringIfKorean("새로고침", "Refresh")) { tick++ }
         }
     }
 
@@ -2603,11 +2710,11 @@ internal class SettingsController(
                 lineHeight = 20.sp,
                 modifier = Modifier.padding(bottom = 6.dp),
             )
-            SectionRow("Log files (${logs.size})")
-            if (logs.isEmpty()) NoteRow("No log files yet.")
+            SectionRow(getStringIfKorean("로그 파일 (${logs.size})", "Log files (${logs.size})"))
+            if (logs.isEmpty()) NoteRow(getStringIfKorean("로그 파일이 아직 없습니다.", "No log files yet."))
             logs.forEach { (name, size) -> InfoRow(name, size) }
-            ActionRow("Refresh") { tick++ }
-            ActionRow("Open log directory") {
+            ActionRow(getStringIfKorean("새로고침", "Refresh")) { tick++ }
+            ActionRow(getStringIfKorean("로그 디렉터리 열기", "Open log directory")) {
                 ToolchainFileExplorerActivity.startAt(host, "Logs", filesDir)
             }
             NoteRow(
@@ -2650,17 +2757,17 @@ internal class SettingsController(
         }
 
         Column(Modifier.fillMaxWidth()) {
-            SectionRow("Kotlin compiler")
+            SectionRow(getStringIfKorean("Kotlin 컴파일러", "Kotlin compiler"))
             when {
-                loading -> NoteRow("Loading…")
-                kotlinHome == null -> NoteRow("The Kotlin toolchain is not installed.")
+                loading -> NoteRow(getStringIfKorean("불러오는 중…", "Loading…"))
+                kotlinHome == null -> NoteRow(getStringIfKorean("Kotlin 툴체인이 설치되어 있지 않습니다.", "The Kotlin toolchain is not installed."))
                 else -> {
-                    InfoRow("Home", kotlinHome ?: "")
-                    InfoRow("Version", version.ifBlank { "unknown" })
+                    InfoRow(getStringIfKorean("홈", "Home"), kotlinHome ?: "")
+                    InfoRow(getStringIfKorean("버전", "Version"), version.ifBlank { getStringIfKorean("알 수 없음", "unknown") })
                 }
             }
-            ActionRow("Refresh") { tick++ }
-            ActionRow("Open Kotlin home") {
+            ActionRow(getStringIfKorean("새로고침", "Refresh")) { tick++ }
+            ActionRow(getStringIfKorean("Kotlin 홈 열기", "Open Kotlin home")) {
                 kotlinHome?.let {
                     ToolchainFileExplorerActivity.startAt(
                         host,
@@ -2669,17 +2776,17 @@ internal class SettingsController(
                     )
                 }
             }
-            SectionRow("Compiler memory")
+            SectionRow(getStringIfKorean("컴파일러 메모리", "Compiler memory"))
             NumberRow(
-                label = "Kotlin heap (MB):",
+                label = getStringIfKorean("Kotlin 힙 (MB):", "Kotlin heap (MB):"),
                 value = btcInt("kotlin_heap") { BuildToolsConfig.kotlinHeapMb(host) },
             ) { putBtc("kotlin_heap", it) }
             NumberRow(
-                label = "Kotlin metaspace (MB):",
+                label = getStringIfKorean("Kotlin 메타스페이스 (MB):", "Kotlin metaspace (MB):"),
                 value = btcInt("kotlin_metaspace") { BuildToolsConfig.kotlinMetaspaceMb(host) },
             ) { putBtc("kotlin_metaspace", it) }
             NumberRow(
-                label = "Max worker threads:",
+                label = getStringIfKorean("최대 워커 스레드:", "Max worker threads:"),
                 value = btcInt("max_workers") { BuildToolsConfig.maxWorkers(host) },
             ) { putBtc("max_workers", it) }
         }
@@ -2692,52 +2799,52 @@ internal class SettingsController(
     private fun MarkdownPage() {
         Column(Modifier.fillMaxWidth()) {
             ComboRow(
-                label = "Preview rendering engine:",
+                label = getStringIfKorean("미리보기 렌더링 엔진:", "Preview rendering engine:"),
                 options = listOf("Compose (experimental)", "IntelliJ"),
                 value = get("md_engine", "Compose (experimental)"),
                 desc = "",
             ) { put("md_engine", it) }
             ComboRow(
-                label = "Default layout:",
+                label = getStringIfKorean("기본 레이아웃:", "Default layout:"),
                 options = listOf("Editor and Preview", "Editor only", "Preview only"),
                 value = get("md_layout", "Editor and Preview"),
                 desc = "",
             ) { put("md_layout", it) }
             ComboRow(
-                label = "Preview layout:",
+                label = getStringIfKorean("미리보기 레이아웃:", "Preview layout:"),
                 options = listOf("Split vertically", "Split horizontally"),
                 value = get("md_split", "Split vertically"),
                 desc = "",
             ) { put("md_split", it) }
             ComboRow(
-                label = "Preview font size:",
+                label = getStringIfKorean("미리보기 글꼴 크기:", "Preview font size:"),
                 options = listOf("9", "10", "11", "12", "13", "14", "15", "16", "18", "20", "24"),
                 value = get("md_font_size", "13"),
                 desc = "",
             ) { put("md_font_size", it) }
             CheckRow(
                 checked = getBool("md_sync_scroll", true),
-                label = "Sync scroll in the editor and preview",
+                label = getStringIfKorean("에디터와 미리보기 스크롤 동기화", "Sync scroll in the editor and preview"),
                 desc = "",
             ) { putBool("md_sync_scroll", it) }
             CheckRow(
                 checked = getBool("md_inject_languages", true),
-                label = "Inject languages in code fences",
+                label = getStringIfKorean("코드 펜스 언어 주입", "Inject languages in code fences"),
                 desc = "",
             ) { putBool("md_inject_languages", it) }
             CheckRow(
                 checked = getBool("md_problems_in_fences", true),
-                label = "Show problems in code fences",
+                label = getStringIfKorean("코드 펜스의 문제 표시", "Show problems in code fences"),
                 desc = "",
             ) { putBool("md_problems_in_fences", it) }
             CheckRow(
                 checked = getBool("md_group_same_name", false),
-                label = "Group documents with the same name, but different extensions (.md, .html, .docx, ...)",
+                label = getStringIfKorean("이름은 같고 확장자가 다른 문서(.md, .html, .docx 등)를 그룹으로 묶기", "Group documents with the same name, but different extensions (.md, .html, .docx, ...)"),
                 desc = "",
             ) { putBool("md_group_same_name", it) }
             CheckRow(
                 checked = getBool("md_detect_commands", true),
-                label = "Detect commands that can be run right from Markdown files",
+                label = getStringIfKorean("Markdown 파일에서 바로 실행할 명령 감지", "Detect commands that can be run right from Markdown files"),
                 desc = "",
             ) { putBool("md_detect_commands", it) }
             Text(
@@ -2773,21 +2880,21 @@ internal class SettingsController(
             }
             Collapsible("Custom CSS") {
                 FieldRow(
-                    label = "CSS file path:",
+                    label = getStringIfKorean("CSS 파일 경로:", "CSS file path:"),
                     value = get("md_css_path", ""),
                     numeric = false,
-                    desc = "A CSS file applied to the rendered preview.",
+                    desc = getStringIfKorean("렌더링된 미리보기에 적용되는 CSS 파일입니다.", "A CSS file applied to the rendered preview."),
                 ) { put("md_css_path", it) }
             }
             Collapsible("Pandoc Settings") {
                 FieldRow(
-                    label = "Pandoc executable:",
+                    label = getStringIfKorean("Pandoc 실행 파일:", "Pandoc executable:"),
                     value = get("md_pandoc_path", ""),
                     numeric = false,
-                    desc = "Used to export Markdown to other formats when installed.",
+                    desc = getStringIfKorean("설치되어 있을 때 Markdown을 다른 형식으로 내보내는 데 사용합니다.", "Used to export Markdown to other formats when installed."),
                 ) { put("md_pandoc_path", it) }
                 ComboRow(
-                    label = "Export format:",
+                    label = getStringIfKorean("내보내기 형식:", "Export format:"),
                     options = listOf("HTML", "PDF", "DOCX", "LaTeX"),
                     value = get("md_export_format", "HTML"),
                     desc = "",
@@ -2843,12 +2950,12 @@ internal class SettingsController(
                 modifier = Modifier.padding(bottom = 6.dp),
             )
 
-            SectionRow("Engine")
-            InfoRow("Engine", "llama.cpp")
-            InfoRow("Service", if (serviceOn) "running" else "stopped")
-            InfoRow("Log", logInfo)
+            SectionRow(getStringIfKorean("엔진", "Engine"))
+            InfoRow(getStringIfKorean("엔진", "Engine"), "llama.cpp")
+            InfoRow(getStringIfKorean("서비스", "Service"), if (serviceOn) "running" else "stopped")
+            InfoRow(getStringIfKorean("로그", "Log"), logInfo)
 
-            SectionRow("Background service")
+            SectionRow(getStringIfKorean("백그라운드 서비스", "Background service"))
             ActionRow(if (serviceOn) "Stop background service" else "Start background service") {
                 if (serviceOn) {
                     AIBackgroundService.stopService(host)
@@ -2863,9 +2970,9 @@ internal class SettingsController(
                 "While the service runs, AI commands keep executing when the app is closed.",
             )
 
-            SectionRow("Models (${models.size})")
+            SectionRow(getStringIfKorean("모델 (${models.size})", "Models (${models.size})"))
             if (loading) {
-                NoteRow("Scanning models directory…")
+                NoteRow(getStringIfKorean("모델 디렉터리 스캔 중…", "Scanning models directory…"))
             } else if (models.isEmpty()) {
                 NoteRow(
                     "No .gguf model installed. Download one from the AI workspace's model tab, or " +
@@ -2874,8 +2981,8 @@ internal class SettingsController(
             } else {
                 models.forEach { (name, size) -> InfoRow(name, size) }
             }
-            ActionRow("Refresh") { tick++ }
-            ActionRow("Open models directory") {
+            ActionRow(getStringIfKorean("새로고침", "Refresh")) { tick++ }
+            ActionRow(getStringIfKorean("모델 디렉터리 열기", "Open models directory")) {
                 ToolchainFileExplorerActivity.startAt(
                     host,
                     "AI models",
@@ -2883,22 +2990,22 @@ internal class SettingsController(
                 )
             }
 
-            SectionRow("Workspace")
-            ActionRow("Open AI workspace") {
+            SectionRow(getStringIfKorean("워크스페이스", "Workspace"))
+            ActionRow(getStringIfKorean("AI 워크스페이스 열기", "Open AI workspace")) {
                 AiWorkspaceActivity.start(host, filesDir.absolutePath, null, null)
             }
             FieldRow(
-                label = "Default model:",
+                label = getStringIfKorean("기본 모델:", "Default model:"),
                 value = get("ai_default_model", ""),
                 numeric = false,
-                desc = "Leave empty to use the most recently downloaded model.",
+                desc = getStringIfKorean("비워 두면 가장 최근에 다운로드한 모델을 사용합니다.", "Leave empty to use the most recently downloaded model."),
             ) { put("ai_default_model", it) }
             NumberRow(
-                label = "Context size:",
+                label = getStringIfKorean("컨텍스트 크기:", "Context size:"),
                 value = getInt("ai_context_size", 4096),
             ) { putInt("ai_context_size", it) }
             NumberRow(
-                label = "GPU threads:",
+                label = getStringIfKorean("GPU 스레드:", "GPU threads:"),
                 value = getInt("ai_threads", 4),
             ) { putInt("ai_threads", it) }
         }
@@ -2944,21 +3051,21 @@ internal class SettingsController(
                 modifier = Modifier.padding(bottom = 6.dp),
             )
 
-            SectionRow("adb")
+            SectionRow(getStringIfKorean("adb", "adb"))
             if (adbPath == null) {
                 NoteRow(
                     "platform-tools not installed. Install it from Tools > Download Manager to " +
                         "use devices.",
                 )
             } else {
-                InfoRow("Path", adbPath ?: "")
+                InfoRow(getStringIfKorean("경로", "Path"), adbPath ?: "")
             }
 
-            SectionRow("Connected devices (${devices.size})")
+            SectionRow(getStringIfKorean("연결된 기기 (${devices.size})", "Connected devices (${devices.size})"))
             if (loading) {
-                NoteRow("Querying adb…")
+                NoteRow(getStringIfKorean("adb 조회 중…", "Querying adb…"))
             } else if (devices.isEmpty()) {
-                NoteRow("No devices connected. Enable USB debugging or connect wirelessly.")
+                NoteRow(getStringIfKorean("연결된 기기가 없습니다. USB 디버깅을 켜거나 무선으로 연결하세요.", "No devices connected. Enable USB debugging or connect wirelessly."))
             }
             devices.forEach { d ->
                 Row(
@@ -3001,7 +3108,7 @@ internal class SettingsController(
                             lineHeight = 16.sp,
                         )
                     }
-                    ActionRow("Logcat") {
+                    ActionRow(getStringIfKorean("Logcat", "Logcat")) {
                         LogcatActivity.start(
                             host,
                             d.product.ifBlank { d.model },
@@ -3010,23 +3117,23 @@ internal class SettingsController(
                     }
                 }
             }
-            if (error.isNotBlank()) NoteRow("adb: $error")
-            ActionRow("Refresh") { tick++ }
+            if (error.isNotBlank()) NoteRow(getStringIfKorean("adb: $error", "adb: $error"))
+            ActionRow(getStringIfKorean("새로고침", "Refresh")) { tick++ }
 
-            SectionRow("Wireless debugging")
+            SectionRow(getStringIfKorean("무선 디버깅", "Wireless debugging"))
             FieldRow(
-                label = "Host:",
+                label = getStringIfKorean("호스트:", "Host:"),
                 value = hostAddr,
                 numeric = false,
-                desc = "Device IP address, e.g. 192.168.0.24",
+                desc = getStringIfKorean("기기 IP 주소 (예: 192.168.0.24)", "Device IP address, e.g. 192.168.0.24"),
             ) { hostAddr = it }
             FieldRow(
-                label = "Port:",
+                label = getStringIfKorean("포트:", "Port:"),
                 value = port,
                 numeric = true,
                 desc = "",
             ) { port = it }
-            ActionRow("Connect") {
+            ActionRow(getStringIfKorean("연결", "Connect")) {
                 scope.launch {
                     val targetHost = hostAddr.trim()
                     val targetPort = port.trim().toIntOrNull() ?: 5555
@@ -3045,7 +3152,7 @@ internal class SettingsController(
                     tick++
                 }
             }
-            ActionRow("Open terminal for adb") {
+            ActionRow(getStringIfKorean("adb용 터미널 열기", "Open terminal for adb")) {
                 // Opens the in-IDE bottom-panel terminal under the editor.
                 host.startActivity(
                     android.content.Intent(host, com.aide.mobilestudio.MainActivity::class.java)
@@ -3175,10 +3282,10 @@ internal class SettingsController(
         val sections = remember(rows) { rows.map { it.section }.distinct() }
 
         Column(Modifier.fillMaxWidth()) {
-            SearchBox(query, placeholder = "Search advanced settings") { query = it }
+            SearchBox(query, placeholder = getStringIfKorean("고급 설정 검색", "Search advanced settings")) { query = it }
             CheckRow(
                 checked = modifiedOnly,
-                label = "Show modified only",
+                label = getStringIfKorean("수정된 항목만 표시", "Show modified only"),
                 desc = "",
             ) { modifiedOnly = it }
 
@@ -3203,7 +3310,7 @@ internal class SettingsController(
                     }
                 }
             }
-            if (rows.isEmpty()) NoteRow("No matching settings.")
+            if (rows.isEmpty()) NoteRow(getStringIfKorean("일치하는 설정이 없습니다.", "No matching settings."))
         }
     }
 
@@ -3248,21 +3355,21 @@ internal class SettingsController(
             )
             CheckRow(
                 checked = getBool("backup_enabled", false),
-                label = "Enable backup and sync",
-                desc = "Uploads IDE settings when the app is idle.",
+                label = getStringIfKorean("백업 및 동기화 사용", "Enable backup and sync"),
+                desc = getStringIfKorean("앱이 유휴 상태일 때 IDE 설정을 업로드합니다.", "Uploads IDE settings when the app is idle."),
             ) { putBool("backup_enabled", it) }
             ComboRow(
-                label = "Account:",
+                label = getStringIfKorean("계정:", "Account:"),
                 options = accountOptions,
                 value = savedAccount.ifBlank { accountOptions.first() },
                 desc = if (accounts.isEmpty()) {
                     "No Google account is available on this device. Add one in Android Settings to sync."
                 } else "",
             ) { put("backup_email", it) }
-            SectionRow("Local backup")
-            InfoRow("Preferences file", File(filesDir, "shared_prefs/$PREFS_NAME.xml").absolutePath)
-            ActionRow("Export settings to a file") { showExportSettingsDialog() }
-            ActionRow("Import settings from a file") { showImportSettingsDialog() }
+            SectionRow(getStringIfKorean("로컬 백업", "Local backup"))
+            InfoRow(getStringIfKorean("환경설정 파일", "Preferences file"), File(filesDir, "shared_prefs/$PREFS_NAME.xml").absolutePath)
+            ActionRow(getStringIfKorean("설정을 파일로 내보내기", "Export settings to a file")) { showExportSettingsDialog() }
+            ActionRow(getStringIfKorean("파일에서 설정 가져오기", "Import settings from a file")) { showImportSettingsDialog() }
         }
     }
 
@@ -3276,14 +3383,14 @@ internal class SettingsController(
     private fun SchemasPage() {
         Column(Modifier.fillMaxWidth()) {
             SchemaListEditor(
-                title = "External schemas and DTDs:",
+                title = getStringIfKorean("외부 스키마 및 DTD:", "External schemas and DTDs:"),
                 key = "schemas_external_list",
                 defaults = emptyList(),
                 emptyText = "No external resources",
             )
             Spacer(Modifier.height(18.dp))
             SchemaListEditor(
-                title = "Ignored schemas and DTDs:",
+                title = getStringIfKorean("무시되는 스키마 및 DTD:", "Ignored schemas and DTDs:"),
                 key = "schemas_ignored_list",
                 defaults = listOf(DEFAULT_IGNORED_SCHEMA),
                 emptyText = "No ignored resources",

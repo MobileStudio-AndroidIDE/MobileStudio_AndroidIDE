@@ -22,6 +22,52 @@ class ClangdAnalyzer(private val context: Context) {
     companion object {
         private const val TAG = "ClangdAnalyzer"
         private const val MAX_FILE_SIZE_KB = 500
+
+        /** LSP CompletionItemKind (1-25) → display kind names. */
+        private val KIND_NAMES = mapOf(
+            1 to "text", 2 to "method", 3 to "function", 4 to "constructor",
+            5 to "field", 6 to "variable", 7 to "class", 8 to "interface",
+            9 to "module", 10 to "property", 11 to "unit", 12 to "value",
+            13 to "enum", 14 to "keyword", 15 to "snippet", 16 to "color",
+            17 to "file", 18 to "reference", 19 to "folder", 20 to "enumMember",
+            21 to "constant", 22 to "struct", 23 to "event", 24 to "operator",
+            25 to "typeParameter",
+        )
+
+        /**
+         * Parses an LSP `textDocument/completion` result (either a bare item
+         * array or a CompletionList with `items`). Pure function of the JSON —
+         * unit-testable without a clangd process. [prefix] filters by
+         * case-insensitive label prefix when non-blank.
+         */
+        fun parseCompletionResponse(
+            result: Any?,
+            prefix: String = "",
+        ): List<CompletionItem> {
+            // LSP allows both a bare item array and a CompletionList object.
+            val items = when (result) {
+                is org.json.JSONArray -> result
+                is org.json.JSONObject -> result.optJSONArray("items") ?: return emptyList()
+                else -> return emptyList()
+            }
+            val out = mutableListOf<CompletionItem>()
+            for (i in 0 until items.length()) {
+                val item = items.optJSONObject(i) ?: continue
+                val label = item.optString("label").ifBlank { item.optString("filterText") }
+                if (label.isBlank()) continue
+                if (prefix.isNotBlank() && !label.startsWith(prefix, ignoreCase = true)) continue
+                val insertText = item.optJSONObject("textEdit")?.optString("newText")
+                    ?.ifBlank { null }
+                    ?: item.optString("insertText").ifBlank { label }
+                out += CompletionItem(
+                    label = label,
+                    kind = KIND_NAMES[item.optInt("kind", 0)] ?: "text",
+                    detail = item.optString("detail"),
+                    insertText = insertText,
+                )
+            }
+            return out.distinctBy { it.label }.take(100)
+        }
     }
 
     data class ClangdDiagnostic(
@@ -382,7 +428,15 @@ class ClangdAnalyzer(private val context: Context) {
     }
 
     /**
-     * Get completion items for a C/C++ file
+     * Get completion items for a C/C++ file via a minimal clangd LSP session
+     * (initialize → didOpen → completion over stdio, Content-Length framing).
+     *
+     * One-shot: spins clangd up per call and always tears it down, so it is
+     * safe to call from the editor's completion path but not free — callers
+     * should debounce. Every failure (no clangd, timeout, malformed reply)
+     * degrades to an empty list, matching the previous stub's contract.
+     * [line]/[column] are 1-based editor coordinates; the LSP position is
+     * derived from them (character = UTF-16 units, approximated by chars).
      */
     suspend fun getCompletions(
         file: File,
@@ -390,9 +444,136 @@ class ClangdAnalyzer(private val context: Context) {
         column: Int,
         prefix: String = ""
     ): List<CompletionItem> = withContext(Dispatchers.IO) {
-        // TODO: Implement clangd completion via LSP
-        // For now, return basic completions
-        return@withContext emptyList()
+        val clangdBin = findClangd() ?: return@withContext emptyList()
+        if (!file.isFile) return@withContext emptyList()
+        val text = runCatching { file.readText() }.getOrNull() ?: return@withContext emptyList()
+        val uri = file.toURI().toString()
+        val rootUri = file.parentFile?.toURI()?.toString() ?: "file:///"
+
+        val process = ProcessBuilder(clangdBin.absolutePath, "--background-index=false")
+            .directory(file.parentFile ?: context.cacheDir)
+            .redirectError(File(context.cacheDir, "clangd-lsp.log"))
+            .start()
+        try {
+            val stdin = process.outputStream
+            val stdout = process.inputStream
+
+            fun send(payload: org.json.JSONObject) {
+                val body = payload.toString().toByteArray(Charsets.UTF_8)
+                stdin.write("Content-Length: ${body.size}\r\n\r\n".toByteArray(Charsets.US_ASCII))
+                stdin.write(body)
+                stdin.flush()
+            }
+
+            fun readMessage(): org.json.JSONObject? {
+                var contentLength = -1
+                while (true) {
+                    val header = stdout.readLineRaw() ?: return null
+                    if (header.isEmpty()) break
+                    if (header.startsWith("Content-Length:")) {
+                        contentLength = header.substringAfter(':').trim().toIntOrNull() ?: -1
+                    }
+                }
+                if (contentLength <= 0) return null
+                val body = ByteArray(contentLength)
+                var read = 0
+                while (read < contentLength) {
+                    val n = stdout.read(body, read, contentLength - read)
+                    if (n < 0) return null
+                    read += n
+                }
+                return runCatching { org.json.JSONObject(String(body, Charsets.UTF_8)) }.getOrNull()
+            }
+
+            send(org.json.JSONObject().apply {
+                put("jsonrpc", "2.0"); put("id", 1); put("method", "initialize")
+                put("params", org.json.JSONObject().apply {
+                    put("processId", null)
+                    put("rootUri", rootUri)
+                    put("capabilities", org.json.JSONObject())
+                })
+            })
+            // Wait for the initialize reply, answering any server requests.
+            val initReply = withTimeoutOrNull(BuildToolsConfig.clangdTimeoutMs(context)) {
+                var reply: org.json.JSONObject? = null
+                while (reply == null) {
+                    val msg = readMessage() ?: break
+                    val id = msg.opt("id")
+                    if (id != null && msg.has("method")) {
+                        // Server -> client request: answer with a null result.
+                        send(org.json.JSONObject().apply {
+                            put("jsonrpc", "2.0"); put("id", id)
+                            put("result", org.json.JSONObject.NULL)
+                        })
+                    } else if (id?.toString() == "1") {
+                        reply = msg
+                    }
+                }
+                reply
+            } ?: return@withContext emptyList()
+
+            send(org.json.JSONObject().apply {
+                put("jsonrpc", "2.0"); put("method", "initialized")
+                put("params", org.json.JSONObject())
+            })
+            send(org.json.JSONObject().apply {
+                put("jsonrpc", "2.0"); put("method", "textDocument/didOpen")
+                put("params", org.json.JSONObject().apply {
+                    put("textDocument", org.json.JSONObject().apply {
+                        put("uri", uri)
+                        put("languageId", if (file.extension.lowercase() in setOf("c")) "c" else "cpp")
+                        put("version", 1)
+                        put("text", text)
+                    })
+                })
+            })
+            send(org.json.JSONObject().apply {
+                put("jsonrpc", "2.0"); put("id", 2); put("method", "textDocument/completion")
+                put("params", org.json.JSONObject().apply {
+                    put("textDocument", org.json.JSONObject().apply { put("uri", uri) })
+                    put("position", org.json.JSONObject().apply {
+                        put("line", (line - 1).coerceAtLeast(0))
+                        put("character", (column - 1).coerceAtLeast(0))
+                    })
+                })
+            })
+
+            val completionReply = withTimeoutOrNull(BuildToolsConfig.clangdTimeoutMs(context)) {
+                var reply: org.json.JSONObject? = null
+                while (reply == null) {
+                    val msg = readMessage() ?: break
+                    val id = msg.opt("id")
+                    if (id != null && msg.has("method")) {
+                        send(org.json.JSONObject().apply {
+                            put("jsonrpc", "2.0"); put("id", id)
+                            put("result", org.json.JSONObject.NULL)
+                        })
+                    } else if (id?.toString() == "2") {
+                        reply = msg
+                    }
+                }
+                reply
+            } ?: return@withContext emptyList()
+
+            parseCompletionResponse(completionReply.opt("result"), prefix)
+        } catch (e: Exception) {
+            Log.w(TAG, "clangd completion failed for ${file.name}: ${e.message}")
+            emptyList()
+        } finally {
+            runCatching { process.destroyForcibly() }
+        }
+    }
+
+    /** Reads one CRLF-terminated header line; null on EOF. */
+    private fun java.io.InputStream.readLineRaw(): String? {
+        val sb = StringBuilder()
+        while (true) {
+            val b = read()
+            if (b < 0) return if (sb.isEmpty()) null else sb.toString()
+            if (b == '\n'.code) break
+            if (b != '\r'.code) sb.append(b.toChar())
+        }
+        return sb.toString()
     }
 
     data class CompletionItem(

@@ -38,6 +38,32 @@ import kotlin.concurrent.thread
  */
 class MTManagerActivity : AppCompatActivity() {
 
+    // APK / archive pickers (modern Activity Result API).
+    private val apkPickerLauncher =
+        registerForActivityResult(androidx.activity.result.contract.ActivityResultContracts.StartActivityForResult()) { result ->
+            if (result.resultCode != RESULT_OK) return@registerForActivityResult
+            result.data?.data?.let { uri ->
+                val path = uriToPath(uri)
+                if (path != null) openApk(File(path))
+                else Toast.makeText(this, getStringIfKorean("APK에 접근할 수 없습니다", "Cannot access APK"), Toast.LENGTH_SHORT).show()
+            }
+        }
+    private val archivePickerLauncher =
+        registerForActivityResult(androidx.activity.result.contract.ActivityResultContracts.StartActivityForResult()) { result ->
+            if (result.resultCode != RESULT_OK) return@registerForActivityResult
+            result.data?.data?.let { uri ->
+                val path = uriToPath(uri)
+                if (path != null) {
+                    val f = File(path)
+                    if (f.name.endsWith(".zip") || f.name.endsWith(".tar.gz") || f.name.endsWith(".tar") || f.name.endsWith(".gz")) {
+                        showArchiveContents(f)
+                    } else {
+                        Toast.makeText(this, getStringIfKorean("지원하지 않는 압축 파일입니다", "Not a supported archive"), Toast.LENGTH_SHORT).show()
+                    }
+                }
+            }
+        }
+
     private lateinit var rootContainer: LinearLayout
     private lateinit var pathBar: TextView
     private lateinit var fileList: LinearLayout
@@ -119,7 +145,7 @@ class MTManagerActivity : AppCompatActivity() {
             addCategory(Intent.CATEGORY_OPENABLE)
             type = "application/vnd.android.package-archive"
         }
-        startActivityForResult(Intent.createChooser(intent, getStringIfKorean("APK 선택", "Select APK")), 1001)
+        apkPickerLauncher.launch(Intent.createChooser(intent, getStringIfKorean("APK 선택", "Select APK")))
     }
 
     private fun uriToPath(uri: Uri): String? {
@@ -552,30 +578,7 @@ class MTManagerActivity : AppCompatActivity() {
             addCategory(Intent.CATEGORY_OPENABLE)
             type = "*/*"
         }
-        startActivityForResult(Intent.createChooser(intent, getStringIfKorean("압축 파일 선택", "Select Archive")), 1002)
-    }
-
-    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
-        super.onActivityResult(requestCode, resultCode, data)
-        if (requestCode == 1001 && resultCode == RESULT_OK) {
-            data?.data?.let { uri ->
-                val path = uriToPath(uri)
-                if (path != null) openApk(File(path))
-                else Toast.makeText(this, getStringIfKorean("APK에 접근할 수 없습니다", "Cannot access APK"), Toast.LENGTH_SHORT).show()
-            }
-        } else if (requestCode == 1002 && resultCode == RESULT_OK) {
-            data?.data?.let { uri ->
-                val path = uriToPath(uri)
-                if (path != null) {
-                    val f = File(path)
-                    if (f.name.endsWith(".zip") || f.name.endsWith(".tar.gz") || f.name.endsWith(".tar") || f.name.endsWith(".gz")) {
-                        showArchiveContents(f)
-                    } else {
-                        Toast.makeText(this, getStringIfKorean("지원하지 않는 압축 파일입니다", "Not a supported archive"), Toast.LENGTH_SHORT).show()
-                    }
-                }
-            }
-        }
+        archivePickerLauncher.launch(Intent.createChooser(intent, getStringIfKorean("압축 파일 선택", "Select Archive")))
     }
 
     private fun showArchiveContents(archive: File) {

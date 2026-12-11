@@ -275,13 +275,15 @@ class AiActivity : AppCompatActivity() {
             serveInstance = serve
 
             var healthy = false
-            for (i in 0 until 30) {
+            // Poll every 500ms (up to ~60s): detects a healthy server — or a
+            // dead one — far sooner than a fixed 2s cadence did at startup.
+            for (i in 0 until 120) {
                 if (!serve.isAlive) break
                 if (runCatching { service.checkHealth() }.getOrDefault(false)) {
                     healthy = true
                     break
                 }
-                Thread.sleep(2_000)
+                Thread.sleep(500)
             }
             if (!healthy) {
                 val tail = serve.output().takeLast(1500)
@@ -729,6 +731,7 @@ class AiActivity : AppCompatActivity() {
     }
 
     private fun addMessage(role: String, text: String) {
+        if (!::chatContainer.isInitialized) return
         val isUser = role == "user"
         val card = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -972,11 +975,19 @@ class AiActivity : AppCompatActivity() {
     // ------------------------------------------------------------------
 
     private fun updateStatus(msg: String) {
-        mainHandler.post { statusText.text = msg }
+        // initialize() runs on a background thread; never touch views before
+        // buildLayout() has assigned them (or after they were torn down).
+        if (!::statusText.isInitialized) return
+        mainHandler.post { if (::statusText.isInitialized) statusText.text = msg }
     }
 
     private fun showProgress(show: Boolean) {
-        mainHandler.post { progressLayout.visibility = if (show) View.VISIBLE else View.GONE }
+        if (!::progressLayout.isInitialized) return
+        mainHandler.post {
+            if (::progressLayout.isInitialized) {
+                progressLayout.visibility = if (show) View.VISIBLE else View.GONE
+            }
+        }
     }
 
     override fun onDestroy() {

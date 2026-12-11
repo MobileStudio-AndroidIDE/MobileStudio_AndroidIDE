@@ -56,7 +56,18 @@ class ExecutableSecurityScanner {
             "/apex/com.android.runtime/bin"
         )
 
-        private val TRUSTED_HASHES = setOf<String>() // TODO: populate with known-good hashes
+        /**
+         * SHA-256 of binaries this app itself ships (assets). When a scanned
+         * file matches, it is marked VERIFIED instead of UNTRUSTED. Recompute
+         * after rebuilding any of these assets:
+         *   sha256sum app/src/main/assets/fork_loader app/src/main/assets/libcompat.so app/src/main/assets/libz.so.1
+         * A mismatch only downgrades to UNTRUSTED — it never blocks by itself.
+         */
+        private val TRUSTED_HASHES = setOf(
+            "796b8ab4566bfa4a65c344baafd269cd07d471559fa8dbabbf1147f98002a4e3", // assets/fork_loader
+            "a7b9faf38a5455dbfd6fb08e8f45db6d47866db6e50e979c0706d5d56d75b880", // assets/libcompat.so
+            "c47748ed4b6ca6a2ecd664bab04795f3493956ab1f5cddc4ba0efa737ef3b711", // assets/libz.so.1
+        )
     }
 
     /**

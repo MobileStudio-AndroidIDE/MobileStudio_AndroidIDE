@@ -881,7 +881,11 @@ class GradleRunner(private val context: Context, private val installer: JreGradl
                 val base = kept.joinToString("\n").trimEnd()
                 propsFile.writeText(if (base.isEmpty()) "" else base + "\n")
             }
-        } catch (_: Exception) {}
+        } catch (e: Exception) {
+            // Silent failure here surfaces later as a cryptic AGP
+            // "Cannot add extension with name 'kotlin'" build error.
+            Log.w(TAG, "ensureBuiltInKotlinCompat failed for $projectDir: ${e.message}")
+        }
     }
 
     /**

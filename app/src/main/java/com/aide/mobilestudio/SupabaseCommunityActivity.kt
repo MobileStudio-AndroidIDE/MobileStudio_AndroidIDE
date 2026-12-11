@@ -46,6 +46,18 @@ class SupabaseCommunityActivity : AppCompatActivity() {
     private lateinit var sendButton: Button
     private lateinit var joinButton: Button
     private lateinit var loginButton: Button
+
+    // Attachment picker (modern Activity Result API; multiple URIs supported).
+    private val attachLauncher =
+        registerForActivityResult(androidx.activity.result.contract.ActivityResultContracts.StartActivityForResult()) { result ->
+            val data = result.data
+            if (result.resultCode != android.app.Activity.RESULT_OK || data == null) return@registerForActivityResult
+            val uris = mutableListOf<Uri>()
+            data.clipData?.let { clip ->
+                for (i in 0 until clip.itemCount) uris.add(clip.getItemAt(i).uri)
+            } ?: data.data?.let { uris.add(it) }
+            addAttachments(uris)
+        }
     private var refreshJob: Job? = null
     private var selectedRoom: CommunityRoom? = null
     private var sending = false
@@ -80,16 +92,6 @@ class SupabaseCommunityActivity : AppCompatActivity() {
         refreshJob?.cancel()
         scope.cancel()
         super.onDestroy()
-    }
-
-    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
-        super.onActivityResult(requestCode, resultCode, data)
-        if (requestCode != REQ_ATTACH || resultCode != Activity.RESULT_OK || data == null) return
-        val uris = mutableListOf<Uri>()
-        data.clipData?.let { clip ->
-            for (i in 0 until clip.itemCount) uris.add(clip.getItemAt(i).uri)
-        } ?: data.data?.let { uris.add(it) }
-        addAttachments(uris)
     }
 
     private fun buildUi(): View = LinearLayout(this).apply {
@@ -696,7 +698,7 @@ class SupabaseCommunityActivity : AppCompatActivity() {
             ))
         }
         @Suppress("DEPRECATION")
-        startActivityForResult(intent, REQ_ATTACH)
+        attachLauncher.launch(intent)
     }
 
     private fun addAttachments(uris: List<Uri>) {
@@ -869,6 +871,8 @@ class SupabaseCommunityActivity : AppCompatActivity() {
     }
 
     private fun renderInfo(text: String) {
+        // Auto-refresh completions can land after onDestroy/recreate races.
+        if (!::messages.isInitialized) return
         messages.removeAllViews()
         messages.addView(TextView(this).apply {
             this.text = text
@@ -896,7 +900,6 @@ class SupabaseCommunityActivity : AppCompatActivity() {
     private data class PickedAttachment(val uri: Uri, val name: String, val size: Long, val mime: String)
 
     companion object {
-        private const val REQ_ATTACH = 4401
         fun start(context: Context) {
             context.startActivity(Intent(context, SupabaseCommunityActivity::class.java))
         }

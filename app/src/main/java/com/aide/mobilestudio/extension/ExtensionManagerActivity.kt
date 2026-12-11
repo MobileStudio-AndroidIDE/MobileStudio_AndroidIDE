@@ -38,7 +38,19 @@ private const val SAMPLE_MSEXT_ASSET = "com.mobilestudio.linecounter-v1.0.0.msex
  * permission display, install/uninstall/enable/disable/update actions.
  * Settings → Extensions entry point.
  */
-class ExtensionManagerActivity : Activity() {
+class ExtensionManagerActivity : androidx.activity.ComponentActivity() { // ComponentActivity for registerForActivityResult
+
+    // Google sign-in (modern Activity Result API).
+    private val googleSignInLauncher =
+        registerForActivityResult(androidx.activity.result.contract.ActivityResultContracts.StartActivityForResult()) { result ->
+            val profile = ExtensionAccount.get(this).handleSignInResult(result.data)
+            if (profile != null) {
+                Toast.makeText(this, "로그인됨: ${profile.displayName}", Toast.LENGTH_SHORT).show()
+                refresh()
+            } else {
+                Toast.makeText(this, "로그인 취소됨", Toast.LENGTH_SHORT).show()
+            }
+        }
 
     private lateinit var root: LinearLayout
     private lateinit var tabRow: LinearLayout
@@ -659,7 +671,7 @@ class ExtensionManagerActivity : Activity() {
             builder.setNeutralButton("Gmail") { _, _ ->
                 try {
                     val intent = account.googleSignInClient().signInIntent
-                    startActivityForResult(intent, 0x5101)
+                    googleSignInLauncher.launch(intent)
                 } catch (e: Exception) {
                     Toast.makeText(this, "로그인 실패: ${e.message}", Toast.LENGTH_LONG).show()
                 }
@@ -718,19 +730,6 @@ class ExtensionManagerActivity : Activity() {
                 }
             }
         )
-    }
-
-    override fun onActivityResult(requestCode: Int, resultCode: Int, data: android.content.Intent?) {
-        super.onActivityResult(requestCode, resultCode, data)
-        if (requestCode == 0x5101) {
-            val profile = ExtensionAccount.get(this).handleSignInResult(data)
-            if (profile != null) {
-                Toast.makeText(this, "로그인됨: ${profile.displayName}", Toast.LENGTH_SHORT).show()
-                refresh()
-            } else {
-                Toast.makeText(this, "로그인 취소됨", Toast.LENGTH_SHORT).show()
-            }
-        }
     }
 
     /** 신고 다이얼로그 — 사유 선택 + 메시지. */

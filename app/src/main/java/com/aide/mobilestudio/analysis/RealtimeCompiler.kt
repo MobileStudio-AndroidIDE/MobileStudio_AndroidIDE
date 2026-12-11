@@ -42,6 +42,12 @@ class RealtimeCompiler(private val context: Context) {
 
     private var compileDaemon: KotlinDaemon? = null
 
+    /**
+     * Blocking compile. MUST be called off the main thread (BuildScheduler
+     * runs it on a worker Thread; WorkspaceValidation on Dispatchers.IO) —
+     * internally it bridges suspend calls with runBlocking, which would
+     * freeze the UI if invoked from Main.
+     */
     fun compile(projectDir: File, changedFiles: Set<File>?): Outcome {
         val start = System.currentTimeMillis()
         val lines = mutableListOf<String>()

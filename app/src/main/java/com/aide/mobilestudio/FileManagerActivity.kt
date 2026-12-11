@@ -53,7 +53,16 @@ class FileManagerActivity : AppCompatActivity() {
     private val handler = Handler(Looper.getMainLooper())
 
     private val REQ_STORAGE = 1001
-    private val REQ_INSTALL_APK = 1002
+
+    // Unknown-sources permission request (result only re-checks the grant).
+    private val installPermissionLauncher =
+        registerForActivityResult(androidx.activity.result.contract.ActivityResultContracts.StartActivityForResult()) {
+            if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O &&
+                packageManager.canRequestPackageInstalls()
+            ) {
+                Toast.makeText(this, loc("설치하려면 APK를 다시 선택해 주세요", "Please select the APK again to install"), Toast.LENGTH_SHORT).show()
+            }
+        }
 
     /** When true, directory selection opens the directory as a project instead of browsing. */
     private var projectMode = false
@@ -608,11 +617,10 @@ class FileManagerActivity : AppCompatActivity() {
     private fun installApk(apk: File) {
         if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O) {
             if (!packageManager.canRequestPackageInstalls()) {
-                startActivityForResult(
+                installPermissionLauncher.launch(
                     Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES).setData(
                         Uri.parse("package:${packageName}")
-                    ),
-                    REQ_INSTALL_APK
+                    )
                 )
                 return
             }
@@ -815,17 +823,6 @@ class FileManagerActivity : AppCompatActivity() {
             navigateTo(Environment.getExternalStorageDirectory())
         } else {
             navigateTo(Environment.getExternalStorageDirectory())
-        }
-    }
-
-    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
-        super.onActivityResult(requestCode, resultCode, data)
-        if (requestCode == REQ_INSTALL_APK) {
-            if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O &&
-                packageManager.canRequestPackageInstalls()
-            ) {
-                Toast.makeText(this, loc("설치하려면 APK를 다시 선택해 주세요", "Please select the APK again to install"), Toast.LENGTH_SHORT).show()
-            }
         }
     }
 

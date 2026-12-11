@@ -1,7 +1,12 @@
 # AI Workspace UI Redesign — Implementation Plan
 
 > Author: Senior Android UI/UX Architect
-> Status: PLAN (implementation not started — switch to a coding agent to execute)
+> Status: PARTIALLY IMPLEMENTED (2026-12-11) — Ollama-style slim header shipped
+> (agent/reasoning/llama/compact/status chips moved to the ⋯ menu, tool cards
+> show a "running command…" label, last-10-lines output with Show more/less).
+> The full section 5/6 spec (chat surface, composer, panels) remains planned;
+> Views-based implementation was kept deliberately to avoid Compose interop
+> blanking bugs. See RUNTIME_VERIFICATION.md for what is verified.
 > Target: `app/src/main/java/com/aide/mobilestudio/ai/ui/` (+ shared UI kit)
 > Reference: two provided dark-theme chat screenshots (Claude-style) — visual inspiration only.
 

@@ -1174,7 +1174,9 @@ exit 127
                 try {
                     installTermuxLib("libc++", libDir, listOf("libc++_shared.so"))
                     done = cppShared.exists() && cppShared.length() > 0L
-                } catch (_: Exception) {}
+                } catch (e: Exception) {
+                    Log.w(TAG, "libc++_shared.so installTermuxLib failed, trying bundled asset: ${e.message}")
+                }
             }
             if (!done) {
                 runCatching {

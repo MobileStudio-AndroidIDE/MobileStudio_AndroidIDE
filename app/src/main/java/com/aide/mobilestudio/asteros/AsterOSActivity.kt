@@ -22,7 +22,22 @@ import java.util.Locale
  * - Mach-O 분석은 백그라운드 스레드에서만 수행한다 (UI 스레드 차단 금지).
  * - 분석 결과는 읽기 전용 정보만 표시한다.
  */
-class AsterOSActivity : Activity() {
+class AsterOSActivity : androidx.activity.ComponentActivity() { // ComponentActivity for registerForActivityResult
+
+    // File picker (modern Activity Result API).
+    private val filePickerLauncher =
+        registerForActivityResult(androidx.activity.result.contract.ActivityResultContracts.StartActivityForResult()) { result ->
+            if (result.resultCode != RESULT_OK) {
+                appendLog("파일 선택이 취소되었습니다")
+                return@registerForActivityResult
+            }
+            val uri = result.data?.data
+            if (uri == null) {
+                appendLog("선택된 파일이 없습니다")
+                return@registerForActivityResult
+            }
+            copyToCache(uri)
+        }
 
     private var pickedPath: String? = null
     @Volatile private var analyzing = false
@@ -64,27 +79,12 @@ class AsterOSActivity : Activity() {
             type = "*/*"
         }
         try {
-            startActivityForResult(intent, REQUEST_PICK)
+            filePickerLauncher.launch(intent)
             appendLog("파일 선택기를 엽니다")
         } catch (e: Exception) {
             statusView.text = "파일 선택기를 열 수 없습니다"
             appendLog("파일 선택기 실패: ${e.javaClass.simpleName}")
         }
-    }
-
-    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
-        super.onActivityResult(requestCode, resultCode, data)
-        if (requestCode != REQUEST_PICK) return
-        if (resultCode != RESULT_OK) {
-            appendLog("파일 선택이 취소되었습니다")
-            return
-        }
-        val uri = data?.data
-        if (uri == null) {
-            appendLog("선택된 파일이 없습니다")
-            return
-        }
-        copyToCache(uri)
     }
 
     /** content:// URI는 분석기에 경로로 못 넘기므로 캐시로 복사한다. */
@@ -270,6 +270,5 @@ class AsterOSActivity : Activity() {
     }
 
     companion object {
-        private const val REQUEST_PICK = 1001
     }
 }

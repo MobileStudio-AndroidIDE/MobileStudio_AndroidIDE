@@ -181,7 +181,7 @@ class GradleSyncManager(private val context: Context) {
     /**
      * Step 1: Gradle Tooling API for project model collection
      */
-    private fun resolveGradleDependencies(
+    private suspend fun resolveGradleDependencies(
         projectDir: File,
         gradleRunner: GradleRunner,
         installer: JreGradleInstaller,
@@ -191,16 +191,15 @@ class GradleSyncManager(private val context: Context) {
             onProgress("Parsing build.gradle files...")
             val parseResult = BuildGradleParser.parseProject(projectDir)
 
-            // Use Gradle Tooling API
+            // Use Gradle Tooling API (suspend call — the caller already runs
+            // on Dispatchers.IO, so no runBlocking bridge is needed anymore)
             onProgress("Connecting to Gradle Tooling API...")
             val toolingConnector = GradleToolingConnector(context)
-            val toolingResult = runBlocking {
-                toolingConnector.fetchProjectModel(
-                    projectDir = projectDir,
-                    gradleRunner = gradleRunner,
-                    onProgress = onProgress
-                )
-            }
+            val toolingResult = toolingConnector.fetchProjectModel(
+                projectDir = projectDir,
+                gradleRunner = gradleRunner,
+                onProgress = onProgress
+            )
 
             if (toolingResult.success && toolingResult.model != null) {
                 onProgress("Tooling API connected (${toolingResult.durationMs}ms)")

@@ -104,6 +104,32 @@ import java.util.zip.GZIPInputStream
 import java.util.zip.ZipInputStream
 
 class ToolchainFileExplorerActivity : AppCompatActivity(), ContextMenuUtils.FileContextMenuHandler {
+
+    // Upload picker (modern Activity Result API).
+    private val uploadPickerLauncher =
+        registerForActivityResult(androidx.activity.result.contract.ActivityResultContracts.StartActivityForResult()) { result ->
+            val data = result.data
+            if (result.resultCode != RESULT_OK || data == null) return@registerForActivityResult
+            data.clipData?.let { clip ->
+                var copied = 0
+                for (i in 0 until clip.itemCount) {
+                    clip.getItemAt(i).uri?.let { uri ->
+                        if (copyUriToCurrentDir(uri)) copied++
+                    }
+                }
+                if (copied > 0) {
+                    refreshDirectory()
+                    Toast.makeText(this, "${copied}개 파일을 업로드했습니다.", Toast.LENGTH_SHORT).show()
+                }
+            } ?: run {
+                data.data?.let { uri ->
+                    if (copyUriToCurrentDir(uri)) {
+                        refreshDirectory()
+                        Toast.makeText(this, "파일을 업로드했습니다.", Toast.LENGTH_SHORT).show()
+                    }
+                }
+            }
+        }
     companion object {
         private const val EXTRA_KIND = "kind"
         private const val EXTRA_PATH = "path"
@@ -111,7 +137,6 @@ class ToolchainFileExplorerActivity : AppCompatActivity(), ContextMenuUtils.File
         private const val EXTRA_SELECTABLE = "selectable"
         private const val EXTRA_PICK_EXE = "pick_exe"
         const val RESULT_EXE_PATH = "exe_path"
-        const val REQUEST_CODE_PICK_FILES = 1003
 
         fun start(context: Context, kind: ToolchainManager.Kind) {
             context.startActivity(Intent(context, ToolchainFileExplorerActivity::class.java).apply {
@@ -448,32 +473,7 @@ class ToolchainFileExplorerActivity : AppCompatActivity(), ContextMenuUtils.File
             type = "*/*"
             addCategory(Intent.CATEGORY_OPENABLE)
         }
-        startActivityForResult(Intent.createChooser(intent, "파일 선택"), REQUEST_CODE_PICK_FILES)
-    }
-
-    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
-        super.onActivityResult(requestCode, resultCode, data)
-        if (requestCode == REQUEST_CODE_PICK_FILES && resultCode == RESULT_OK && data != null) {
-            data.clipData?.let { clip ->
-                var copied = 0
-                for (i in 0 until clip.itemCount) {
-                    clip.getItemAt(i).uri?.let { uri ->
-                        if (copyUriToCurrentDir(uri)) copied++
-                    }
-                }
-                if (copied > 0) {
-                    refreshDirectory()
-                    Toast.makeText(this, "${copied}개 파일을 업로드했습니다.", Toast.LENGTH_SHORT).show()
-                }
-            } ?: run {
-                data.data?.let { uri ->
-                    if (copyUriToCurrentDir(uri)) {
-                        refreshDirectory()
-                        Toast.makeText(this, "파일을 업로드했습니다.", Toast.LENGTH_SHORT).show()
-                    }
-                }
-            }
-        }
+        uploadPickerLauncher.launch(Intent.createChooser(intent, "파일 선택"))
     }
 
     private fun copyUriToCurrentDir(uri: Uri): Boolean {

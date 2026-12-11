@@ -141,6 +141,40 @@ Final follow-up after the failed project-open attempt: logcat stayed clean (no c
     `editorLite`/`pythonFull` all pass. Remaining hardcoded-English scan:
     only proper nouns (`Git`, `jadx`, `TODO / FIXME`, brand-prefixed
     toasts) remain.
+22. **P0/P1 cleanup batch** — removed leftover `DEBUG VARIANT`/`DEBUG SCI`
+    printlns from `app/build.gradle.kts`; implemented real clangd LSP
+    completion in `ClangdAnalyzer.getCompletions` (one-shot stdio session:
+    initialize → didOpen → completion, always torn down, empty-list fallback
+    preserved; response parsing unit-tested in
+    `ClangdCompletionParsingTest`); populated `TRUSTED_HASHES` in
+    `ExecutableSecurityScanner` with the shipped `fork_loader`/`libcompat.so`/
+    `libz.so.1` SHA-256s (mismatch only downgrades to UNTRUSTED).
+23. **runBlocking audit** — `GradleSyncManager.resolveGradleDependencies` is
+    now `suspend` (its caller already runs on IO, the bridge was pure
+    overhead); legacy `ToolRegistry` diagnostics now joins the Main-scope job
+    from a worker thread like its sibling actions (deadlock-safe);
+    `RealtimeCompiler.compile` documents its blocking/off-main contract
+    (verified: BuildScheduler Thread + WorkspaceValidation IO both comply).
+    `AiActivity` health polling is now 500 ms cadence. Two silent catches
+    that hid root causes now log (`JreGradleInstaller` libc++ install,
+    `GradleRunner.ensureBuiltInKotlinCompat`).
+24. **Deprecated result APIs migrated (self-contained screens)** —
+    `registerForActivityResult` launchers now back the pickers in
+    FileManager (install permission), SupabaseCommunity (attachments),
+    MTManager (APK/archive), AsterOS (file pick; superclass →
+    ComponentActivity), ExtensionManager (Google sign-in; superclass →
+    ComponentActivity), ToolchainFileExplorer (upload). Still on the legacy
+    API by design: cross-activity/host-delegated flows (MainActivity SAF
+    tree picker, AiWorkspace attach, ToolsActivity panel delegation,
+    `startExePicker` static helper) — these need a caller-side redesign,
+    not a mechanical swap.
+25. **Settings i18n tail + docs** — custom settings pages (SystemInfo, Git,
+    BuildTools, SDK, Kotlin, Markdown, AI, Devices, Backup, …), KeymapPage
+    (display-time `keyLoc` map, search matches both languages), plugin
+    descriptions, ComboRow display labels (stored values unchanged), and
+    shell chrome (title bar, search placeholders, footer OK) are localized.
+    `AI_WORKSPACE_REDESIGN_PLAN.md` status corrected to partially
+    implemented; stray `app/src/main/d.png` moved out of the source tree.
 
 ## Not fully verified (and why)
 
