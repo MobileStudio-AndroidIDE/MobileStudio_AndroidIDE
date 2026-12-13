@@ -38,9 +38,9 @@
 [![⭐ Star this repository](https://img.shields.io/badge/⭐-Star_this_repository-FFD700?style=for-the-badge)](https://github.com/MobileStudio-AndroidIDE/MobileStudio_AndroidIDE)
 [![🔔 Watch releases](https://img.shields.io/badge/🔔-Watch_releases-6f42c1?style=for-the-badge)](https://github.com/MobileStudio-AndroidIDE/MobileStudio_AndroidIDE/subscription)
 
-[![⬇️ Download latest APK](https://img.shields.io/badge/⬇️-Download_Rose_26.10.16-2ea44f?style=for-the-badge&logo=android&logoColor=white)](https://github.com/MobileStudio-AndroidIDE/MobileStudio_AndroidIDE/releases/download/MobileStudio_26.10.16-Rose/MobileStudio-26.10.15-1.Rose.apk)
+[![⬇️ Download latest APK](https://img.shields.io/badge/⬇️-Download_Magnolia_26.11.12-2ea44f?style=for-the-badge&logo=android&logoColor=white)](https://github.com/MobileStudio-AndroidIDE/MobileStudio_AndroidIDE/releases/download/MobileStudio_26.11.12-Magnolia/MobileStudio-26.11.12_Magnolia-EditorFull.apk)
 
-<img src="https://capsule-render.vercel.app/api?type=rounded&color=gradient&height=48&text=LATEST%20%2F%20RECOMMENDED%20%20%E2%80%A2%20%20ROSE%2026.10.16&fontSize=16&fontColor=ffffff&animation=twinkling" width="100%" alt="Latest and recommended version: Rose 26.10.16"/>
+<img src="https://capsule-render.vercel.app/api?type=rounded&color=gradient&height=48&text=LATEST%20%2F%20RECOMMENDED%20%20%E2%80%A2%20%20MAGNOLIA%2026.11.12&fontSize=16&fontColor=ffffff&animation=twinkling" width="100%" alt="Latest and recommended version: Rose 26.10.16"/>
 
 </div>
 
@@ -59,6 +59,7 @@
 
 ## 📑 Table of Contents
 
+- [🌸 Magnolia — 26.11.12](#-magnolia--261112)
 - [🌹 Rose — 26.10.16](#-rose--261016)
 - [🔍 Why MobileStudio?](#-why-mobilestudio)
 - [🚀 Quick Start](#-quick-start)
@@ -80,6 +81,39 @@
 <img width="100%" src="https://capsule-render.vercel.app/api?type=rect&color=0:FFD1DC,35:FF8FA3,70:E75480,100:B39DDB&height=34&text=%E2%9C%A6%20MOBILESTUDIO%20%E2%9C%A6&fontSize=13&fontColor=ffffff&animation=blinking" alt="Animated MobileStudio divider"/>
 
 </div>
+
+## 🌸 Magnolia — 26.11.12
+
+**MobileStudio 26.11.12 “Magnolia”** 🌸 makes on-device builds more reliable: the editor now compiles with the right tool for every file type, missing toolchain pieces install themselves during sync, and the UI speaks 35 languages.
+
+<div align="center">
+
+[![Get Magnolia 26.11.12](https://img.shields.io/badge/GET%20THE%20LATEST-MAGNOLIA%2026.11.12-FF69B4?style=for-the-badge&logo=android&logoColor=white)](https://github.com/MobileStudio-AndroidIDE/MobileStudio_AndroidIDE/releases/tag/MobileStudio_26.11.12-Magnolia)
+
+</div>
+
+### ✨ What's New in 26.11.12 Magnolia
+
+- 🔍 **Right compiler for every file** — XML is compiled with **aapt2**, `CMakeLists.txt` with a real **CMake configure**, Gradle scripts with **Gradle**, and Kotlin/Java/C/C++ with their compilers. Everything compiles once when a file is opened, and again on every edit.
+- 🧩 **Sync installs what it needs** — opening a project now auto-installs missing pieces first: JDK, Gradle, SDK platform/build-tools, cmdline-tools, and the NDK/CMake stack for native projects.
+- 🖥️ **Windows `.exe` builds** — compiler search order is now LLVM → NDK → automatic `clang`/`lld` download (pinned, SHA-256 verified), and **C++ `.exe` builds** work through `clang++`. EXE projects never run Gradle; long-press Build for Console/GUI/DLL options, then **Run Exe With Wine and X11** (Box64/X11 handled automatically per binary).
+- 🐍 **Science pack sharing** — install the optional **MobileStudio:Python** app and the editor can copy its science stack (numpy, scipy, pandas, matplotlib, opencv…) in-app through a signature-protected provider — no second download needed.
+- 🌐 **35 languages** — Korean, English, Japanese, Chinese, Spanish, and 30 more. No more Korean-only strings.
+- 🐛 **Editor fixes** — diagnostic squiggles no longer trap the caret or delete whole lines on Backspace; bracket auto-pair keeps the cursor between the pair without jumping to the top of the file; terminal long-press no longer leaks touches to the editor underneath; tabs show file names only.
+- 🐚 **Shell Gradle fix** — `gradle` / `sh gradlew` in StudioShell work again (direct `java -jar` launcher + BusyBox xargs, fixing the `"-Xmx64m"` main-class error).
+- 🎮 **Godot editor** — launch the bundled Godot editor from the Tools tab.
+
+> [!IMPORTANT]
+> The release tag is `MobileStudio_26.11.12-Magnolia`. Four APKs are attached: **EditorFull** (recommended), **EditorLite**, **PythonFull** (science-pack provider / Python app), and **PythonLite** — all independent packages that can be installed side by side.
+
+### 📦 Which APK should I install?
+
+| APK | Package | What's inside |
+|---|---|---|
+| EditorFull | `com.aide.mobilestudio` | Full editor, LayoutLib bundled for offline layout preview ⭐ Recommended |
+| EditorLite | `com.aide.mobilestudio.lite` | Same editor, LayoutLib downloaded on demand |
+| PythonFull | `com.aide.mobilestudio.python` | Python app + bundled science stack; also serves as the science-pack provider for the editor |
+| PythonLite | `com.aide.mobilestudio.python.lite` | Python app without the bundled science stack |
 
 ## 🌹 Rose — 26.10.16
 
@@ -169,7 +203,7 @@ Many Android coding apps focus on editing code, while the actual build process s
 
 ## 🚀 Quick Start
 
-1. Download the recommended **Rose 26.10.16 APK** from [this direct link](https://github.com/MobileStudio-AndroidIDE/MobileStudio_AndroidIDE/releases/download/MobileStudio_26.10.16-Rose/MobileStudio-26.10.15-1.Rose.apk), or review the [release notes](https://github.com/MobileStudio-AndroidIDE/MobileStudio_AndroidIDE/releases/tag/MobileStudio_26.10.16-Rose).
+1. Download the recommended **Magnolia 26.11.12 EditorFull APK** from [this direct link](https://github.com/MobileStudio-AndroidIDE/MobileStudio_AndroidIDE/releases/download/MobileStudio_26.11.12-Magnolia/MobileStudio-26.11.12_Magnolia-EditorFull.apk), or review the [release notes](https://github.com/MobileStudio-AndroidIDE/MobileStudio_AndroidIDE/releases/tag/MobileStudio_26.11.12-Magnolia).
 2. Install and open the app on your Android device.
 3. Import an existing Gradle-based Android project or create one.
 4. Open the project and tap **Build**.
@@ -211,13 +245,13 @@ Many Android coding apps focus on editing code, while the actual build process s
 
 <div align="center">
 
-[![⬇️ Download Rose 26.10.16 APK](https://img.shields.io/badge/⬇️_Download_Rose_26.10.16-APK-success?style=for-the-badge&logo=android)](https://github.com/MobileStudio-AndroidIDE/MobileStudio_AndroidIDE/releases/download/MobileStudio_26.10.16-Rose/MobileStudio-26.10.15-1.Rose.apk)
+[![⬇️ Download Magnolia 26.11.12 APK](https://img.shields.io/badge/⬇️_Download_Magnolia_26.11.12-APK-success?style=for-the-badge&logo=android)](https://github.com/MobileStudio-AndroidIDE/MobileStudio_AndroidIDE/releases/download/MobileStudio_26.11.12-Magnolia/MobileStudio-26.11.12_Magnolia-EditorFull.apk)
 
-[📝 Release notes](https://github.com/MobileStudio-AndroidIDE/MobileStudio_AndroidIDE/releases/tag/MobileStudio_26.10.16-Rose) · [📦 All releases](https://github.com/MobileStudio-AndroidIDE/MobileStudio_AndroidIDE/releases)
+[📝 Release notes](https://github.com/MobileStudio-AndroidIDE/MobileStudio_AndroidIDE/releases/tag/MobileStudio_26.11.12-Magnolia) · [📦 All releases](https://github.com/MobileStudio-AndroidIDE/MobileStudio_AndroidIDE/releases)
 
 **Android 10+**
 
-**Recommended version: `MobileStudio_26.10.16-Rose`**
+**Recommended version: `MobileStudio_26.11.12-Magnolia`**
 
 </div>
 
@@ -226,7 +260,8 @@ Many Android coding apps focus on editing code, while the actual build process s
 | 🌼 Daisy — 26.6.x | Stable | Stable release line |
 | 🌷 Tulip — 26.7.x | Development | Feature improvements |
 | 🪻 Lavender — 26.8.x | Development | Major toolchain and platform improvements |
-| 🌹 **Rose — 26.10.16** | ⭐ **Latest / Recommended** | Godot support, Python progress, UI redesign, AI and native development |
+| 🌸 **Magnolia — 26.11.12** | ⭐ **Latest / Recommended** | Right-compiler realtime builds, auto-installing sync, C++ `.exe`, science-pack sharing, 35 languages |
+| 🌹 Rose — 26.10.16 | Previous | Godot support, Python progress, UI redesign, AI and native development |
 
 > [!NOTE]
 > Check the Releases page for the latest APK and release notes. Some features may be experimental.
@@ -546,6 +581,7 @@ See the [LICENSE](LICENSE) file for license information.
 
 ## 📑 목차
 
+- [🌸 Magnolia — 26.11.12](#-magnolia--261112-1)
 - [🌹 Rose — 26.10.16](#-rose--261016-1)
 - [🔍 MobileStudio가 특별한 이유](#-mobilestudio가-특별한-이유)
 - [🚀 시작하기](#-시작하기)
@@ -567,6 +603,39 @@ See the [LICENSE](LICENSE) file for license information.
 <img width="100%" src="https://capsule-render.vercel.app/api?type=rect&color=0:FFD1DC,35:FF8FA3,70:E75480,100:B39DDB&height=34&text=%E2%9C%A6%20MOBILESTUDIO%20%E2%9C%A6&fontSize=13&fontColor=ffffff&animation=blinking" alt="Animated MobileStudio divider"/>
 
 </div>
+
+## 🌸 Magnolia — 26.11.12
+
+**MobileStudio 26.11.12 "Magnolia"** 🌸는 기기 위 빌드를 더 믿을 수 있게 만든 버전입니다. 에디터는 파일 종류마다 맞는 컴파일러로 컴파일하고, 필요한 도구는 Sync 시점에 자동으로 설치되며, UI는 35개 언어를 지원합니다.
+
+<div align="center">
+
+[![Magnolia 26.11.12 다운로드](https://img.shields.io/badge/최신버전%20다운로드-MAGNOLIA%2026.11.12-FF69B4?style=for-the-badge&logo=android&logoColor=white)](https://github.com/MobileStudio-AndroidIDE/MobileStudio_AndroidIDE/releases/tag/MobileStudio_26.11.12-Magnolia)
+
+</div>
+
+### ✨ 26.11.12 Magnolia 주요 업데이트
+
+- 🔍 **파일마다 맞는 컴파일러** — XML은 **aapt2**, `CMakeLists.txt`는 실제 **CMake configure**, Gradle 스크립트는 **Gradle**, Kotlin/Java/C/C++는 각 컴파일러로 컴파일합니다. 파일을 열면 무조건 1회, 수정할 때마다 다시 컴파일합니다.
+- 🧩 **Sync가 필요한 도구를 먼저 설치** — 프로젝트를 열면 JDK, Gradle, SDK 플랫폼/빌드툴, cmdline-tools, 네이티브 프로젝트용 NDK/CMake를 없는 경우 자동으로 설치합니다.
+- 🖥️ **Windows `.exe` 빌드** — 컴파일러 탐색 순서를 LLVM → NDK → clang/lld 자동 다운로드(SHA-256 검증)로 바꾸고 **C++ `.exe` 빌드(clang++)**를 지원합니다. EXE 프로젝트는 Gradle을 실행하지 않으며, Build를 길게 눌러 콘솔/GUI/DLL 옵션을 고른 뒤 **Run Exe With Wine and X11**으로 실행합니다(Box64/X11은 바이너리에 따라 자동 처리).
+- 🐍 **과학 패키지 공유** — 선택 사항인 **MobileStudio:Python** 앱을 설치하면 에디터가 그 앱의 과학 스택(numpy, scipy, pandas, matplotlib, opencv 등)을 서명 보호 프로바이더를 통해 앱 안에서 복사해 바로 쓸 수 있습니다.
+- 🌐 **35개 언어** — 한국어, 영어, 일본어, 중국어, 스페인어 외 30개 언어를 지원합니다. 한국어로만 보이는 문자열은 더 이상 없습니다.
+- 🐛 **에디터 수정** — 진단 빨간 밑줄이 커서를 가두거나 백스페이스 한 번에 줄 전체를 지우던 문제를 수정했고, 괄호 자동매치는 커서가 괄호 중앙에 위치하며 파일 맨 위로 튀지 않습니다. 터미널 롱프레스가 아래 에디터로 새지 않고, 탭에는 파일 이름만 표시됩니다.
+- 🐚 **셸 Gradle 수정** — StudioShell에서 `gradle` / `sh gradlew` 실행 시 발생하던 `"-Xmx64m"` 메인 클래스 오류를 수정했습니다.
+- 🎮 **Godot 에디터** — 도구 탭에서 번들된 Godot 에디터를 바로 실행할 수 있습니다.
+
+> [!IMPORTANT]
+> 릴리스 태그는 `MobileStudio_26.11.12-Magnolia`입니다. APK 4종이 첨부되어 있습니다: **EditorFull**(권장), **EditorLite**, **PythonFull**(과학팩 제공자/파이썬 앱), **PythonLite**. 모두 서로 다른 패키지라 나란히 설치할 수 있습니다.
+
+### 📦 어떤 APK를 설치할까요?
+
+| APK | 패키지명 | 포함 내용 |
+|---|---|---|
+| EditorFull | `com.aide.mobilestudio` | 전체 에디터, 오프라인 레이아웃 프리뷰용 LayoutLib 포함 ⭐ 권장 |
+| EditorLite | `com.aide.mobilestudio.lite` | 동일 에디터, LayoutLib는 필요 시 다운로드 |
+| PythonFull | `com.aide.mobilestudio.python` | 파이썬 앱 + 과학 스택 포함, 에디터용 과학팩 제공자 |
+| PythonLite | `com.aide.mobilestudio.python.lite` | 과학 스택 미포함 파이썬 앱 |
 
 ## 🌹 Rose — 26.10.16
 
@@ -658,7 +727,7 @@ Android 기기에서 직접 게임을 개발할 수 있습니다.
 
 ## 🚀 시작하기
 
-1. [Rose 26.10.16 APK 직접 다운로드](https://github.com/MobileStudio-AndroidIDE/MobileStudio_AndroidIDE/releases/download/MobileStudio_26.10.16-Rose/MobileStudio-26.10.15-1.Rose.apk)를 누르거나 [릴리스 노트](https://github.com/MobileStudio-AndroidIDE/MobileStudio_AndroidIDE/releases/tag/MobileStudio_26.10.16-Rose)를 확인합니다.
+1. [Magnolia 26.11.12 EditorFull APK 직접 다운로드](https://github.com/MobileStudio-AndroidIDE/MobileStudio_AndroidIDE/releases/download/MobileStudio_26.11.12-Magnolia/MobileStudio-26.11.12_Magnolia-EditorFull.apk)를 누르거나 [릴리스 노트](https://github.com/MobileStudio-AndroidIDE/MobileStudio_AndroidIDE/releases/tag/MobileStudio_26.11.12-Magnolia)를 확인합니다.
 2. Android 기기에 설치하고 실행합니다.
 3. 기존 Gradle 기반 Android 프로젝트를 가져오거나 새 프로젝트를 만듭니다.
 4. 프로젝트를 열고 **Build** 버튼을 누릅니다.
@@ -700,13 +769,13 @@ Android 기기에서 직접 게임을 개발할 수 있습니다.
 
 <div align="center">
 
-[![⬇️ Rose 26.10.16 APK 다운로드](https://img.shields.io/badge/⬇️_Rose_26.10.16-APK_다운로드-success?style=for-the-badge&logo=android)](https://github.com/MobileStudio-AndroidIDE/MobileStudio_AndroidIDE/releases/download/MobileStudio_26.10.16-Rose/MobileStudio-26.10.15-1.Rose.apk)
+[![⬇️ Magnolia 26.11.12 APK 다운로드](https://img.shields.io/badge/⬇️_Magnolia_26.11.12-APK_다운로드-success?style=for-the-badge&logo=android)](https://github.com/MobileStudio-AndroidIDE/MobileStudio_AndroidIDE/releases/download/MobileStudio_26.11.12-Magnolia/MobileStudio-26.11.12_Magnolia-EditorFull.apk)
 
-[📝 릴리스 노트](https://github.com/MobileStudio-AndroidIDE/MobileStudio_AndroidIDE/releases/tag/MobileStudio_26.10.16-Rose) · [📦 전체 릴리스](https://github.com/MobileStudio-AndroidIDE/MobileStudio_AndroidIDE/releases)
+[📝 릴리스 노트](https://github.com/MobileStudio-AndroidIDE/MobileStudio_AndroidIDE/releases/tag/MobileStudio_26.11.12-Magnolia) · [📦 전체 릴리스](https://github.com/MobileStudio-AndroidIDE/MobileStudio_AndroidIDE/releases)
 
 **Android 10 이상**
 
-**최신·권장 버전: `MobileStudio_26.10.16-Rose`**
+**최신·권장 버전: `MobileStudio_26.11.12-Magnolia`**
 
 </div>
 
@@ -715,7 +784,8 @@ Android 기기에서 직접 게임을 개발할 수 있습니다.
 | 🌼 Daisy — 26.6.x | 안정 | 안정 버전 |
 | 🌷 Tulip — 26.7.x | 개발 | 기능 개선 |
 | 🪻 Lavender — 26.8.x | 개발 | 주요 툴체인 및 플랫폼 개선 |
-| 🌹 **Rose — 26.10.16** | ⭐ **최신 / 권장** | Godot 지원, Python 개발, UI 리디자인, AI 및 네이티브 개발 |
+| 🌸 **Magnolia — 26.11.12** | ⭐ **최신 / 권장** | 파일별 맞춤 컴파일러 실시간 빌드, 자동 설치되는 Sync, C++ `.exe`, 과학팩 공유, 35개 언어 |
+| 🌹 Rose — 26.10.16 | 이전 버전 | Godot 지원, Python 개발, UI 리디자인, AI 및 네이티브 개발 |
 
 > [!NOTE]
 > 최신 APK와 릴리스 노트는 Releases 페이지에서 확인해주세요. 일부 기능은 실험적일 수 있습니다.
