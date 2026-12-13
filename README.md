@@ -2,11 +2,7 @@
 
 <div align="center">
 
-<img src="https://capsule-render.vercel.app/api?type=waving&color=0:FFD1DC,35:FF8FA3,70:E75480,100:B39DDB&height=220&section=header&text=MobileStudio&fontSize=60&fontColor=ffffff&animation=twinkling&fontAlignY=35&desc=Android%20IDE%20for%20Android&descAlignY=60&descSize=18&descColor=ffffff" width="100%" alt="MobileStudio — Android IDE for Android"/>
-
-<img src="https://readme-typing-svg.demolab.com/?font=Fira+Code&size=20&pause=1000&color=E75480&center=true&vCenter=true&width=700&lines=Develop+%C2%B7+Build+%C2%B7+Run;Directly+on+your+Android+device;No+PC.+No+Root.+Just+your+phone" alt="Develop, Build, Run — directly on your Android device"/>
-
-<br/>
+# MobileStudio
 
 <sub>✨ 🌼 · 🌷 · 🌹 · 🪻 ✨</sub>
 
@@ -40,15 +36,9 @@
 
 [![⬇️ Download latest APK](https://img.shields.io/badge/⬇️-Download_Magnolia_26.11.12-2ea44f?style=for-the-badge&logo=android&logoColor=white)](https://github.com/MobileStudio-AndroidIDE/MobileStudio_AndroidIDE/releases/download/MobileStudio_26.11.12-Magnolia/MobileStudio-26.11.12_Magnolia-EditorFull.apk)
 
-<img src="https://capsule-render.vercel.app/api?type=rounded&color=gradient&height=48&text=LATEST%20%2F%20RECOMMENDED%20%20%E2%80%A2%20%20MAGNOLIA%2026.11.12&fontSize=16&fontColor=ffffff&animation=twinkling" width="100%" alt="Latest and recommended version: Rose 26.10.16"/>
 
 </div>
 
-<div align="center">
-
-<img width="100%" src="https://capsule-render.vercel.app/api?type=rect&color=0:FFD1DC,35:FF8FA3,70:E75480,100:B39DDB&height=34&text=%E2%9C%A6%20MOBILESTUDIO%20%E2%9C%A6&fontSize=13&fontColor=ffffff&animation=twinkling" alt="Animated MobileStudio divider"/>
-
-</div>
 
 <a id="english"></a>
 <details open>
@@ -76,11 +66,6 @@
 - [🐞 Bug Reports](#-bug-reports)
 - [📜 License](#-license)
 
-<div align="center">
-
-<img width="100%" src="https://capsule-render.vercel.app/api?type=rect&color=0:FFD1DC,35:FF8FA3,70:E75480,100:B39DDB&height=34&text=%E2%9C%A6%20MOBILESTUDIO%20%E2%9C%A6&fontSize=13&fontColor=ffffff&animation=blinking" alt="Animated MobileStudio divider"/>
-
-</div>
 
 ## 🌸 Magnolia — 26.11.12
 
@@ -88,7 +73,7 @@
 
 <div align="center">
 
-[![Get Magnolia 26.11.12](https://img.shields.io/badge/GET%20THE%20LATEST-MAGNOLIA%2026.11.12-FF69B4?style=for-the-badge&logo=android&logoColor=white)](https://github.com/MobileStudio-AndroidIDE/MobileStudio_AndroidIDE/releases/tag/MobileStudio_26.11.12-Magnolia)
+[![Get Magnolia 26.11.12](https://img.shields.io/badge/GET%20THE%20LATEST-MAGNOLIA%2026.11.12-2ea44f?style=for-the-badge&logo=android&logoColor=white)](https://github.com/MobileStudio-AndroidIDE/MobileStudio_AndroidIDE/releases/tag/MobileStudio_26.11.12-Magnolia)
 
 </div>
 
@@ -121,9 +106,8 @@
 
 <div align="center">
 
-[![Get Rose 26.10.16](https://img.shields.io/badge/GET%20THE%20LATEST-ROSE%2026.10.16-ec4899?style=for-the-badge&logo=android&logoColor=white)](https://github.com/MobileStudio-AndroidIDE/MobileStudio_AndroidIDE/releases/tag/MobileStudio_26.10.16-Rose)
+[![Get Rose 26.10.16](https://img.shields.io/badge/GET%20THE%20LATEST-ROSE%2026.10.16-2ea44f?style=for-the-badge&logo=android&logoColor=white)](https://github.com/MobileStudio-AndroidIDE/MobileStudio_AndroidIDE/releases/tag/MobileStudio_26.10.16-Rose)
 
-<img src="https://readme-typing-svg.demolab.com/?font=Fira+Code&weight=600&size=17&pause=900&color=E75480&center=true&vCenter=true&width=720&lines=Godot+Engine+support+added;Python+support+is+in+development;A+redesigned+MobileStudio+UI+is+in+progress;Build+and+create+on+Android" alt="Latest Rose release highlights"/>
 
 </div>
 
@@ -178,11 +162,6 @@ Create games directly on your Android device.
 > [!NOTE]
 > Feature availability and stability can vary by device and project. MobileStudio is actively developed.
 
-<div align="center">
-
-<img width="100%" src="https://capsule-render.vercel.app/api?type=rect&color=0:FFD1DC,35:FF8FA3,70:E75480,100:B39DDB&height=34&text=%E2%9C%A6%20MOBILESTUDIO%20%E2%9C%A6&fontSize=13&fontColor=ffffff&animation=fadeIn" alt="Animated MobileStudio divider"/>
-
-</div>
 
 ## 🔍 Why MobileStudio?
 
@@ -195,11 +174,6 @@ Many Android coding apps focus on editing code, while the actual build process s
 - **AI-assisted development** — connect API models or run supported local models.
 - **Beyond Android apps** — native projects and game development are also part of the toolkit.
 
-<div align="center">
-
-<img width="100%" src="https://capsule-render.vercel.app/api?type=rect&color=0:FFD1DC,35:FF8FA3,70:E75480,100:B39DDB&height=34&text=%E2%9C%A6%20MOBILESTUDIO%20%E2%9C%A6&fontSize=13&fontColor=ffffff&animation=scaleIn" alt="Animated MobileStudio divider"/>
-
-</div>
 
 ## 🚀 Quick Start
 
@@ -211,11 +185,6 @@ Many Android coding apps focus on editing code, while the actual build process s
 
 **No PC. No root. Build right on your phone.**
 
-<div align="center">
-
-<img width="100%" src="https://capsule-render.vercel.app/api?type=rect&color=0:FFD1DC,35:FF8FA3,70:E75480,100:B39DDB&height=34&text=%E2%9C%A6%20MOBILESTUDIO%20%E2%9C%A6&fontSize=13&fontColor=ffffff&animation=blink" alt="Animated MobileStudio divider"/>
-
-</div>
 
 ## 🧩 Built With
 
@@ -235,11 +204,6 @@ Many Android coding apps focus on editing code, while the actual build process s
 
 </div>
 
-<div align="center">
-
-<img width="100%" src="https://capsule-render.vercel.app/api?type=rect&color=0:FFD1DC,35:FF8FA3,70:E75480,100:B39DDB&height=34&text=%E2%9C%A6%20MOBILESTUDIO%20%E2%9C%A6&fontSize=13&fontColor=ffffff&animation=twinkling" alt="Animated MobileStudio divider"/>
-
-</div>
 
 ## 📥 Download
 
@@ -266,11 +230,6 @@ Many Android coding apps focus on editing code, while the actual build process s
 > [!NOTE]
 > Check the Releases page for the latest APK and release notes. Some features may be experimental.
 
-<div align="center">
-
-<img width="100%" src="https://capsule-render.vercel.app/api?type=rect&color=0:FFD1DC,35:FF8FA3,70:E75480,100:B39DDB&height=34&text=%E2%9C%A6%20MOBILESTUDIO%20%E2%9C%A6&fontSize=13&fontColor=ffffff&animation=blinking" alt="Animated MobileStudio divider"/>
-
-</div>
 
 ## ⚙️ Support Status
 
@@ -309,19 +268,9 @@ Many Android coding apps focus on editing code, while the actual build process s
 | Vulkan / Lua game development | ✅ Supported |
 | Godot Engine | ✅ Supported |
 
-<div align="center">
-
-<img width="100%" src="https://capsule-render.vercel.app/api?type=rect&color=0:FFD1DC,35:FF8FA3,70:E75480,100:B39DDB&height=34&text=%E2%9C%A6%20MOBILESTUDIO%20%E2%9C%A6&fontSize=13&fontColor=ffffff&animation=fadeIn" alt="Animated MobileStudio divider"/>
-
-</div>
 
 ## ✨ Features
 
-<div align="center">
-
-<img src="https://readme-typing-svg.demolab.com/?font=JetBrains+Mono&weight=600&size=16&pause=650&color=B05AA8&center=true&vCenter=true&width=760&lines=EDIT+%E2%86%92+BUILD+%E2%86%92+RUN;ANDROID+%7C+NATIVE+%7C+AI+%7C+GAMES;ONE+DEVICE.+A+FULL+DEVELOPMENT+WORKFLOW." alt="MobileStudio workflow animation"/>
-
-</div>
 
 ### 💻 Android Development
 
@@ -374,11 +323,6 @@ Many Android coding apps focus on editing code, while the actual build process s
 
 *Screenshots will be added soon.*
 
-<div align="center">
-
-<img width="100%" src="https://capsule-render.vercel.app/api?type=rect&color=0:FFD1DC,35:FF8FA3,70:E75480,100:B39DDB&height=34&text=%E2%9C%A6%20MOBILESTUDIO%20%E2%9C%A6&fontSize=13&fontColor=ffffff&animation=scaleIn" alt="Animated MobileStudio divider"/>
-
-</div>
 
 ## 📊 MobileStudio vs. Traditional Setup
 
@@ -394,11 +338,6 @@ Many Android coding apps focus on editing code, while the actual build process s
 | `.exe` execution on Android | 🚧 In progress | — |
 | Game development | ✅ Vulkan, Lua, Godot | Varies |
 
-<div align="center">
-
-<img width="100%" src="https://capsule-render.vercel.app/api?type=rect&color=0:FFD1DC,35:FF8FA3,70:E75480,100:B39DDB&height=34&text=%E2%9C%A6%20MOBILESTUDIO%20%E2%9C%A6&fontSize=13&fontColor=ffffff&animation=blink" alt="Animated MobileStudio divider"/>
-
-</div>
 
 ## 🗺️ Roadmap
 
@@ -428,11 +367,6 @@ Many Android coding apps focus on editing code, while the actual build process s
 | Vulkan + Lua game development | ✅ |
 | Godot Engine | ✅ |
 
-<div align="center">
-
-<img width="100%" src="https://capsule-render.vercel.app/api?type=rect&color=0:FFD1DC,35:FF8FA3,70:E75480,100:B39DDB&height=34&text=%E2%9C%A6%20MOBILESTUDIO%20%E2%9C%A6&fontSize=13&fontColor=ffffff&animation=twinkling" alt="Animated MobileStudio divider"/>
-
-</div>
 
 ## 📋 Recommended Hardware
 
@@ -444,11 +378,6 @@ Many Android coding apps focus on editing code, while the actual build process s
 
 Large projects, native builds, and local AI models may require additional memory and storage.
 
-<div align="center">
-
-<img width="100%" src="https://capsule-render.vercel.app/api?type=rect&color=0:FFD1DC,35:FF8FA3,70:E75480,100:B39DDB&height=34&text=%E2%9C%A6%20MOBILESTUDIO%20%E2%9C%A6&fontSize=13&fontColor=ffffff&animation=blinking" alt="Animated MobileStudio divider"/>
-
-</div>
 
 ## ❓ FAQ · Frequently Asked Questions
 
@@ -506,11 +435,6 @@ StudioShell is designed around native `arm64-v8a` command-line tools and does no
 Not yet. MobileStudio is actively developed, and some features may be experimental or device-dependent.
 </details>
 
-<div align="center">
-
-<img width="100%" src="https://capsule-render.vercel.app/api?type=rect&color=0:FFD1DC,35:FF8FA3,70:E75480,100:B39DDB&height=34&text=%E2%9C%A6%20MOBILESTUDIO%20%E2%9C%A6&fontSize=13&fontColor=ffffff&animation=fadeIn" alt="Animated MobileStudio divider"/>
-
-</div>
 
 ## 🤝 Contributing
 
@@ -529,11 +453,6 @@ For bugs or feature requests, please open a GitHub Issue first so the idea can b
 
 </div>
 
-<div align="center">
-
-<img width="100%" src="https://capsule-render.vercel.app/api?type=rect&color=0:FFD1DC,35:FF8FA3,70:E75480,100:B39DDB&height=34&text=%E2%9C%A6%20MOBILESTUDIO%20%E2%9C%A6&fontSize=13&fontColor=ffffff&animation=scaleIn" alt="Animated MobileStudio divider"/>
-
-</div>
 
 ## 🐞 Bug Reports
 
@@ -548,11 +467,6 @@ Include the following details when possible:
 - Logcat output
 - Error message
 
-<div align="center">
-
-<img width="100%" src="https://capsule-render.vercel.app/api?type=rect&color=0:FFD1DC,35:FF8FA3,70:E75480,100:B39DDB&height=34&text=%E2%9C%A6%20MOBILESTUDIO%20%E2%9C%A6&fontSize=13&fontColor=ffffff&animation=blink" alt="Animated MobileStudio divider"/>
-
-</div>
 
 ## 📜 License
 
@@ -566,17 +480,9 @@ See the [LICENSE](LICENSE) file for license information.
 
 </details>
 
-<div align="center">
-
-<img width="100%" src="https://capsule-render.vercel.app/api?type=rect&color=0:FFD1DC,35:FF8FA3,70:E75480,100:B39DDB&height=34&text=%E2%9C%A6%20MOBILESTUDIO%20%E2%9C%A6&fontSize=13&fontColor=ffffff&animation=twinkling" alt="Animated MobileStudio divider"/>
-
-</div>
-
-<img src="https://capsule-render.vercel.app/api?type=waving&color=0:B39DDB,35:E75480,70:FF8FA3,100:FFD1DC&height=130&section=footer&text=BUILD%20ON%20ANDROID&fontSize=22&fontColor=ffffff&animation=twinkling" width="100%"/>
 
 <div align="center">
 
-<img src="https://readme-typing-svg.demolab.com/?font=Fira+Code&weight=700&size=18&pause=800&color=E75480&center=true&vCenter=true&width=700&lines=THANKS+FOR+VISITING;KEEP+BUILDING+ON+ANDROID;SEE+YOU+IN+THE+NEXT+RELEASE" alt="Animated thank-you message"/>
 
 ### 📱 MobileStudio
 
