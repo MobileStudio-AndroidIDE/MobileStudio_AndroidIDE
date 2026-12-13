@@ -2,7 +2,7 @@
 
 <div align="center">
 
-# MobileStudio
+<img src="https://capsule-render.vercel.app/api?type=waving&color=0:1F6FEB,100:0550AE&height=140&section=header&text=MobileStudio&fontSize=52&fontColor=ffffff&animation=twinkling&fontAlignY=38&desc=Android%20IDE%20for%20Android&descAlignY=62&descSize=16&descColor=ffffff" width="100%" alt="MobileStudio — Android IDE for Android"/>
 
 <sub>✨ 🌼 · 🌷 · 🌹 · 🪻 ✨</sub>
 
@@ -481,8 +481,9 @@ See the [LICENSE](LICENSE) file for license information.
 </details>
 
 
-<div align="center">
+<img src="https://capsule-render.vercel.app/api?type=waving&color=0:1F6FEB,100:0550AE&height=80&section=footer&text=BUILD%20ON%20ANDROID&fontSize=16&fontColor=ffffff&animation=twinkling" width="100%"/>
 
+<div align="center">
 
 ### 📱 MobileStudio
 
